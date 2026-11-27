@@ -57,10 +57,11 @@ class MCPServer(_MCPServer):
         self._patch_list_changed_capability()
 
     def _patch_list_changed_capability(self) -> None:
-        """Ensure the initialization response advertises tools.listChanged=true.
+        """Ensure the handshake-era initialize response advertises tools.listChanged=true.
 
         Clients (VS Code Copilot, etc.) check this flag before subscribing to
         notifications/tools/list_changed. Without it they ignore the notification.
+        For 2026-07-28 connections the SDK derives the flag from ``subscriptions/listen``.
         """
         original = self._lowlevel_server.create_initialization_options
 
@@ -73,6 +74,25 @@ class MCPServer(_MCPServer):
             return original(opts, experimental_capabilities or {})
 
         self._lowlevel_server.create_initialization_options = _patched
+
+    async def list_tools(self):
+        """Return tools in deterministic name order (MCP 2026-07-28 recommendation)."""
+        return sorted(await super().list_tools(), key=lambda tool: tool.name)
+
+    async def _notify_tools_list_changed(self, ctx) -> None:
+        """Announce a server-wide tool-list change on both protocol eras.
+
+        Handshake-era clients receive a session notification. On 2026-07-28 connections
+        the SDK drops that notification; subscribers receive it via ``subscriptions/listen``.
+        """
+        try:
+            await ctx.request_context.session.send_tool_list_changed()
+        except Exception:
+            _log.warning("Failed to send legacy tools/list_changed notification", exc_info=True)
+        try:
+            await ctx.notify_tools_changed()
+        except Exception:
+            _log.warning("Failed to publish tools list-changed subscription event", exc_info=True)
 
     def tool(
         self,
@@ -283,15 +303,7 @@ class MCPServer(_MCPServer):
             removed,
         )
 
-        # Notify the client to re-fetch tools/list.
-        try:
-            await ctx.request_context.session.send_tool_list_changed()
-        except Exception:
-            _log.warning(
-                "TTL deactivate: failed to send tools/list_changed for domain=%s",
-                domain.value,
-                exc_info=True,
-            )
+        await self._notify_tools_list_changed(ctx)
 
     # ── Activation (enhanced for TTL tracking) ────────────────────────────────
 
@@ -333,5 +345,5 @@ class MCPServer(_MCPServer):
             registered,
         )
 
-        await ctx.request_context.session.send_tool_list_changed()
+        await self._notify_tools_list_changed(ctx)
         return registered

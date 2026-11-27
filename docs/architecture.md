@@ -233,20 +233,21 @@ Server → Host:  initialize result(protocolVersion, capabilities, serverInfo)
 Host → Server:  initialized (notification)
 ```
 
-Server capabilities declared:
+Server capabilities declared to handshake-era clients (`initialize`):
 
 ```json
 {
-    "protocolVersion": "2024-11-05",
     "capabilities": {
-        "tools": { "listChanged": false },
-        "logging": {}
+        "tools": { "listChanged": true }
     },
-    "serverInfo": { "name": "ControlDesk MCP Server", "version": "0.1.0" }
+    "serverInfo": { "name": "ControlDesk MCP Server" }
 }
 ```
 
-`listChanged: false` — the tool list is static at startup; no dynamic registration at runtime.
+`listChanged: true` — ADD-ON tool domains are activated and evicted at runtime
+(see [TTL-Based Eviction](#ttl-based-eviction)). For MCP 2026-07-28 clients, the SDK
+serves `server/discover` and derives `listChanged` from its `subscriptions/listen`
+handler; change events are delivered only on that stream. `tools/list` is sorted by name.
 
 ### Startup Validation (lifespan hook)
 
@@ -374,7 +375,7 @@ Once an ADD_ON domain is activated (via `<domain>_discover`), its tools are regi
 3. `evict_stale_domains` checks every currently-active ADD_ON domain. If the most-recent tool call for that domain is older than `tool_ttl_seconds`, the domain is evicted:
     - All its ADD_ON tools are removed from FastMCP's tool manager.
     - The `(fn, kwargs)` pairs are moved back to `_deferred_addon_tools` so the domain can be re-activated on the next discover call.
-    - A `tools/list_changed` notification is sent to the client so it re-fetches the tool list.
+    - A tool-list change is announced: `notifications/tools/list_changed` for handshake-era clients and a `toolsListChanged` `subscriptions/listen` event for MCP 2026-07-28 clients.
 
 **Stateful domain protection:**
 

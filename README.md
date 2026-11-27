@@ -179,9 +179,12 @@ ControlDesk MCP uses a **two-tier tool model** to keep the LLM's context window 
 are available at startup; they do not require discovery or a tool-list refresh.
 The project tools include mutating actions, which require appropriate authorization.
 
-When an ADD-ON domain is activated the server emits a `notifications/tools/list_changed`
-notification. Client support varies; newly activated tools may require a new
-chat turn or reconnect before they are callable.
+When an ADD-ON domain is activated or evicted, the server announces the tool-list
+change on both MCP protocol eras: a `notifications/tools/list_changed` notification for
+handshake-era clients, and a `toolsListChanged` event on `subscriptions/listen` streams
+for MCP 2026-07-28 clients. `tools/list` is returned sorted by tool name. The tool list
+is server-wide, not per connection. Client support varies; newly activated tools may
+require a new chat turn or reconnect before they are callable.
 
 **TTL eviction:** an idle ADD-ON domain is evicted after `TOOL_TTL_SECONDS` (default: 120 s)
 of inactivity. Stateful domains (`bus_logging`, `bus_monitor`, `bus_replay`, `measurement`,

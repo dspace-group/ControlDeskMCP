@@ -34,6 +34,7 @@ def _make_ctx():
     """Return a mock FastMCP Context with an async send_tool_list_changed."""
     ctx = MagicMock()
     ctx.request_context.session.send_tool_list_changed = AsyncMock()
+    ctx.notify_tools_changed = AsyncMock()
     return ctx
 
 
