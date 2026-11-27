@@ -354,7 +354,12 @@ Tools use `MCPToolCategory` to control registration and context window costs:
 | `ADD_ON` (lazy)           | `True`         | **Never** — deferred; described by Meta-tool |
 | `SEARCH` (Meta/Discovery) | N/A            | Only when ≥1 lazy ADD_ON exists in domain    |
 
-The META tool (`<domain>_discover`) returns a catalogue of all lazy ADD_ON tools. The LLM calls it once to learn what operations exist, then calls the specific manage-tool.
+The META tool (`<domain>_discover`) returns a catalogue of domain operations,
+including lazy ADD_ON tools. The measurement and recorder state query tools and
+the project root and experiment management tools are registered at startup and
+do not require discovery. The project tools include mutating actions. Other
+deferred tools may require a new client turn or reconnect after discovery before
+they are callable.
 
 See [tool-design.md](tool-design.md) for the full consolidation pattern and categorisation rules.
 

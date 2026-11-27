@@ -174,9 +174,14 @@ ControlDesk MCP uses a **two-tier tool model** to keep the LLM's context window 
 | **MAIN tools** (always visible) | Entry points, discovery tools, and lifecycle operations — always present in `tools/list`. |
 | **ADD-ON tools** (on-demand)    | Per-domain helper tools, loaded only after a `*_discover` call activates that domain.     |
 
+`controldesk_measurement_query`, `controldesk_recorder_query`,
+`controldesk_project_root_manage`, and `controldesk_project_experiment_manage`
+are available at startup; they do not require discovery or a tool-list refresh.
+The project tools include mutating actions, which require appropriate authorization.
+
 When an ADD-ON domain is activated the server emits a `notifications/tools/list_changed`
-notification so clients that support it (VS Code Copilot, Claude Code, etc.) refresh their
-tool list automatically.
+notification. Client support varies; newly activated tools may require a new
+chat turn or reconnect before they are callable.
 
 **TTL eviction:** an idle ADD-ON domain is evicted after `TOOL_TTL_SECONDS` (default: 120 s)
 of inactivity. Stateful domains (`bus_logging`, `bus_monitor`, `bus_replay`, `measurement`,

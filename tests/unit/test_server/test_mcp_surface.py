@@ -9,8 +9,11 @@ Run without a live ControlDesk installation; no COM connection is made.
 from __future__ import annotations
 
 import re
+import sys
 
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 # ── Expected inventory (generated from the live server; update intentionally) ──
 
@@ -49,6 +52,7 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_layout_query",
         "controldesk_measurement_discover",
         "controldesk_measurement_manage",
+        "controldesk_measurement_query",
         "controldesk_measurement_start",
         "controldesk_measurement_stop",
         "controldesk_platform_connect",
@@ -56,12 +60,15 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_platform_discover",
         "controldesk_platform_manage",
         "controldesk_project_discover",
+        "controldesk_project_experiment_manage",
         "controldesk_project_list_recent",
         "controldesk_project_open",
+        "controldesk_project_root_manage",
         "controldesk_recorder_discover",
         "controldesk_recorder_main_manage",
         "controldesk_recorder_main_start",
         "controldesk_recorder_main_stop",
+        "controldesk_recorder_query",
         "controldesk_tool_window_discover",
         "controldesk_tool_window_list",
         "controldesk_tool_window_manage",
@@ -144,6 +151,35 @@ def registered_mcp():
 
 
 class TestToolSurface:
+    @pytest.mark.asyncio
+    async def test_state_queries_available_before_and_after_discovery(self) -> None:
+        params = StdioServerParameters(command=sys.executable, args=["-m", "controldesk_mcp.main"])
+        query_names = {"controldesk_measurement_query", "controldesk_recorder_query"}
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            initial = await session.list_tools()
+            assert query_names <= {tool.name for tool in initial.tools}
+            for name in ("controldesk_measurement_discover", "controldesk_recorder_discover"):
+                result = await session.call_tool(name, {})
+                assert not result.is_error
+            after = await session.list_tools()
+            names = [tool.name for tool in after.tools]
+            assert all(names.count(name) == 1 for name in query_names)
+
+    @pytest.mark.asyncio
+    async def test_project_tools_available_before_and_after_discovery(self) -> None:
+        params = StdioServerParameters(command=sys.executable, args=["-m", "controldesk_mcp.main"])
+        project_names = {"controldesk_project_root_manage", "controldesk_project_experiment_manage"}
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            initial = await session.list_tools()
+            assert project_names <= {tool.name for tool in initial.tools}
+            result = await session.call_tool("controldesk_project_discover", {})
+            assert not result.is_error
+            after = await session.list_tools()
+            names = [tool.name for tool in after.tools]
+            assert all(names.count(name) == 1 for name in project_names)
+
     def test_all_declared_tool_names_follow_the_canonical_grammar(self, registered_mcp) -> None:
         immediate_names = {tool.name for tool in registered_mcp._tool_manager.list_tools()}
         deferred_names = {

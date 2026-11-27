@@ -213,7 +213,7 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via measurement_discover
+# Measurement query and ADD_ON lazy tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MEASUREMENT_QUERY ───────────────────────────────────────────────────────────
@@ -222,15 +222,13 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
 
 @mcp.tool(
     name="controldesk_measurement_query",
-    tool_category=MCPToolCategory.ADD_ON,
-    lazy_loading=True,
+    tool_category=MCPToolCategory.MAIN,
     description=(
         "Read-only queries for measurement state and signals (readOnlyHint=true). "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Measuring/NotMeasuring); "
         "'get_configuration' — get buffer size, signal count, and platform connectivity; "
-        "'list_signals' — enumerate configured signals with metadata (paginated). "
-        "Use measurement_discover to activate this tool."
+        "'list_signals' — enumerate configured signals with metadata (paginated)."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -687,8 +685,8 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
     name="controldesk_measurement_discover",
     tool_category=MCPToolCategory.SEARCH,
     description=(
-        "Returns a catalogue of all available measurement operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "Returns a catalogue of measurement query and additional operations. "
+        "Call this tool first when you need to manage "
         "trigger rules, recording files, bookmarks, or data loggers. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),

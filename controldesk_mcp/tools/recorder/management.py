@@ -173,7 +173,7 @@ async def recorder_main_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via recorder_discover
+# Recorder query and ADD_ON lazy tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: RECORDER_QUERY ───────────────────────────────────────────────────────────
@@ -182,12 +182,10 @@ async def recorder_main_manage(
 
 @mcp.tool(
     name="controldesk_recorder_query",
-    tool_category=MCPToolCategory.ADD_ON,
-    lazy_loading=True,
+    tool_category=MCPToolCategory.MAIN,
     description=(
         "Read-only queries for main recorder state (readOnlyHint=true). "
-        "'get_state' — get current recorder state (Idling/WaitingForTrigger/Running). "
-        "Use recorder_discover to activate this tool."
+        "'get_state' — get current recorder state (Idling/WaitingForTrigger/Running)."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -310,8 +308,8 @@ async def recorder_config_manage(
     name="controldesk_recorder_discover",
     tool_category=MCPToolCategory.SEARCH,
     description=(
-        "Returns a catalogue of all available recorder operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "Returns a catalogue of recorder query and additional operations. "
+        "Call this tool first when you need to "
         "manage recorder signals or export/import recorder configurations. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),

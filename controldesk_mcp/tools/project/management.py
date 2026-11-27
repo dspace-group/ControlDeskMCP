@@ -5,24 +5,21 @@ Tools implemented (domain: project & experiment management):
   MAIN (always loaded):
     project_list_recent    — List recently used projects; primary discovery entry point
     project_open           — Open an existing project from the active root
+    project_root_manage    — Register, activate, list, or remove project roots
+    experiment_manage      — Manage experiments in the active project
 
   ADD_ON lazy (access via project_discover):
-    GROUP: PROJECT_ROOTS
-      project_root_manage  — Register, activate, list, or remove project root folders
-                             (actions: add, activate, list, remove)
     GROUP: PROJECT_MANAGEMENT
       project_manage       — Core project lifecycle operations
                              (actions: create, save, close, remove, exists, get_info, configure, list)
       project_backup_manage — Backup and restore operations
                              (actions: backup, restore)
     GROUP: EXPERIMENT_MANAGEMENT
-      experiment_manage    — Core experiment lifecycle operations
-                             (actions: create, activate, list, remove, get_info)
       experiment_io_manage — Experiment I/O and copy operations
                              (actions: export, import, rename, save_as)
 
   META / Discovery:
-    project_discover       — Returns a catalogue of all lazy add-on tools and their actions
+    project_discover       — Returns a catalogue of project tools and their actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.project_service.
@@ -99,7 +96,7 @@ from controldesk_mcp.services import project_service
 from controldesk_mcp.utils.pagination import paginate
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# MAIN tools — always loaded, ≤ 3 per domain
+# MAIN tools — always loaded
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 1 — project_list_recent ─────────────────────────────────────────────
@@ -119,9 +116,8 @@ from controldesk_mcp.utils.pagination import paginate
         "Use the 'limit' parameter to control how many projects are returned (default 10). "
         "No prerequisite — safe to call as soon as ControlDesk is running. "
         "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "or to create/manage experiments, call project_discover first — "
-        "it activates project_manage, project_backup_manage, experiment_manage, "
-        "and experiment_io_manage tools."
+        "call project_discover first to activate project_manage and project_backup_manage. "
+        "Experiment management is available at startup; discovery activates experiment_io_manage."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -146,11 +142,10 @@ async def project_list_recent(
         "making it the active project for all subsequent operations. "
         "Use project_list_recent to discover available project names beforehand. "
         "Prerequisite: at least one project root must be registered "
-        "(use project_discover → project_root_manage to add one if needed). "
+        "(use project_root_manage to add one if needed). "
         "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "or to create/manage experiments, call project_discover first — "
-        "it activates project_manage, project_backup_manage, experiment_manage, "
-        "and experiment_io_manage tools."
+        "call project_discover first to activate project_manage and project_backup_manage. "
+        "Experiment management is available at startup; discovery activates experiment_io_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -160,7 +155,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; accessed after calling project_discover
+# Project management tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: PROJECT_ROOTS ──────────────────────────────────────────────────────
@@ -169,7 +164,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
 
 @mcp.tool(
     name="controldesk_project_root_manage",
-    tool_category=MCPToolCategory.ADD_ON,
+    tool_category=MCPToolCategory.MAIN,
     description=(
         "Manages project root folder operations. Set 'action' to specify what to do: "
         "'add' — register a folder as a ControlDesk project root (requires path); "
@@ -180,7 +175,6 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_ROOTS),
-    lazy_loading=True,
 )
 async def project_root_manage(
     params: ProjectRootManageInput,
@@ -357,7 +351,7 @@ async def project_backup_manage(
 
 @mcp.tool(
     name="controldesk_project_experiment_manage",
-    tool_category=MCPToolCategory.ADD_ON,
+    tool_category=MCPToolCategory.MAIN,
     description=(
         "Manages core experiment lifecycle operations within the active project. "
         "Set 'action' to specify what to do: "
@@ -371,7 +365,6 @@ async def project_backup_manage(
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
-    lazy_loading=True,
 )
 async def experiment_manage(
     params: ExperimentManageInput,
@@ -501,12 +494,9 @@ async def experiment_io_manage(
     name="controldesk_project_discover",
     tool_category=MCPToolCategory.SEARCH,
     description=(
-        "Returns a catalogue of all project management tools that are not loaded by default. "
-        "ALWAYS call this tool first when you need to: "
-        "CREATE a new project or experiment, "
-        "save, close, remove, configure, or back up a project, "
-        "manage project root folders, "
-        "or create, activate, rename, export, or import experiments. "
+        "Returns a catalogue of project and experiment management tools. "
+        "Project root and experiment management are available at startup. "
+        "Call this tool first to activate project lifecycle, backup, and experiment I/O tools. "
         "The catalogue lists each tool name, its purpose, all supported actions, "
         "and the required parameters per action. "
         "After calling this tool, use the listed tool names and actions directly."
