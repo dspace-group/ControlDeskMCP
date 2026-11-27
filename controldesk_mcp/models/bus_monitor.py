@@ -43,9 +43,8 @@ class BufferMode(str, Enum):
 class TimeAxis(str, Enum):
     """Time axis modes for saving monitor data."""
 
-    Absolute = "Absolute"
-    Relative = "Relative"
-    RecordingTime = "RecordingTime"
+    ApplicationTime = "ApplicationTime"
+    SyncTime = "SyncTime"
 
 
 # ── Input models ──────────────────────────────────────────────────────────────
@@ -299,15 +298,12 @@ class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
         examples=["CAN"],
     )
     output_file_path: str = Field(
-        description=("Absolute path for the output log file (e.g. 'C:\\\\Logs\\\\monitor_abs.mf4')."),
-        examples=["C:\\Logs\\monitor_abs.mf4"],
+        description=("Absolute path for the output log file (e.g. 'C:\\\\Logs\\\\monitor_data.mf4')."),
+        examples=["C:\\Logs\\monitor_data.mf4"],
     )
     time_axis: TimeAxis = Field(
-        description=(
-            "Time axis mode: 'Absolute' (UTC wall-clock timestamps), "
-            "'Relative' (seconds from start), or 'RecordingTime' (hardware recording time)."
-        ),
-        examples=["Absolute", "Relative"],
+        description="Time axis mode: 'ApplicationTime' or 'SyncTime'.",
+        examples=["ApplicationTime", "SyncTime"],
     )
 
 
@@ -499,11 +495,10 @@ class BusMonitorSaveInput(BaseModel):
     time_axis: Optional[TimeAxis] = Field(
         default=None,
         description=(
-            "Optional. Time axis mode: 'Absolute' (UTC wall-clock timestamps), "
-            "'Relative' (seconds from start), or 'RecordingTime' (hardware recording time). "
+            "Optional. Time axis mode: 'ApplicationTime' or 'SyncTime'. "
             "When omitted, uses default save behavior without explicit time axis selection."
         ),
-        examples=["Absolute", "Relative"],
+        examples=["ApplicationTime", "SyncTime"],
     )
 
 

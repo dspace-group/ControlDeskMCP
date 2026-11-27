@@ -20,7 +20,7 @@ from controldesk_mcp.com_bridge.domains.bus_monitor_com import (
     start_monitor,
     stop_monitor,
 )
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -317,6 +317,14 @@ class TestSaveMonitorData:
         assert result["output_file_path"] == "C:\\Logs\\out.mf4"
         mon.SaveDataWithOptions.assert_called_once_with("C:\\Logs\\out.mf4", 3, 0, False)
 
+    def test_saves_ethernet_without_options(self) -> None:
+        mon = _make_monitor(name="EthernetMonitor")
+        app = _make_app(monitors_col=_make_monitors_collection([mon]), bus_type="Ethernet")
+        result = save_monitor_data(app, "EthernetMonitor", 0, "Ethernet", "C:\\Logs\\out.pcapng")
+        assert result["output_file_path"] == "C:\\Logs\\out.pcapng"
+        mon.SaveData.assert_called_once_with("C:\\Logs\\out.pcapng", 4)
+        mon.SaveDataWithOptions.assert_not_called()
+
     def test_raises_when_monitor_not_found(self) -> None:
         monitors_col = _make_monitors_collection([])
         app = _make_app(monitors_col=monitors_col)
@@ -328,43 +336,50 @@ class TestSaveMonitorData:
 
 
 class TestSaveMonitorDataWithTimeAxis:
-    def test_saves_with_absolute_time_axis(self) -> None:
+    @pytest.mark.parametrize(("axis", "value"), [("ApplicationTime", 0), ("SyncTime", 1)])
+    @pytest.mark.parametrize("bus_type", ["CAN", "LIN", "FlexRay", "Ethernet"])
+    def test_saves_with_time_axis(self, axis: str, value: int, bus_type: str) -> None:
         mon = _make_monitor(name="CANMonitor")
         monitors_col = _make_monitors_collection([mon])
-        app = _make_app(monitors_col=monitors_col)
-        result = save_monitor_data_with_time_axis(app, "CANMonitor", 0, "CAN", "C:\\Logs\\out.mf4", "Absolute")
+        app = _make_app(monitors_col=monitors_col, bus_type=bus_type)
+        result = save_monitor_data_with_time_axis(app, "CANMonitor", 0, bus_type, "C:\\Logs\\out.mf4", axis)
         assert result["monitor_name"] == "CANMonitor"
-        assert result["time_axis"] == "Absolute"
-        mon.SaveDataWithOptions.assert_called_once_with("C:\\Logs\\out.mf4", 3, 1, False)
+        assert result["time_axis"] == axis
+        if bus_type == "Ethernet":
+            mon.SaveDataWithTimeAxisSelection.assert_called_once_with("C:\\Logs\\out.mf4", 3, value)
+            mon.SaveDataWithOptions.assert_not_called()
+        else:
+            mon.SaveDataWithOptions.assert_called_once_with("C:\\Logs\\out.mf4", 3, value, False)
 
-    def test_saves_with_relative_time_axis(self) -> None:
-        mon = _make_monitor(name="CANMonitor")
-        monitors_col = _make_monitors_collection([mon])
-        app = _make_app(monitors_col=monitors_col)
-        result = save_monitor_data_with_time_axis(app, "CANMonitor", 0, "CAN", "C:\\Logs\\out.mf4", "Relative")
-        assert result["time_axis"] == "Relative"
-        mon.SaveDataWithOptions.assert_called_once_with("C:\\Logs\\out.mf4", 3, 0, False)
+    @pytest.mark.parametrize(
+        ("bus_type", "interface", "method"),
+        [
+            ("CAN", "IBnMonitor", "SaveDataWithOptions"),
+            ("Ethernet", "IBnEthernetMonitor", "SaveDataWithTimeAxisSelection"),
+        ],
+    )
+    def test_reports_actual_com_method_on_failure(self, bus_type: str, interface: str, method: str) -> None:
+        mon = _make_monitor(name="Monitor")
+        getattr(mon, method).side_effect = RuntimeError("save failed")
+        app = _make_app(monitors_col=_make_monitors_collection([mon]), bus_type=bus_type)
+        with pytest.raises(BridgeError) as error:
+            save_monitor_data_with_time_axis(app, "Monitor", 0, bus_type, "out.mf4", "SyncTime")
+        assert f"{interface}.{method}" in str(error.value)
 
-    def test_saves_with_recording_time_axis(self) -> None:
-        mon = _make_monitor(name="CANMonitor")
-        monitors_col = _make_monitors_collection([mon])
-        app = _make_app(monitors_col=monitors_col)
-        result = save_monitor_data_with_time_axis(app, "CANMonitor", 0, "CAN", "C:\\Logs\\out.mf4", "RecordingTime")
-        assert result["time_axis"] == "RecordingTime"
-        mon.SaveDataWithOptions.assert_called_once_with("C:\\Logs\\out.mf4", 3, 2, False)
-
-    def test_raises_on_invalid_time_axis(self) -> None:
+    @pytest.mark.parametrize("axis", ["Absolute", "Relative", "RecordingTime", "BadAxis"])
+    def test_raises_on_invalid_time_axis(self, axis: str) -> None:
         mon = _make_monitor(name="CANMonitor")
         monitors_col = _make_monitors_collection([mon])
         app = _make_app(monitors_col=monitors_col)
         with pytest.raises(BridgePreconditionError, match="Invalid time_axis"):
-            save_monitor_data_with_time_axis(app, "CANMonitor", 0, "CAN", "C:\\Logs\\out.mf4", "BadAxis")
+            save_monitor_data_with_time_axis(app, "CANMonitor", 0, "CAN", "C:\\Logs\\out.mf4", axis)
+        mon.SaveDataWithOptions.assert_not_called()
 
     def test_raises_when_monitor_not_found(self) -> None:
         monitors_col = _make_monitors_collection([])
         app = _make_app(monitors_col=monitors_col)
         with pytest.raises(BridgePreconditionError, match="not found"):
-            save_monitor_data_with_time_axis(app, "Missing", 0, "CAN", "C:\\Logs\\out.mf4", "Absolute")
+            save_monitor_data_with_time_axis(app, "Missing", 0, "CAN", "C:\\Logs\\out.mf4", "ApplicationTime")
 
 
 # ── load_monitor_data ─────────────────────────────────────────────────────────

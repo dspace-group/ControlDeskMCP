@@ -307,10 +307,7 @@ async def bus_monitor_query(
         "This captures a snapshot of the frames currently in the monitor's buffer "
         "at the time of the call. "
         "The monitor does not need to be stopped to save data. "
-        "Optionally provide time_axis to control the time representation: "
-        "'Absolute' (UTC wall-clock timestamps), "
-        "'Relative' (seconds from start of monitoring), "
-        "or 'RecordingTime' (hardware recording time). "
+        "Optionally provide time_axis: 'ApplicationTime' or 'SyncTime'. "
         "When time_axis is omitted, uses default save behavior."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
@@ -402,7 +399,7 @@ async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
                 tool_name="controldesk_bus_monitor_save",
                 purpose=(
                     "Save the current monitor buffer contents to a log file on disk. "
-                    "Optionally specify a time axis (Absolute, Relative, RecordingTime)."
+                    "Optionally specify a time axis (ApplicationTime or SyncTime)."
                 ),
                 actions=["save"],
                 required_params_per_action={

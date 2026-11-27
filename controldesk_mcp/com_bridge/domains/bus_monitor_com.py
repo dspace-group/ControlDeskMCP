@@ -34,9 +34,8 @@ _INT_TO_BUFFER_MODE: dict[int, str] = {v: k for k, v in _BUFFER_MODE_TO_INT.item
 
 # TimeAxis string → COM integer mapping.
 _TIME_AXIS_TO_INT: dict[str, int] = {
-    "Relative": 0,
-    "Absolute": 1,
-    "RecordingTime": 2,
+    "ApplicationTime": 0,
+    "SyncTime": 1,
 }
 
 # Log file format → COM integer mapping (IBnLogFileFormat enum).
@@ -413,13 +412,18 @@ def save_monitor_data(
     ext = output_file_path.lower().rsplit(".", 1)
     ext = "." + ext[-1] if len(ext) > 1 else ""
     fmt = _LOG_FILE_FORMAT.get(ext, 2)  # default to ASC
+    interface = "IBnEthernetMonitor" if bus_type == "Ethernet" else "IBnMonitor"
+    method = "SaveData" if bus_type == "Ethernet" else "SaveDataWithOptions"
     try:
-        monitor.SaveDataWithOptions(output_file_path, fmt, 0, False)
+        if bus_type == "Ethernet":
+            monitor.SaveData(output_file_path, fmt)
+        else:
+            monitor.SaveDataWithOptions(output_file_path, fmt, _TIME_AXIS_TO_INT["ApplicationTime"], False)
         return {"monitor_name": monitor_name, "output_file_path": output_file_path}
     except BridgePreconditionError:
         raise
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnMonitor", method="SaveData") from exc
+        raise map_com_error(exc, interface=interface, method=method) from exc
 
 
 # ── save_data_with_time_axis ─────────────────────────────────────────────────
@@ -445,12 +449,17 @@ def save_monitor_data_with_time_axis(
     time_axis_int = _TIME_AXIS_TO_INT.get(time_axis)
     if time_axis_int is None:
         raise BridgePreconditionError(
-            f"Invalid time_axis '{time_axis}'. Must be Absolute, Relative, or RecordingTime.",
+            f"Invalid time_axis '{time_axis}'. Must be ApplicationTime or SyncTime.",
             error_code="BRIDGE_INVALID_TIME_AXIS",
-            recovery_hint="Use Absolute, Relative, or RecordingTime.",
+            recovery_hint="Use ApplicationTime or SyncTime.",
         )
+    interface = "IBnEthernetMonitor" if bus_type == "Ethernet" else "IBnMonitor"
+    method = "SaveDataWithTimeAxisSelection" if bus_type == "Ethernet" else "SaveDataWithOptions"
     try:
-        monitor.SaveDataWithOptions(output_file_path, fmt, time_axis_int, False)
+        if bus_type == "Ethernet":
+            monitor.SaveDataWithTimeAxisSelection(output_file_path, fmt, time_axis_int)
+        else:
+            monitor.SaveDataWithOptions(output_file_path, fmt, time_axis_int, False)
         return {
             "monitor_name": monitor_name,
             "output_file_path": output_file_path,
@@ -459,7 +468,7 @@ def save_monitor_data_with_time_axis(
     except BridgePreconditionError:
         raise
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnMonitor", method="SaveDataWithTimeAxisSelection") from exc
+        raise map_com_error(exc, interface=interface, method=method) from exc
 
 
 # ── load_monitor_data ─────────────────────────────────────────────────────────

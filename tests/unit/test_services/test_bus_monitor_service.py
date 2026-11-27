@@ -15,8 +15,10 @@ from controldesk_mcp.models.bus_monitor import (
     BusMonitorClearAllInput,
     BusMonitorCreateInput,
     BusMonitorListInput,
+    BusMonitorSaveDataWithTimeAxisInput,
     BusMonitorStartInput,
     BusType,
+    TimeAxis,
 )
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -128,6 +130,33 @@ class TestListMonitors:
             result = await list_monitors(BusMonitorListInput(system_index=0, bus_type=BusType.CAN))
 
         assert result["total_count"] == 1
+
+
+# ── save_monitor_data_with_time_axis ──────────────────────────────────────────
+
+
+class TestSaveMonitorDataWithTimeAxis:
+    @pytest.mark.asyncio
+    async def test_forwards_canonical_time_axis(self) -> None:
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        response = {"monitor_name": "Monitor", "output_file_path": "out.mf4", "time_axis": "SyncTime"}
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, side_effect=[app, response]
+        ) as dispatch:
+            from controldesk_mcp.services.bus_monitor_service import save_monitor_data_with_time_axis
+
+            result = await save_monitor_data_with_time_axis(
+                BusMonitorSaveDataWithTimeAxisInput(
+                    monitor_name="Monitor",
+                    system_index=0,
+                    bus_type=BusType.Ethernet,
+                    output_file_path="out.mf4",
+                    time_axis=TimeAxis.SyncTime,
+                )
+            )
+        assert dispatch.call_args.args[2:] == ("Monitor", 0, "Ethernet", "out.mf4", "SyncTime")
+        assert result["time_axis"] == "SyncTime"
 
 
 # ── clear_all_monitors — confirm guard ────────────────────────────────────────
