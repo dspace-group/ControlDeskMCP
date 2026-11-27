@@ -133,8 +133,8 @@ class ProjectOpenFromBackupInput(BaseModel):
     )
     overwrite: bool = Field(
         default=False,
-        description="If True and a project with the same name already exists, overwrite it.",
-        examples=[False, True],
+        description="Must be False: overwriting an existing project during restore is not supported.",
+        examples=[False],
     )
 
 
@@ -156,8 +156,10 @@ class ExperimentCreateInput(BaseModel):
     )
     activate: bool = Field(
         default=True,
-        description=("If True the new experiment becomes the active experiment immediately after creation."),
-        examples=[True, False],
+        description=(
+            "Must be True: ControlDesk always activates new experiments. The previous experiment is not autosaved."
+        ),
+        examples=[True],
     )
 
 
@@ -244,12 +246,12 @@ class ProjectConfigureSettingsInput(BaseModel):
 
     auto_save: bool | None = Field(
         default=None,
-        description="Enable or disable auto-save for the active project. None = no change.",
+        description="Unsupported project auto-save setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     open_last_experiment_on_startup: bool | None = Field(
         default=None,
-        description=("If True the last active experiment is reopened when the project is opened. None = no change."),
+        description="Unsupported project startup setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
 
@@ -645,7 +647,7 @@ class ProjectManageInput(BaseModel):
             "'remove' — remove a project (requires name; optional: delete_from_disk); "
             "'exists' — check if a project exists (requires name); "
             "'get_info' — get metadata about the active project; "
-            "'configure' — configure project settings (optional: auto_save, open_last_experiment_on_startup); "
+            "'configure' — unsupported; configure project settings manually in ControlDesk; "
             "'list' — list all projects with pagination. "
             "For backup/restore use project_backup_manage."
         )
@@ -667,12 +669,12 @@ class ProjectManageInput(BaseModel):
     )
     auto_save: bool | None = Field(
         default=None,
-        description="Enable or disable project auto-save. None = no change. Used by: configure.",
+        description="Unsupported project auto-save setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     open_last_experiment_on_startup: bool | None = Field(
         default=None,
-        description=("Reopen last active experiment on project load. None = no change. Used by: configure."),
+        description="Unsupported project startup setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
@@ -706,8 +708,8 @@ class ProjectBackupManageInput(BaseModel):
     )
     overwrite: bool = Field(
         default=False,
-        description="If True overwrite an existing project with the same name. Used by: restore.",
-        examples=[False, True],
+        description="Must be False for restore: overwriting existing projects is not supported.",
+        examples=[False],
     )
 
 
@@ -732,8 +734,10 @@ class ExperimentManageInput(BaseModel):
     )
     activate: bool = Field(
         default=True,
-        description="Auto-activate after creation. Used by: create.",
-        examples=[True, False],
+        description=(
+            "Must be True for create: new experiments are always activated without autosaving the previous one."
+        ),
+        examples=[True],
     )
     delete_from_disk: bool = Field(
         default=False,

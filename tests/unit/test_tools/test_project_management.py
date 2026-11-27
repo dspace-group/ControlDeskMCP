@@ -446,6 +446,19 @@ class TestProjectBackupManage:
 
 class TestExperimentManage:
     @pytest.mark.asyncio
+    async def test_inactive_creation_is_rejected_without_service_call(self) -> None:
+        with _patch_svc("experiment_create", return_value=None) as svc:
+            from controldesk_mcp.tools.project.management import experiment_manage
+
+            result = await experiment_manage(
+                ExperimentManageInput(action=ExperimentManageAction.create, name="Exp1", activate=False)
+            )
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.error_code == "EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED"
+        svc.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_create_returns_ok(self) -> None:
         mock_result = ExperimentCreateResult(name="Exp1", created=True, is_active=True, timestamp_utc=_TS)
         with _patch_svc("experiment_create", return_value=mock_result):

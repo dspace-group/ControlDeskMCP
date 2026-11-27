@@ -5,16 +5,27 @@ All functions must be called on the STA thread via com_bridge.dispatch().
 COM entry points:
   - app.ProjectRoots               (IXaProjectRoots)
   - app.ActiveProjectRoot          (IXaProjectRoot)
-  - app.ActiveProject              (IXaProject)
-  - app.ActiveExperiment           (IXaExperiment)
+  - app.ActiveProject              (IXaActiveProject)
+  - app.ActiveExperiment           (IXaActiveExperiment)
 """
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+
+
+def _prepare_dispatch_method(obj: Any, name: str) -> None:
+    if sys.platform == "win32":
+        from win32com.client.dynamic import CDispatch
+
+        if isinstance(obj, CDispatch):
+            # Without type information, pywin32 may invoke a method as a property.
+            obj._FlagAsMethod(name)
+
 
 # ── Precondition guards ───────────────────────────────────────────────────────
 
@@ -94,6 +105,7 @@ def project_root_activate(app: Any, path: str) -> dict[str, Any]:
             recovery_hint="Register the root with project_root_add before activating it.",
         ) from exc
     try:
+        _prepare_dispatch_method(root, "Activate")
         root.Activate()
         return {"activated": True, "path": path}
     except Exception as exc:
@@ -140,6 +152,7 @@ def project_root_remove(app: Any, path: str) -> dict[str, Any]:
             recovery_hint="Use project_root_list to enumerate registered roots.",
         ) from exc
     try:
+        _prepare_dispatch_method(root, "Remove")
         root.Remove()
         return {"removed": True, "path": path}
     except Exception as exc:
@@ -181,17 +194,17 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
             recovery_hint="Use project_root_list or project_exists to verify the project name.",
         ) from exc
     try:
-        project.Open()
-        exp_count = 0
-        try:
-            exp_count = int(app.ActiveProject.Experiments.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "open": True, "experiment_count": exp_count}
+        _prepare_dispatch_method(project, "Open")
+        active_project = project.Open(False)
     except BridgePreconditionError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaProject", method="Open") from exc
+    try:
+        exp_count = int(active_project.Experiments.Count)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiments", method="Count") from exc
+    return {"name": name, "open": True, "experiment_count": exp_count}
 
 
 # ── project_save ──────────────────────────────────────────────────────────────
@@ -199,14 +212,15 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
 
 def project_save(app: Any) -> dict[str, Any]:
     """Save all changes in the active project."""
-    _require_active_project(app)
+    project = _require_active_project(app)
     try:
-        app.ActiveProject.Save()
+        _prepare_dispatch_method(project, "Save")
+        project.Save()
         return {"saved": True}
     except BridgePreconditionError:
         raise
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaProject", method="Save") from exc
+        raise map_com_error(exc, interface="IXaActiveProject", method="Save") from exc
 
 
 # ── project_close ─────────────────────────────────────────────────────────────
@@ -267,18 +281,23 @@ def project_backup(app: Any, backup_path: str) -> dict[str, Any]:
 
 def project_open_from_backup(app: Any, backup_path: str, project_name: str, overwrite: bool) -> dict[str, Any]:
     """Restore a project from a backup archive and open it."""
+    if overwrite:
+        raise BridgePreconditionError(
+            "Overwriting a project during backup restore is not supported by the documented COM API.",
+            error_code="PROJECT_OVERWRITE_UNSUPPORTED",
+            recovery_hint="Set overwrite=False and choose a new project name.",
+        )
+    root = _require_active_root(app)
     try:
-        project = app.Projects.OpenFromBackup(backup_path, project_name, overwrite)
-        name = project_name
-        try:
-            name = str(project.Name)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "restored": True}
+        project = root.Projects.OpenFromBackup(backup_path, project_name, False)
     except BridgeOperationError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaProjects", method="OpenFromBackup") from exc
+    try:
+        return {"name": str(project.Name), "restored": True}
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaActiveProject", method="Name") from exc
 
 
 # ── project_exists ────────────────────────────────────────────────────────────
@@ -336,10 +355,16 @@ def project_get_info(app: Any) -> dict[str, Any]:
 
 def experiment_create(app: Any, name: str, activate: bool) -> dict[str, Any]:
     """Create a new experiment in the active project."""
+    if not activate:
+        raise BridgePreconditionError(
+            "ControlDesk always activates a newly created experiment.",
+            error_code="EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED",
+            recovery_hint="Set activate=True. The previous experiment will not be automatically saved.",
+        )
     _require_active_project(app)
     try:
-        app.ActiveProject.Experiments.Add(name, activate)
-        return {"name": name, "created": True, "is_active": activate}
+        app.ActiveProject.Experiments.Add(name, False)
+        return {"name": name, "created": True, "is_active": True}
     except BridgePreconditionError:
         raise
     except Exception as exc:
@@ -361,7 +386,8 @@ def experiment_activate(app: Any, name: str) -> dict[str, Any]:
             recovery_hint="Use experiment_list to enumerate available experiments.",
         ) from exc
     try:
-        exp.Activate()
+        _prepare_dispatch_method(exp, "Activate")
+        exp.Activate(False)
         return {"activated": True, "name": name}
     except BridgePreconditionError:
         raise
@@ -411,15 +437,24 @@ def experiment_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, 
     _require_active_project(app)
     try:
         exp = app.ActiveProject.Experiments.Item(name)
-        try:
-            is_active = bool(exp.Active)
-        except Exception:  # noqa: BLE001
-            is_active = False
-        if is_active:
-            raise BridgePreconditionError(
-                f"Cannot remove experiment '{name}' because it is currently active. "
-                "Activate a different experiment first, then retry."
-            )
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiments", method="Item") from exc
+    try:
+        active = exp.Active
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiment", method="Active") from exc
+    if not isinstance(active, (bool, int)) or active not in (0, 1, -1):
+        raise BridgePreconditionError(
+            f"Cannot remove experiment '{name}' because its active state is unknown.",
+            error_code="EXPERIMENT_STATE_UNKNOWN",
+            recovery_hint="Resolve the experiment active-state query before retrying removal.",
+        )
+    if active:
+        raise BridgePreconditionError(
+            f"Cannot remove experiment '{name}' because it is currently active. "
+            "Activate a different experiment first, then retry."
+        )
+    try:
         exp.Remove(delete_from_disk)
         return {"removed": True}
     except BridgePreconditionError:
@@ -525,30 +560,12 @@ def project_configure_settings(
     auto_save: bool | None,
     open_last_experiment_on_startup: bool | None,
 ) -> dict[str, Any]:
-    """Apply general settings to the active project."""
-    project = _require_active_project(app)
-    try:
-        if auto_save is not None:
-            try:
-                project.GeneralSettings.AutoSave = auto_save
-            except Exception as exc:
-                raise map_com_error(exc, interface="IXaProjectGeneralSettings", method="AutoSave") from exc
-        if open_last_experiment_on_startup is not None:
-            try:
-                project.GeneralSettings.OpenLastExperimentOnStartup = open_last_experiment_on_startup
-            except Exception as exc:
-                raise map_com_error(
-                    exc,
-                    interface="IXaProjectGeneralSettings",
-                    method="OpenLastExperimentOnStartup",
-                ) from exc
-        return {"configured": True}
-    except BridgePreconditionError:
-        raise
-    except BridgeOperationError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaProjectGeneralSettings", method="Configure") from exc
+    """Reject settings without a verified project automation contract."""
+    raise BridgePreconditionError(
+        "Project general settings are not exposed by the verified COM interface.",
+        error_code="PROJECT_SETTINGS_UNSUPPORTED",
+        recovery_hint="Configure these settings manually in ControlDesk.",
+    )
 
 
 # ── project_list ──────────────────────────────────────────────────────────────

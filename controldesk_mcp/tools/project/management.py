@@ -228,7 +228,7 @@ async def project_root_manage(
         "'remove' — remove a project from the active root (requires name; optional: delete_from_disk); "
         "'exists' — check whether a project name exists in the active root (requires name); "
         "'get_info' — get metadata about the active project (name, path, experiment count); "
-        "'configure' — configure project settings (optional: auto_save, open_last_experiment_on_startup); "
+        "'configure' — unsupported; configure project settings manually in ControlDesk; "
         "'list' — list all projects across every registered root with pagination. "
         "For backup/restore operations use project_backup_manage. "
         "Use project_discover to see a full catalogue of available project tools."
@@ -309,7 +309,8 @@ async def project_manage(
         "Manages project backup and restore operations. Set 'action' to specify what to do: "
         "'backup' — create a zip archive backup of the active project (requires backup_path); "
         "'restore' — restore a project from a backup zip archive and open it "
-        "(requires backup_path; optional: project_name, overwrite). "
+        "in the active root without autosaving the current project "
+        "(requires backup_path; optional: project_name; overwrite must be False). "
         "Use project_discover to see a full catalogue of available project tools."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
@@ -355,7 +356,8 @@ async def project_backup_manage(
     description=(
         "Manages core experiment lifecycle operations within the active project. "
         "Set 'action' to specify what to do: "
-        "'create' — create a new experiment (requires name; optional: activate=True); "
+        "'create' — create and activate a new experiment without autosaving the previous one "
+        "(requires name; activate must be True); "
         "'activate' — activate an existing experiment (requires name); "
         "'list' — list all experiments in the active project with pagination; "
         "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
@@ -383,6 +385,13 @@ async def experiment_manage(
                 category="INPUT_VALIDATION",
                 message="name is required when action='create'.",
                 recovery_hint="Set name to the desired experiment name.",
+            )
+        if not params.activate:
+            return ErrorEnvelope(
+                error_code="EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED",
+                category="INPUT_VALIDATION",
+                message="ControlDesk always activates a newly created experiment.",
+                recovery_hint="Set activate=True. The previous experiment will not be automatically saved.",
             )
         return await project_service.experiment_create(
             ExperimentCreateInput(name=params.name, activate=params.activate)
