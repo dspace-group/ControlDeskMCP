@@ -517,7 +517,7 @@ async def lifespan(app):
 COM_PROG_ID = "ControlDeskNG.Application.2026-A"
 ```
 
-Always use the version-pinned ProgID. If `DISP_E_MEMBERNOTFOUND` is raised on a known method at startup → wrong ControlDesk version is running → classified as `CD_VERSION_MISMATCH`.
+Always use the version-pinned ProgID. `DISP_E_MEMBERNOTFOUND` does not identify the running ControlDesk release. It can also come from a wrong call kind, wrong arguments, or late-bound property/method ambiguity, so the bridge reports it as `COM_MEMBER_NOT_FOUND`, not as a version mismatch.
 
 ### Connection State Machine
 
@@ -566,7 +566,7 @@ pywintypes.com_error
     │
     ├── hresult in RETRYABLE_SET → CdBlockedByUiError or CdConnectionError
     ├── facility == FACILITY_RPC (1) → CdConnectionError
-    ├── facility == FACILITY_DISPATCH (2) → CdVersionError
+    ├── facility == FACILITY_DISPATCH (2) → CdOperationError (COM_DISPATCH_ERROR)
     ├── facility == FACILITY_WIN32 (7) → CdSystemError
     └── default → CdOperationError
                   (use IErrorInfo Description — richest text available)
@@ -580,7 +580,8 @@ RPC_E_DISCONNECTED    = 0x80010108  # ControlDesk process died
 RPC_E_SERVERFAULT     = 0x80010105  # Exception from COM server
 RPC_E_WRONGTHREAD     = 0x8001010E  # Bug in bridge — wrong apartment
 CO_E_SERVER_STOPPING  = 0x80004007  # ControlDesk shutting down
-DISP_E_MEMBERNOTFOUND = 0x80020003  # Version mismatch
+DISP_E_MEMBERNOTFOUND = 0x80020003  # Member call not accepted; not proof of a version mismatch
+TYPE_E_CANTLOADLIBRARY = 0x80029C4A # Registered type library cannot be loaded
 DISP_E_EXCEPTION      = 0x80020009  # ControlDesk app-level error — read IErrorInfo
 ```
 

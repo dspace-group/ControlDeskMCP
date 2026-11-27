@@ -3,8 +3,11 @@
 Classification priority (highest first):
   1. Exact HRESULT lookup in ``_HRESULT_MAP``.
   2. Facility-based fallback (FACILITY_RPC → BridgeConnectionError,
-     FACILITY_DISPATCH → BridgeVersionError).
+     FACILITY_DISPATCH → BridgeOperationError).
   3. ``BRIDGE_UNKNOWN`` catch-all.
+
+Dispatch HRESULTs do not identify the running ControlDesk release, so they are
+not reported as version mismatches.
 
 ``DISP_E_EXCEPTION`` (0x80020009) is the HRESULT ControlDesk uses for virtually all
 internal errors.  The actual description lives in ``IErrorInfo`` — ``e.args[2][2]``.
@@ -17,7 +20,6 @@ from controldesk_mcp.com_bridge.errors import (
     BridgeError,
     BridgeOperationError,
     BridgeUiBlockedError,
-    BridgeVersionError,
 )
 
 # Mask to convert signed 32-bit HRESULT to unsigned int for lookup.
@@ -69,10 +71,11 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
     ),
     # ── IDispatch / Automation errors ─────────────────────────────────────────
     0x80020003: (
-        "COM_VERSION_MISMATCH",
-        BridgeVersionError,
+        "COM_MEMBER_NOT_FOUND",
+        BridgeOperationError,
         False,
-        "Method not found — verify the ControlDesk version matches CONTROLDESK_VERSION.",
+        "ControlDesk did not accept this member call. Check the member name, call kind, and arguments "
+        "against the installed ControlDesk automation interface.",
     ),
     0x80020005: (
         "BRIDGE_INVALID_ARGUMENT",
@@ -81,10 +84,11 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         "Wrong argument type passed to ControlDesk. Fix the parameter value.",
     ),
     0x80020006: (
-        "COM_VERSION_MISMATCH",
-        BridgeVersionError,
+        "COM_UNKNOWN_NAME",
+        BridgeOperationError,
         False,
-        "Property name not recognised — verify the ControlDesk version matches CONTROLDESK_VERSION.",
+        "ControlDesk does not recognise this member name. Check it against the installed ControlDesk "
+        "automation interface.",
     ),
     0x80020009: (
         "BRIDGE_OPERATION_FAILED",
@@ -103,6 +107,13 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         BridgeOperationError,
         False,
         "Wrong number of arguments. Fix the tool call.",
+    ),
+    0x80029C4A: (
+        "COM_TYPE_LIBRARY_UNAVAILABLE",
+        BridgeOperationError,
+        False,
+        "A registered ControlDesk type library could not be loaded. Repair the ControlDesk installation "
+        "or its COM registration; retrying will not help.",
     ),
     # ── Generic Win32 / system errors ─────────────────────────────────────────
     0x80004002: (
@@ -191,6 +202,14 @@ def map_com_error(
     Returns:
         A :class:`BridgeError` subclass with HRESULT metadata attached.
     """
+    result = _classify_com_error(exc, interface=interface, method=method)
+    result.correlation_id = correlation_id
+    result.com_interface = interface or None
+    result.com_method = method or None
+    return result
+
+
+def _classify_com_error(exc: Exception, *, interface: str, method: str) -> BridgeError:
     hresult: int | None = None
     detail = _extract_description(exc)
 
@@ -212,7 +231,6 @@ def map_com_error(
             recovery_hint=recovery_hint,
             hresult=hresult,
         )
-        result.correlation_id = correlation_id
         return result
 
     # ── 2. Facility-based fallback ─────────────────────────────────────────────
@@ -226,17 +244,15 @@ def map_com_error(
                 recovery_hint="Call controldesk_app_start_or_attach to re-establish the COM connection.",
                 hresult=hresult,
             )
-            result.correlation_id = correlation_id
             return result
         if facility == _FACILITY_DISPATCH:
-            result = BridgeVersionError(
+            result = BridgeOperationError(
                 f"IDispatch error on {location}: {detail}",
-                error_code="COM_VERSION_MISMATCH",
+                error_code="COM_DISPATCH_ERROR",
                 retryable=False,
-                recovery_hint=("Verify the ControlDesk version matches CONTROLDESK_VERSION."),
+                recovery_hint="Inspect the HRESULT and the installed ControlDesk automation interface.",
                 hresult=hresult,
             )
-            result.correlation_id = correlation_id
             return result
 
     # ── 3. Unknown / non-COM exception ────────────────────────────────────────
@@ -247,5 +263,4 @@ def map_com_error(
         recovery_hint="Inspect the ControlDesk log via the correlation_id.",
         hresult=hresult,
     )
-    result.correlation_id = correlation_id
     return result

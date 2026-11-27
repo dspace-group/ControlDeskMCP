@@ -52,7 +52,7 @@ flowchart TD
     TIMEOUT["⏱️ TimeoutError<br/>→ CdTimeoutError"]
     COM_ERR{"COM error?"}
     RPC_ERR["RPC 0x8001...<br/>→ CdConnectionError"]
-    DISP_ERR["FACILITY_DISPATCH<br/>→ CdVersionError"]
+    DISP_ERR["FACILITY_DISPATCH<br/>→ CdOperationError"]
     OTHER_ERR["Other HRESULT<br/>→ CdOperationError"]
     SUCCESS["✅ Success<br/>return result"]
 
@@ -247,8 +247,8 @@ def _classify(e: pywintypes.com_error, iface, method, corr_id) -> CdError:
         return CdConnectionError(desc, hresult=hr, ...)
     if facility == 1:                     # FACILITY_RPC
         return CdConnectionError(desc, hresult=hr, ...)
-    if facility == 2:                     # FACILITY_DISPATCH — version mismatch
-        return CdVersionError(desc, hresult=hr, ...)
+    if facility == 2:                     # FACILITY_DISPATCH — not proof of a version mismatch
+        return CdOperationError(desc, hresult=hr, ...)
     if hr == 0x80020009:                  # DISP_E_EXCEPTION — read IErrorInfo
         return CdOperationError(desc, hresult=hr, ...)
     return CdOperationError(desc, hresult=hr, ...)
@@ -319,7 +319,7 @@ CdError                          # base: retryable=False
 +-- CdTimeoutError               # retryable=True  -- asyncio.TimeoutError
 +-- CdPreconditionError          # retryable=False -- domain state not ready
 +-- CdOperationError             # retryable=False -- DISP_E_EXCEPTION / E_FAIL
-+-- CdVersionError               # retryable=False -- DISP_E_MEMBERNOTFOUND
++-- CdVersionError               # retryable=False -- explicit release mismatch
 +-- CdCircuitOpenError           # retryable=True  -- circuit breaker OPEN
 ```
 
@@ -352,7 +352,10 @@ CdError                          # base: retryable=False
 | `COM_DISCONNECTED` | `CONNECTION` | `0x80010108` | Yes | Call `controldesk_app_start_or_attach` |
 | `COM_SERVER_STOPPING` | `CONNECTION` | `0x80004007` | Yes | Wait and call `controldesk_app_start_or_attach` |
 | `COM_WRONG_THREAD` | `CONNECTION` | `0x8001010E` | No | STA executor not initialised — server config error |
-| `CD_VERSION_MISMATCH` | `VERSION` | `0x80020003`, `0x80020006` | No | Verify ControlDesk version matches ProgID |
+| `COM_MEMBER_NOT_FOUND` | `OPERATION` | `0x80020003` | No | Check the member name, call kind, and arguments against the installed automation interface |
+| `COM_UNKNOWN_NAME` | `OPERATION` | `0x80020006` | No | Check the member name against the installed automation interface |
+| `COM_DISPATCH_ERROR` | `OPERATION` | Other `FACILITY_DISPATCH` HRESULTs | No | Inspect the HRESULT and the installed automation interface |
+| `COM_TYPE_LIBRARY_UNAVAILABLE` | `SYSTEM` | `0x80029C4A` | No | Repair the ControlDesk installation or COM registration |
 | `CD_OPERATION_FAILED` | `OPERATION` | `0x80004005`, `0x80020009` | No | Check ControlDesk Messages pane; use `correlation_id` |
 | `CD_INVALID_ARGUMENT` | `OPERATION` | `0x80070057` | No | Fix the parameter value |
 | `CD_ACCESS_DENIED` | `SYSTEM` | `0x80070005` | No | Check dSPACE license and user rights |
@@ -374,7 +377,7 @@ CdError                          # base: retryable=False
 | `RPC_E_DISCONNECTED` | `0x80010108` | RPC | ControlDesk process closed |
 | `RPC_E_WRONGTHREAD` | `0x8001010E` | RPC | COM called from wrong thread — STA executor missing |
 | `RPC_E_SERVERFAULT` | `0x80010105` | RPC | Exception propagated from COM server |
-| `DISP_E_MEMBERNOTFOUND` | `0x80020003` | DISPATCH | Method not found — version mismatch |
+| `DISP_E_MEMBERNOTFOUND` | `0x80020003` | DISPATCH | Member call not accepted — not proof of a version mismatch |
 | `DISP_E_TYPEMISMATCH` | `0x80020005` | DISPATCH | Wrong argument type |
 | `DISP_E_UNKNOWNNAME` | `0x80020006` | DISPATCH | Property name not recognised |
 | `DISP_E_EXCEPTION` | `0x80020009` | DISPATCH | **ControlDesk app-level error — read `IErrorInfo.Description`** |
