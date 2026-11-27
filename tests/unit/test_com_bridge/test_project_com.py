@@ -174,6 +174,18 @@ class TestProjectRootList:
         result = project_com.project_root_list(app)
         assert result == []
 
+    def test_project_count_failure_is_not_reported_as_zero(self) -> None:
+        root = MagicMock()
+        root.PathName = "C:\\Root1"
+        type(root.Projects).Count = PropertyMock(side_effect=Exception("count unavailable"))
+        app = MagicMock()
+        app.ProjectRoots.Count = 1
+        app.ProjectRoots.Item.return_value = root
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.project_root_list(app)
+        assert (exc.value.com_interface, exc.value.com_method) == ("IXaProjects", "Count")
+
 
 # ── project_root_remove ───────────────────────────────────────────────────────
 
@@ -207,6 +219,15 @@ class TestProjectCreate:
         result = project_com.project_create(app, "NewProject")
         assert result["name"] == "NewProject"
         assert result["created"] is True
+
+    def test_unreadable_path_after_creation_is_null_not_empty(self) -> None:
+        proj = _make_project("NewProject")
+        type(proj).DirectoryName = PropertyMock(side_effect=Exception("path unavailable"))
+        app = _make_app(active_root=_make_root())
+        app.ActiveProjectRoot.Projects.Add.return_value = proj
+
+        result = project_com.project_create(app, "NewProject")
+        assert result == {"name": "NewProject", "path": None, "created": True}
 
     def test_raises_when_no_active_root(self) -> None:
         app = _make_app(active_root=None)
@@ -411,6 +432,19 @@ class TestProjectGetInfo:
         assert result["is_modified"] is True
         assert result["experiment_count"] == 3
 
+    @pytest.mark.parametrize(
+        ("member", "interface"),
+        [("DirectoryName", "IXaProject"), ("IsModified", "IXaProject")],
+    )
+    def test_unreadable_metadata_raises_instead_of_default(self, member: str, interface: str) -> None:
+        proj = _make_project()
+        setattr(type(proj), member, PropertyMock(side_effect=Exception("unavailable")))
+        app = _make_app(active_project=proj)
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.project_get_info(app)
+        assert (exc.value.com_interface, exc.value.com_method) == (interface, member)
+
     def test_raises_when_no_active_project(self) -> None:
         app = _make_app(active_project=None)
         with pytest.raises(BridgePreconditionError):
@@ -547,6 +581,15 @@ class TestExperimentGetInfo:
         result = project_com.experiment_get_info(app)
         assert result["name"] == "Experiment1"
         assert result["platform_count"] == 2
+
+    def test_platform_count_failure_is_not_reported_as_zero(self) -> None:
+        exp = _make_experiment()
+        type(exp.Platforms).Count = PropertyMock(side_effect=Exception("count unavailable"))
+        app = _make_app(active_experiment=exp)
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.experiment_get_info(app)
+        assert (exc.value.com_interface, exc.value.com_method) == ("IXaPlatforms", "Count")
 
     def test_raises_when_no_active_experiment(self) -> None:
         app = _make_app(active_experiment=None)

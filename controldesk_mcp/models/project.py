@@ -318,7 +318,9 @@ class ProjectCreateResult(DictModelMixin, BaseModel):
 
     status: Literal["ok"] = "ok"
     name: str
-    path: str
+    path: str | None = Field(
+        description="Project directory, or null when ControlDesk created the project but did not report its path.",
+    )
     created: bool
     timestamp_utc: str
 
@@ -471,7 +473,9 @@ class ExperimentImportResult(DictModelMixin, BaseModel):
     """Successful response from experiment_import."""
 
     status: Literal["ok"] = "ok"
-    name: str
+    name: str | None = Field(
+        description="Imported experiment name, or null when ControlDesk imported it but did not report its name.",
+    )
     imported: bool
     timestamp_utc: str
 

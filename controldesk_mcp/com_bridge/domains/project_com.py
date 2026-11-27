@@ -11,11 +11,23 @@ COM entry points:
 
 from __future__ import annotations
 
+import logging
 import sys
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+
+_log = logging.getLogger(__name__)
+_T = TypeVar("_T")
+
+
+def _read_com_value(read: Callable[[], _T], interface: str, method: str) -> _T:
+    try:
+        return read()
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=method) from exc
 
 
 def _prepare_dispatch_method(obj: Any, name: str) -> None:
@@ -128,13 +140,13 @@ def project_root_list(app: Any) -> list[dict[str, Any]]:
         try:
             root = roots_col.Item(i)
             entry: dict[str, Any] = {"path": str(root.PathName)}
-            try:
-                entry["project_count"] = int(root.Projects.Count)
-            except Exception:  # noqa: BLE001
-                entry["project_count"] = 0
-            result.append(entry)
         except Exception as exc:
             raise map_com_error(exc, interface="IXaProjectRoot", method="PathName") from exc
+        try:
+            entry["project_count"] = int(root.Projects.Count)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaProjects", method="Count") from exc
+        result.append(entry)
     return result
 
 
@@ -167,11 +179,12 @@ def project_create(app: Any, name: str) -> dict[str, Any]:
     _require_active_root(app)
     try:
         project = app.ActiveProjectRoot.Projects.Add(name)
-        path = ""
+        # The project already exists here, so a failed path read must not hide the creation.
+        path: str | None = None
         try:
             path = str(project.DirectoryName)
         except Exception:  # noqa: BLE001
-            pass
+            _log.warning("Created project '%s', but IXaProject.DirectoryName could not be read.", name)
         return {"name": name, "path": path, "created": True}
     except BridgePreconditionError:
         raise
@@ -321,33 +334,12 @@ def project_exists(app: Any, name: str) -> dict[str, Any]:
 def project_get_info(app: Any) -> dict[str, Any]:
     """Return metadata about the active project."""
     project = _require_active_project(app)
-    try:
-        name = str(project.Name)
-        path = ""
-        try:
-            path = str(project.DirectoryName)
-        except Exception:  # noqa: BLE001
-            pass
-        is_modified = False
-        try:
-            is_modified = bool(project.IsModified)
-        except Exception:  # noqa: BLE001
-            pass
-        exp_count = 0
-        try:
-            exp_count = int(project.Experiments.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {
-            "name": name,
-            "path": path,
-            "is_modified": is_modified,
-            "experiment_count": exp_count,
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaProject", method="Name") from exc
+    return {
+        "name": _read_com_value(lambda: str(project.Name), "IXaProject", "Name"),
+        "path": _read_com_value(lambda: str(project.DirectoryName), "IXaProject", "DirectoryName"),
+        "is_modified": _read_com_value(lambda: bool(project.IsModified), "IXaProject", "IsModified"),
+        "experiment_count": _read_com_value(lambda: int(project.Experiments.Count), "IXaExperiments", "Count"),
+    }
 
 
 # ── experiment_create ─────────────────────────────────────────────────────────
@@ -469,18 +461,10 @@ def experiment_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, 
 def experiment_get_info(app: Any) -> dict[str, Any]:
     """Return metadata about the active experiment."""
     exp = _require_active_experiment(app)
-    try:
-        name = str(exp.Name)
-        platform_count = 0
-        try:
-            platform_count = int(exp.Platforms.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "platform_count": platform_count}
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperiment", method="Name") from exc
+    return {
+        "name": _read_com_value(lambda: str(exp.Name), "IXaExperiment", "Name"),
+        "platform_count": _read_com_value(lambda: int(exp.Platforms.Count), "IXaPlatforms", "Count"),
+    }
 
 
 # ── experiment_export ─────────────────────────────────────────────────────────
@@ -510,11 +494,12 @@ def experiment_import(app: Any, import_path: str, new_experiment_name: str) -> d
     _require_active_project(app)
     try:
         exp = app.ActiveProject.Experiments.Import(import_path, new_experiment_name, False)
-        name = ""
+        # The import already happened here, so a failed name read must not hide it.
+        name: str | None = None
         try:
             name = str(exp.Name)
         except Exception:  # noqa: BLE001
-            pass
+            _log.warning("Imported '%s', but IXaExperiment.Name could not be read.", import_path)
         return {"name": name, "imported": True}
     except BridgePreconditionError:
         raise
@@ -599,8 +584,8 @@ def project_list(app: Any) -> list[dict[str, Any]]:
         try:
             projects_col = root.Projects
             project_count = int(projects_col.Count)
-        except Exception:  # noqa: BLE001
-            continue
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaProjects", method="Count") from exc
         for j in range(0, project_count):
             try:
                 project = projects_col.Item(j)
@@ -608,11 +593,8 @@ def project_list(app: Any) -> list[dict[str, Any]]:
                     "root_path": root_path,
                     "name": str(project.Name),
                 }
-                try:
-                    entry["full_path"] = str(project.FullPath)
-                except Exception:  # noqa: BLE001
-                    entry["full_path"] = ""
-                result.append(entry)
             except Exception as exc:
                 raise map_com_error(exc, interface="IXaProject", method="Name") from exc
+            entry["full_path"] = _read_com_value(lambda: str(project.FullPath), "IXaProject", "FullPath")
+            result.append(entry)
     return result
