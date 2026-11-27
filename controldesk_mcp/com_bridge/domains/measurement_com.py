@@ -24,7 +24,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -298,24 +299,49 @@ def stop_measurement(app: Any) -> dict[str, Any]:  # noqa: ARG001
 # ── Tool 8: get_measurement_state ─────────────────────────────────────────────
 
 
+def _measurement_state_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
+    _log.warning("Measurement state query failed on %s.%s: %s", interface, method, exc)
+    error = map_com_error(exc, interface=interface, method=method)
+    if error.error_code == "BRIDGE_UNKNOWN":
+        error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
+    error.com_interface = interface
+    error.com_method = method
+    return error
+
+
 def get_measurement_state(app: Any) -> dict[str, Any]:
     """Query current measurement state (transient lookup).
 
     Returns: dict with state, is_measuring, timestamp_utc
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or an unrecognized state
     """
     try:
         mdm = app.MeasurementDataManagement
-        state_val = str(mdm.State)
-        is_measuring = "measuring" in state_val.lower() and "not" not in state_val.lower()
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
 
-        return {
-            "state": "Measuring" if is_measuring else "NotMeasuring",
-            "is_measuring": is_measuring,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to get measurement state.")
+    try:
+        state_val = mdm.IsMeasuring
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaMeasurementDataManagement", "IsMeasuring") from exc
+
+    if isinstance(state_val, bool):
+        is_measuring = state_val
+    elif type(state_val) is int and state_val in (0, 1, -1):
+        # COM Boolean true can be represented as -1; some wrappers use 1.
+        is_measuring = state_val != 0
+    else:
+        raise BridgeOperationError(
+            f"Unrecognized IsMeasuring value: {state_val!r}; expected a Boolean.",
+            error_code="MEASUREMENT_STATE_UNKNOWN",
+            recovery_hint="Verify measurement state in ControlDesk before performing dependent operations.",
+        )
+
+    return {
+        "state": "Measuring" if is_measuring else "NotMeasuring",
+        "is_measuring": is_measuring,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 9: create_trigger_rule ───────────────────────────────────────────────

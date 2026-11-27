@@ -24,6 +24,8 @@ class BridgeError(Exception):
         self.recovery_hint = recovery_hint
         self.hresult = hresult
         self.correlation_id: str = ""
+        self.com_interface: str | None = None
+        self.com_method: str | None = None
 
 
 class BridgeConnectionError(BridgeError):

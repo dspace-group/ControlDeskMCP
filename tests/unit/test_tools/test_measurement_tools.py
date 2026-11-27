@@ -127,6 +127,22 @@ class TestMeasurementQuery:
         assert result["is_measuring"] is True
 
     @pytest.mark.asyncio
+    async def test_get_state_propagates_unknown_state_error(self) -> None:
+        error = ErrorEnvelope(
+            error_code="MEASUREMENT_STATE_UNKNOWN",
+            category="OPERATION",
+            message="Unrecognized measurement state.",
+            retryable=False,
+        )
+        with _patch_svc("get_measurement_state", return_value=error):
+            from controldesk_mcp.tools.measurement.management import measurement_query
+
+            result = await measurement_query(MeasurementQueryInput(action=MeasurementQueryAction.get_state))
+
+        assert result is error
+        assert result.retryable is False
+
+    @pytest.mark.asyncio
     async def test_get_configuration(self) -> None:
         expected = MeasurementGetConfigurationResult(buffer={}, signal_count=2, timestamp_utc=_TS)
         with _patch_svc("get_configuration", return_value=expected):
