@@ -7,7 +7,7 @@ Tools implemented (domain: bus logging):
     bus_logger_configure     — Configure logger settings (file, duration, format, rolling)
     bus_logger_manage        — Lifecycle operations: start, stop, get_state, list
 
-  ADD_ON lazy (access via bus_logging_discover):
+  Additional operations (optional catalog: bus_logging_discover):
     GROUP: LOGGER_ADMIN
       bus_logger_admin_manage — Admin operations: remove, clear_all, set_activated, rename
     GROUP: FILTER_MANAGEMENT
@@ -16,7 +16,7 @@ Tools implemented (domain: bus logging):
       bus_filter_manage      — Lifecycle operations: start, stop, list, remove
 
   META / Discovery:
-    bus_logging_discover     — Returns a catalogue of all lazy add-on tools and their actions
+    bus_logging_discover     — Returns an optional catalogue of bus logging tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_logging_service.
@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_logging import (
     BusFilterConfigureInput,
@@ -196,7 +195,7 @@ async def bus_logger_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_logging_discover
+# Additional tools; see bus_logging_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LOGGER_QUERY ────────────────────────────────────────────────────────────
@@ -212,7 +211,7 @@ async def bus_logger_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires logger_name); "
         "'list' — enumerate all loggers on a physical bus access with pagination. "
-        "Use bus_logging_discover to activate this tool."
+        "Use bus_logging_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -485,7 +484,7 @@ async def bus_filter_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 8 — bus_logging_discover ────────────────────────────────────────────
@@ -496,7 +495,7 @@ async def bus_filter_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available bus logging operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "bus logger admin operations (remove, clear_all, set_activated, rename) "
         "or bus message filters. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
@@ -505,10 +504,6 @@ async def bus_filter_manage(
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logging_discover(ctx: Context) -> BusLoggingDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.BUS_LOGGING, ctx)
     return BusLoggingDiscoverResult(
         tools=[
             ToolActionEntry(

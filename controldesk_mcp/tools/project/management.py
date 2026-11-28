@@ -8,7 +8,7 @@ Tools implemented (domain: project & experiment management):
     project_root_manage    — Register, activate, list, or remove project roots
     experiment_manage      — Manage experiments in the active project
 
-  ADD_ON lazy (access via project_discover):
+  Additional operations (optional catalog: project_discover):
     GROUP: PROJECT_MANAGEMENT
       project_manage       — Core project lifecycle operations
                              (actions: create, save, close, remove, exists, get_info, configure, list)
@@ -29,7 +29,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.project import (
     ExperimentActivateInput,
@@ -115,9 +114,7 @@ from controldesk_mcp.utils.pagination import paginate
         "(list of experiment names discovered from the project directory on disk). "
         "Use the 'limit' parameter to control how many projects are returned (default 10). "
         "No prerequisite — safe to call as soon as ControlDesk is running. "
-        "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "call project_discover first to activate project_manage and project_backup_manage. "
-        "Experiment management is available at startup; discovery activates experiment_io_manage."
+        "Project and experiment tools are available directly; use project_discover for an optional overview."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -143,9 +140,7 @@ async def project_list_recent(
         "Use project_list_recent to discover available project names beforehand. "
         "Prerequisite: at least one project root must be registered "
         "(use project_root_manage to add one if needed). "
-        "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "call project_discover first to activate project_manage and project_backup_manage. "
-        "Experiment management is available at startup; discovery activates experiment_io_manage."
+        "Project and experiment tools are available directly; use project_discover for an optional overview."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -171,7 +166,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
         "'activate' — set a registered root as the active working root (requires path); "
         "'list' — list all registered roots with path and project count; "
         "'remove' — unregister a root from ControlDesk, files remain on disk (requires path). "
-        "Use project_discover to see a full catalogue of available project tools."
+        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_ROOTS),
@@ -231,7 +226,7 @@ async def project_root_manage(
         "'configure' — unsupported; configure project settings manually in ControlDesk; "
         "'list' — list all projects across every registered root with pagination. "
         "For backup/restore operations use project_backup_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -311,7 +306,7 @@ async def project_manage(
         "'restore' — restore a project from a backup zip archive and open it "
         "in the active root without autosaving the current project "
         "(requires backup_path; optional: project_name; overwrite must be False). "
-        "Use project_discover to see a full catalogue of available project tools."
+        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -363,7 +358,7 @@ async def project_backup_manage(
         "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
         "'get_info' — get metadata about the active experiment (name, platform count). "
         "For export/import/rename/save_as use experiment_io_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
@@ -440,7 +435,7 @@ async def experiment_manage(
         "'rename' — rename the active experiment (requires new_name); "
         "'save_as' — save the active experiment as a new copy with a different name (requires new_name). "
         "For create/activate/list/remove/get_info use experiment_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
@@ -493,7 +488,7 @@ async def experiment_io_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery tool — registered only when lazy ADD_ON tools exist
+# META / Optional project and experiment tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 8 — project_discover ────────────────────────────────────────────────
@@ -504,8 +499,8 @@ async def experiment_io_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of project and experiment management tools. "
-        "Project root and experiment management are available at startup. "
-        "Call this tool first to activate project lifecycle, backup, and experiment I/O tools. "
+        "Project root and experiment management tools are available directly. "
+        "Use this catalog when an overview of project lifecycle, backup, or experiment I/O is useful. "
         "The catalogue lists each tool name, its purpose, all supported actions, "
         "and the required parameters per action. "
         "After calling this tool, use the listed tool names and actions directly."
@@ -514,10 +509,6 @@ async def experiment_io_manage(
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
 )
 async def project_discover(ctx: Context) -> ProjectDiscoverResult | ErrorEnvelope:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.PROJECT, ctx)
     return ProjectDiscoverResult(
         tools=[
             ToolActionEntry(

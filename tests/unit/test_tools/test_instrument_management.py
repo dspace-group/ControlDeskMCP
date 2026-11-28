@@ -292,21 +292,9 @@ class TestInstrumentDiscover:
         from unittest.mock import MagicMock
 
         ctx = MagicMock()
-        with (
-            patch("controldesk_mcp.tools.instrument.management.get_settings") as mock_settings,
-            patch(
-                "controldesk_mcp.tools.instrument.management.mcp.evict_stale_domains",
-                new_callable=AsyncMock,
-            ),
-            patch(
-                "controldesk_mcp.tools.instrument.management.mcp.activate_domain_tools",
-                new_callable=AsyncMock,
-            ),
-        ):
-            mock_settings.return_value.tool_ttl_enabled = False
-            from controldesk_mcp.tools.instrument.management import instrument_discover
+        from controldesk_mcp.tools.instrument.management import instrument_discover
 
-            result = await instrument_discover(ctx)
+        result = await instrument_discover(ctx)
 
         assert isinstance(result, InstrumentDiscoverResult)
         assert len(result["tools"]) == 1

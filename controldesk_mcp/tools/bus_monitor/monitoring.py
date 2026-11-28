@@ -8,13 +8,13 @@ Tools implemented (domain: bus monitor):
     bus_monitor_manage    — Lifecycle operations: start, stop, get_state, list, remove,
                             clear_all, rename
 
-  ADD_ON lazy (access via bus_monitor_discover):
+  Additional operations (optional catalog: bus_monitor_discover):
     GROUP: MONITOR_MANAGEMENT
       bus_monitor_save      — Save monitor buffer to a log file (with optional time axis)
       bus_monitor_load_data — Load a log file into the monitor buffer
 
   META / Discovery:
-    bus_monitor_discover  — Returns a catalogue of all lazy add-on tools and their actions
+    bus_monitor_discover  — Returns an optional catalogue of bus monitor tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_monitor_service.
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_monitor import (
     BusMonitorClearAllAborted,
@@ -237,9 +236,9 @@ async def bus_monitor_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_monitor_discover
+# Additional tools; see bus_monitor_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_monitor_discover
+# Additional tools; see bus_monitor_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MONITOR_MANAGEMENT ─────────────────────────────────────────────────
@@ -256,7 +255,7 @@ async def bus_monitor_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) (requires monitor_name); "
         "'list' — enumerate all monitors on a physical bus access with pagination. "
-        "Use bus_monitor_discover to activate this tool."
+        "Use bus_monitor_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -361,7 +360,7 @@ async def bus_monitor_load_data(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 6 — bus_monitor_discover ────────────────────────────────────────────
@@ -372,7 +371,7 @@ async def bus_monitor_load_data(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available bus monitor operations "
-        "that are not loaded by default. Call this tool first when you need to save "
+        "for an overview. Call this tool when you need to save "
         "monitor buffer data to a file or load a log file into a monitor. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -380,10 +379,6 @@ async def bus_monitor_load_data(
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.BUS_MONITOR, ctx)
     return BusMonitorDiscoverResult(
         tools=[
             ToolActionEntry(

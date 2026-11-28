@@ -7,12 +7,12 @@ Tools implemented (domain: tool window management):
     tool_window_show   — Show (and activate) a named tool window
     tool_window_manage — Combined panel operations: close, get_state, set_dock_state
 
-  ADD_ON lazy (access via tool_window_discover):
+  Additional operations (optional catalog: tool_window_discover):
     GROUP: WINDOW_QUERY
       tool_window_query — Diagnostic queries: check_exists, get_geometry
 
   META / Discovery:
-    tool_window_discover — Returns a catalogue of all lazy add-on tools and their actions
+    tool_window_discover — Returns an optional catalogue of tool window tools and actions
 
 COM entry point: app.MainWindow.Windows (IXaWindows collection)
 Prerequisite: controldesk_app_start_or_attach must have been called; main window must be visible
@@ -25,7 +25,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tool_window import (
     ToolActionEntry,
@@ -169,7 +168,7 @@ async def tool_window_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via tool_window_discover
+# Additional tools; see tool_window_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: WINDOW_QUERY ───────────────────────────────────────────────────────
@@ -218,7 +217,7 @@ async def tool_window_query(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 5 — tool_window_discover ─────────────────────────────────────────────
@@ -229,7 +228,7 @@ async def tool_window_query(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available tool window operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "check whether a panel exists or inspect its geometry. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -237,10 +236,6 @@ async def tool_window_query(
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
 )
 async def tool_window_discover(ctx: Context) -> ToolWindowDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.TOOL_WINDOW, ctx)
     return ToolWindowDiscoverResult(
         tools=[
             ToolActionEntry(

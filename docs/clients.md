@@ -14,7 +14,7 @@ installed, first follow the installation steps in [README.md](../README.md).
 4. [Client B — Claude Desktop](#client-b--claude-desktop)
 5. [Client C — Cursor](#client-c--cursor)
 6. [Client D — MCP Inspector (Developer Tool)](#client-d--mcp-inspector-developer-tool)
-7. [Client E — HTTP Transport (Remote / Headless)](#client-e--http-transport-remote--headless)
+7. [Client E — HTTP Transport (Localhost Only)](#client-e--http-transport-localhost-only)
 8. [Verify the Connection (all clients)](#verify-the-connection-all-clients)
 9. [First Tools to Try](#first-tools-to-try)
 10. [Troubleshooting](#troubleshooting)
@@ -34,19 +34,36 @@ flowchart LR
         C3[Cursor] -->|stdin / stdout| S3[controldesk-mcp\nchild process]
     end
 
-    subgraph http["streamable-http transport"]
-        C4[Any HTTP client\nRemote machine] -->|HTTP POST\nhttp://host:8000/mcp| S4[controldesk-mcp\nlong-running server]
+    subgraph http["streamable-http transport (localhost only)"]
+        C4[Local HTTP client\nSame machine] -->|HTTP POST\nhttp://127.0.0.1:8000/mcp| S4[controldesk-mcp\nlong-running server]
     end
 ```
 
 | Transport           | How it works                                                                   | Best for                                            |
 | ------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
 | **stdio** (default) | Client spawns the server as a child process; communication is via stdin/stdout | VS Code, Claude Desktop, Cursor — local desktop use |
-| **streamable-http** | Server runs as a standalone HTTP daemon; clients connect over the network      | Remote access, CI pipelines, multi-client scenarios |
+| **streamable-http** | Server runs as a local HTTP daemon bound to loopback                         | Same-machine clients and local development           |
 
 > **Windows only:** The server's COM bridge requires Windows + dSPACE ControlDesk.
-> All clients must run on the same Windows machine as ControlDesk, or access a
-> running HTTP-transport instance that does.
+> All clients and the server must run on the same Windows machine as ControlDesk.
+> Streamable HTTP is unauthenticated and restricted to localhost.
+
+## Client and protocol compatibility coverage
+
+| Client or mode | Documented transport | Automated coverage |
+| --- | --- | --- |
+| VS Code + GitHub Copilot | stdio | Configuration is documented; no live-client integration test |
+| Claude Desktop | stdio | Configuration is documented; no live-client integration test |
+| Cursor | stdio | Configuration is documented; no live-client integration test |
+| MCP Inspector | stdio | Documented for manual testing; not part of the automated suite |
+| MCP SDK legacy mode | stdio | Wire tests cover the stable tool list and validation errors |
+| MCP 2026-07-28 mode | stdio | Wire tests cover the stable tool list and validation errors |
+| Streamable HTTP | localhost only | Loopback binding and rejection of non-loopback hosts are unit-tested |
+
+Client compatibility describes the documented configuration and protocol
+contracts, not certification against every client release. The complete tool
+list is available at startup and remains stable, so clients do not need to
+process runtime tool-list changes.
 
 ---
 

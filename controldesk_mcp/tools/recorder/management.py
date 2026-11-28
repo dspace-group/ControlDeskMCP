@@ -7,14 +7,14 @@ Tools implemented (domain: recorder):
     recorder_main_stop   — Stop main recorder and finalize output file
     recorder_main_manage — Combined operations: configure, get_state, invoke_trigger
 
-  ADD_ON lazy (access via recorder_discover):
+  Additional operations (optional catalog: recorder_discover):
     GROUP: SIGNAL_MANAGEMENT
       recorder_signal_manage — Signal list operations: add_signal, remove_signal, list_signals
     GROUP: CONFIG_MANAGEMENT
       recorder_config_manage — Export/import recorder config: export, import_signals
 
   META / Discovery:
-    recorder_discover — Returns a catalogue of all lazy add-on tools and their actions
+    recorder_discover — Returns an optional catalogue of recorder tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.recorder_service.
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.recorder import (
@@ -177,7 +176,7 @@ async def recorder_main_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Recorder query and ADD_ON lazy tools
+# Recorder query and additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: RECORDER_QUERY ───────────────────────────────────────────────────────────
@@ -256,7 +255,7 @@ async def recorder_signal_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via recorder_discover
+# Additional tools; see recorder_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CONFIG_MANAGEMENT ──────────────────────────────────────────────────
@@ -303,7 +302,7 @@ async def recorder_config_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 6 — recorder_discover ───────────────────────────────────────────────
@@ -322,10 +321,6 @@ async def recorder_config_manage(
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_discover(ctx: Context) -> RecorderDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.RECORDER, ctx)
     return RecorderDiscoverResult(
         tools=[
             ToolActionEntry(

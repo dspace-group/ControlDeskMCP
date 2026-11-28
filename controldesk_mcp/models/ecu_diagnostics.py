@@ -577,7 +577,7 @@ class DiagLinkManageInput(ToolInput):
 
 
 class DiagDiscoverResult(DictModelMixin, BaseModel):
-    """Catalogue of lazy add-on tools returned by controldesk_ecu_diagnostics_discover."""
+    """Catalogue of tools returned by controldesk_ecu_diagnostics_discover."""
 
     tools: list[ToolActionEntry] = Field(
         description="List of available add-on tool entries.",

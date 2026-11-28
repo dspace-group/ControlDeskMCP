@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from mcp import Client
-from mcp.server.mcpserver import Context
 from pydantic import ValidationError
 
 from controldesk_mcp.server.server import MCPServer
@@ -62,30 +61,17 @@ async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-async def test_deferred_measurement_input_rejects_unknown_fields(mode, monkeypatch):
-    from controldesk_mcp.models.tooldecorator.metainfo import MetaInfo, ToolDomain, ToolGroup
-    from controldesk_mcp.server.server import MCPToolCategory
+async def test_addon_measurement_input_is_available_at_startup_and_rejects_unknown_fields(mode, monkeypatch):
     from controldesk_mcp.services import measurement_service
     from controldesk_mcp.tools.measurement.management import measurement_raster_manage
 
     service = AsyncMock()
     monkeypatch.setattr(measurement_service, "add_raster", service)
     server = MCPServer(name="measurement-deferred-contract")
-    meta = MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING)
-    server.tool(
-        name="raster_manage",
-        tool_category=MCPToolCategory.ADD_ON,
-        lazy_loading=True,
-        meta=meta,
-    )(measurement_raster_manage)
-
-    @server.tool(name="discover")
-    async def discover(ctx: Context) -> str:
-        await server.activate_domain_tools(ToolDomain.MEASUREMENT, ctx)
-        return "activated"
+    server.tool(name="raster_manage", lazy_loading=True)(measurement_raster_manage)
 
     async with Client(server, mode=mode) as client:
-        await client.call_tool("discover", {})
+        assert "raster_manage" in {tool.name for tool in (await client.list_tools()).tools}
         result = await client.call_tool(
             "raster_manage",
             {"params": {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5, "unexpected": True}},

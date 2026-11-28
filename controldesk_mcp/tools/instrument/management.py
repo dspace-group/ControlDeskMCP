@@ -7,9 +7,9 @@ Tools implemented (domain: instrument management):
     instrument_query   — Read-only query: get_info for a named instrument
     instrument_manage  — Mutating instrument operations: add, remove, move,
                          configure, arrange
-    instrument_discover — Returns catalogue of all lazy add-on tools and their actions
+    instrument_discover — Returns an optional catalogue of instrument tools and actions
 
-  ADD_ON lazy (access via instrument_discover):
+  Additional operations (optional catalog: instrument_discover):
     GROUP: INSTRUMENT_SIGNAL
       instrument_signal_manage — Connect or disconnect variables/signals to/from instruments
 
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.instrument import (
     InstrumentAddResult,
@@ -254,7 +253,7 @@ async def instrument_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via instrument_discover
+# Additional tools; see instrument_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: INSTRUMENT_SIGNAL ──────────────────────────────────────────────────
@@ -279,7 +278,7 @@ async def instrument_manage(
         "optional variable_path and axis_index — omit variable_path to clear all connections). "
         "Use instrument_list to discover instrument names and types. "
         "Use variable_find or variable_discover to find valid variable_path values. "
-        "Call instrument_discover first to activate this tool."
+        "Use instrument_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_SIGNAL),
@@ -314,7 +313,7 @@ async def instrument_signal_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 3 — instrument_discover ──────────────────────────────────────────────
@@ -325,7 +324,7 @@ async def instrument_signal_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available instrument operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "connect or disconnect signals to instruments. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -333,10 +332,6 @@ async def instrument_signal_manage(
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
 )
 async def instrument_discover(ctx: Context) -> InstrumentDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.INSTRUMENT, ctx)
     return InstrumentDiscoverResult(
         tools=[
             ToolActionEntry(

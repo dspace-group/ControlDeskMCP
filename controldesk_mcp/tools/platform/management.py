@@ -7,7 +7,7 @@ Tools implemented (domain: platform management):
     platform_disconnect — Release the ECU communication link
     platform_manage     — All platform configuration/query operations (14 actions)
 
-  ADD_ON lazy (access via platform_discover):
+  Additional operations (optional catalog: platform_discover):
     GROUP: ADMIN
       platform_admin_manage — Admin operations: remove, rename, set_enabled
 
@@ -18,7 +18,7 @@ Tools implemented (domain: platform management):
                                   refresh_interface_connections
 
   META / Discovery:
-    platform_discover — Returns a catalogue of all lazy add-on tools and their actions
+    platform_discover — Returns an optional catalogue of platform tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.platform_service.
@@ -28,7 +28,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.platform import (
     PlatformAddInput,
@@ -333,7 +332,7 @@ async def platform_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via platform_discover
+# Additional tools; see platform_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: PLATFORM_QUERY ───────────────────────────────────────────────────────────
@@ -353,7 +352,7 @@ async def platform_manage(
         "'list_interfaces' — list CAN vendors and channels (requires platform_name); "
         "'list_types' — catalog of all supported platform type names; "
         "'list_hardware_types' — catalog of hardware types and registration requirements. "
-        "Use platform_discover to activate this tool."
+        "Use platform_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -580,7 +579,7 @@ async def platform_hardware_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 5 — platform_discover ────────────────────────────────────────────────
@@ -591,7 +590,7 @@ async def platform_hardware_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available platform operations "
-        "that are not loaded by default. Call this tool first when you need to perform "
+        "for an overview. Call this tool when you need to perform "
         "admin operations on platforms (remove, rename, set_enabled) or hardware registry "
         "operations (register, clear, refresh). "
         "The catalogue lists each tool, its purpose, and the actions it supports."
@@ -600,10 +599,6 @@ async def platform_hardware_manage(
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
 )
 async def platform_discover(ctx: Context) -> PlatformDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.PLATFORM, ctx)
     return PlatformDiscoverResult(
         tools=[
             ToolActionEntry(

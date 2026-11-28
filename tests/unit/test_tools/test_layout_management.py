@@ -167,15 +167,9 @@ class TestLayoutDiscover:
         from unittest.mock import MagicMock
 
         ctx = MagicMock()
-        with (
-            patch("controldesk_mcp.tools.layout.management.get_settings") as mock_settings,
-            patch("controldesk_mcp.tools.layout.management.mcp.evict_stale_domains", new_callable=AsyncMock),
-            patch("controldesk_mcp.tools.layout.management.mcp.activate_domain_tools", new_callable=AsyncMock),
-        ):
-            mock_settings.return_value.tool_ttl_enabled = False
-            from controldesk_mcp.tools.layout.management import layout_discover
+        from controldesk_mcp.tools.layout.management import layout_discover
 
-            result = await layout_discover(ctx)
+        result = await layout_discover(ctx)
 
         assert isinstance(result, LayoutDiscoverResult)
         assert len(result["tools"]) == 1

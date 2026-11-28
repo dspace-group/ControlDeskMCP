@@ -7,7 +7,7 @@ Tools implemented (domain: variable management):
     variable_read   — Read a variable (scalar/curve/map/array_element/string)
     variable_write  — Write a variable (scalar/array_element/string/curve/map)
 
-  ADD_ON lazy (access via variable_discover):
+  Additional operations (optional catalog: variable_discover):
     GROUP: DISCOVERY
       variable_list              — List ops: list_all, list_array_elements, list_group_variables
     GROUP: PAGE_MANAGEMENT
@@ -16,7 +16,7 @@ Tools implemented (domain: variable management):
       variable_description_manage — Description ops: list, activate, remove
 
   META / Discovery:
-    variable_discover — Returns a catalogue of all lazy add-on tools and their actions
+    variable_discover — Returns an optional catalogue of variable management tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.variable_service.
@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.models.variable import (
@@ -106,8 +105,8 @@ from controldesk_mcp.utils.pagination import paginate
         "loaded (use platform_manage(action='add_variable_description') to load one). "
         "Online calibration is NOT required to find/inspect variables — it is only "
         "required to read or write actual ECU values via variable_read/variable_write. "
-        "To list all variables or browse groups in the variable description, call "
-        "variable_discover first, then use variable_list."
+        "To list all variables or browse groups in the variable description, use variable_list "
+        "directly; variable_discover provides an optional catalog overview."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -223,7 +222,8 @@ async def variable_read(
         "'map' — 2-D lookup table (requires variable_name and function_values 2-D list; "
         "x_axis_values, y_axis_values optional). "
         "Preconditions: online calibration running; working data set activated "
-        "(call variable_discover first, then data_set_manage(action='activate_working_page')); "
+        "(use data_set_manage(action='activate_working_page'); "
+        "variable_discover provides an optional catalog overview); "
         "variable must be writable. "
         "Dry-run: set dry_run=True to preview the change without writing to the ECU — the tool "
         "reads the current value and returns a diff (current_value, proposed_value, would_change) "
@@ -346,7 +346,7 @@ async def variable_write(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via variable_discover
+# Additional tools; see variable_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: DISCOVERY ──────────────────────────────────────────────────────────
@@ -514,7 +514,7 @@ async def variable_description_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 7 — variable_discover ────────────────────────────────────────────────
@@ -525,7 +525,7 @@ async def variable_description_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available variable management operations "
-        "that are not loaded by default. ALWAYS call this tool first when you need to: "
+        "for an overview. Call this tool when you need to: "
         "list all variables or signals in the active variable description, "
         "browse variable groups, list variable descriptions, activate a variable description, "
         "or manage data set pages. "
@@ -535,10 +535,6 @@ async def variable_description_manage(
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
 )
 async def variable_discover(ctx: Context) -> VariableDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.VARIABLE, ctx)
     return VariableDiscoverResult(
         tools=[
             ToolActionEntry(

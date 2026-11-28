@@ -71,7 +71,7 @@ def manage_instrument_workflow(
                 f"   align_right, center_horizontally, center_vertically, "
                 f"   space_evenly_horizontal, space_evenly_vertical, group, ungroup.\n"
                 f"8. To connect a variable/signal to an instrument: "
-                f"   first call `controldesk_instrument_discover` to activate `controldesk_instrument_signal_manage`, "
+                f"   optionally call `controldesk_instrument_discover` for an overview; "
                 f"   then call `controldesk_instrument_signal_manage(action='connect', {instr_arg}, "
                 f"   variable_path='XCP(5ms)://Engine_Speed', signal_color='#0000FF', "
                 f"   axis_index=0)`. "

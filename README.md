@@ -212,33 +212,14 @@ this is not a global strict-type policy.
 The complete, current catalog is available through the MCP resources
 `controldesk://server/tool-catalog` and `controldesk://server/tool-groups`.
 
-## Dynamic Tool Discovery
+## Tool Discovery
 
-ControlDesk MCP uses a **two-tier tool model** to keep the LLM's context window lean:
-
-| Tier                            | Description                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------- |
-| **MAIN tools** (always visible) | Entry points, discovery tools, and lifecycle operations — always present in `tools/list`. |
-| **ADD-ON tools** (on-demand)    | Per-domain helper tools, loaded only after a `*_discover` call activates that domain.     |
-
-`controldesk_measurement_query`, `controldesk_recorder_query`,
-`controldesk_project_root_manage`, and `controldesk_project_experiment_manage`
-are available at startup; they do not require discovery or a tool-list refresh.
-The project tools include mutating actions, which require appropriate authorization.
-
-When an ADD-ON domain is activated or evicted, the server announces the tool-list
-change on both MCP protocol eras: a `notifications/tools/list_changed` notification for
-handshake-era clients, and a `toolsListChanged` event on `subscriptions/listen` streams
-for MCP 2026-07-28 clients. `tools/list` is returned sorted by tool name. The tool list
-is server-wide, not per connection. Client support varies; newly activated tools may
-require a new chat turn or reconnect before they are callable.
-
-**TTL eviction:** an idle ADD-ON domain is evicted after `TOOL_TTL_SECONDS` (default: 120 s)
-of inactivity. Stateful domains (`bus_logging`, `bus_monitor`, `bus_replay`, `measurement`,
-`recorder`) are **never** auto-evicted while a session is running.
-
-**Typical sequence:** call `*_discover` to activate a domain → use its ADD-ON tools →
-the domain expires when unused; call `*_discover` again to reactivate if needed.
+All 93 tools are registered at startup and remain available for the full server
+process lifetime. The sorted tool list is stable; it does not rely on
+`tools/list_changed` or discovery-triggered registration. The `*_discover` tools
+and domain catalog resources remain optional guides and do not activate tools.
+The project tools include mutating actions, which require appropriate
+authorization.
 
 ## Server Verification
 

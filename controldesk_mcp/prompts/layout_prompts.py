@@ -57,7 +57,7 @@ def manage_layout_workflow(
                 f"8. To close a layout: call `controldesk_layout_manage` with "
                 f"   `action='close', {name_arg}, save_before_close=True`.\n"
                 f"9. For export/import operations (layouts and connection files): "
-                f"   first call `controldesk_layout_discover` to activate the `controldesk_layout_io_manage` tool, "
+                f"   optionally call `controldesk_layout_discover` for an overview of `controldesk_layout_io_manage`, "
                 f"   then:\n"
                 f"   - Export active layout: `controldesk_layout_io_manage(action='export', "
                 f"     export_path='C:/exports/my_layout.lax')`\n"

@@ -9,7 +9,7 @@ Tools implemented (domain: measurement):
                           configure_buffer, configure_settings,
                           signal_add, signal_remove, list_signals
 
-  ADD_ON lazy (access via measurement_discover):
+  Additional operations (optional catalog: measurement_discover):
     GROUP: RASTERS
       measurement_raster_manage — Raster operations: raster_add, raster_list, raster_remove
 
@@ -27,7 +27,7 @@ Tools implemented (domain: measurement):
                            start, stop, list, remove
 
   META / Discovery:
-    measurement_discover — Returns catalogue of all lazy add-on tools
+    measurement_discover — Returns an optional catalogue of additional measurement tools
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.measurement_service.
@@ -39,7 +39,6 @@ from pathlib import Path
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
     DataLoggerConfigureInput,
@@ -214,7 +213,7 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Measurement query and ADD_ON lazy tools
+# Measurement query and additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MEASUREMENT_QUERY ───────────────────────────────────────────────────────────
@@ -679,7 +678,7 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 8 — measurement_discover ─────────────────────────────────────────────
@@ -698,10 +697,6 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
 async def measurement_discover(ctx: Context) -> MeasurementDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.MEASUREMENT, ctx)
     return MeasurementDiscoverResult(
         tools=[
             ToolActionEntry(

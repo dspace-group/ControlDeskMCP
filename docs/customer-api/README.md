@@ -20,14 +20,14 @@ python -m controldesk_mcp
 
 | File | Top-level field | Item count |
 | --- | --- | ---: |
-| tools_list.json | tools | 54 |
+| tools_list.json | tools | 93 |
 | resources_list.json | resources | 5 |
 | resources_templates_list.json | resourceTemplates | 2 |
 | prompts_list.json | prompts | 27 |
 
 ## Notes
 
-- Generated at: 2026-07-30 16:59:00+05:30
-- Inspector source: C:\Users\sureandhar.a\AppData\Local\npm-cache\_npx\5a9d879542beca3a\node_modules\.bin\mcp-inspector.ps1
+- Generated at: 2026-11-28T18:10:59+05:30
+- Source: the registered server's MCP SDK list methods
 - Transport: stdio
 - Server command: python -m controldesk_mcp

@@ -8,7 +8,7 @@ Tools implemented (domain: online calibration):
     calibration_manage — Mutating page operations: activate_reference_page,
                          activate_working_page, refresh_parameters
 
-  ADD_ON lazy (access via calibration_discover):
+  Additional operations (optional catalog: calibration_discover):
     GROUP: CALIBRATION_QUERY
       calibration_query   — Read-only state query: get_state
 
@@ -20,7 +20,7 @@ Tools implemented (domain: online calibration):
                                 copy_reference_to_working
 
   META / Discovery:
-    calibration_discover — Returns a catalogue of all lazy add-on tools and their actions
+    calibration_discover — Returns an optional catalogue of calibration tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.calibration_service.
@@ -30,7 +30,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageInput,
@@ -165,7 +164,7 @@ async def calibration_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via calibration_discover
+# Additional tools; see calibration_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CALIBRATION_QUERY ───────────────────────────────────────────────────────
@@ -180,7 +179,7 @@ async def calibration_manage(
         "Read-only queries for online calibration state (readOnlyHint=true). "
         "'get_state' — query current online calibration state (Started/Stopped) and "
         "proposed calibration state (Active/Inactive). "
-        "Use calibration_discover to activate this tool."
+        "Use calibration_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -278,7 +277,7 @@ async def calibration_page_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 6 — calibration_discover ────────────────────────────────────────────
@@ -289,7 +288,7 @@ async def calibration_page_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available calibration operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "proposed calibration sessions or perform ECU page copy operations. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -297,10 +296,6 @@ async def calibration_page_manage(
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_discover(ctx: Context) -> CalibrationDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.CALIBRATION, ctx)
     return CalibrationDiscoverResult(
         tools=[
             ToolActionEntry(

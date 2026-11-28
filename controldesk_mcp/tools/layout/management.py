@@ -6,9 +6,9 @@ Tools implemented (domain: layout management):
     layout_list    — Enumerate all layouts in the active experiment
     layout_manage  — Combined lifecycle operations: create, open, save, close, activate,
                      get_info, configure
-    layout_discover — Returns catalogue of all lazy add-on tools and their actions
+    layout_discover — Returns an optional catalogue of layout tools and actions
 
-  ADD_ON lazy (access via layout_discover):
+  Additional operations (optional catalog: layout_discover):
     GROUP: LAYOUT_IO
       layout_io_manage — Export/import layouts and connection files
 
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.layout import (
     LayoutActivateResult,
@@ -190,7 +189,7 @@ async def layout_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via layout_discover
+# Additional tools; see layout_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LAYOUT_IO ──────────────────────────────────────────────────────────
@@ -210,7 +209,7 @@ async def layout_manage(
         "(requires connection_file_path); "
         "'export_connection_file' — export signal connections from the active layout "
         "to a .cdx file (requires connection_file_path). "
-        "Call layout_discover first to activate this tool."
+        "Use layout_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
@@ -268,7 +267,7 @@ async def layout_io_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 3 — layout_discover ──────────────────────────────────────────────────
@@ -279,7 +278,7 @@ async def layout_io_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available layout operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "export or import layouts or connection files. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -287,10 +286,6 @@ async def layout_io_manage(
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
 )
 async def layout_discover(ctx: Context) -> LayoutDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.LAYOUT, ctx)
     return LayoutDiscoverResult(
         tools=[
             ToolActionEntry(

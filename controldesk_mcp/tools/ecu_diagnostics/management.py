@@ -10,9 +10,9 @@ Tools implemented (domain: ecu_diagnostics):
                                              list_logical_links, select_logical_link,
                                              configure_logical_link, list_interfaces,
                                              select_interface
-    controldesk_ecu_diagnostics_discover   — Returns catalogue of lazy add-on tools
+    controldesk_ecu_diagnostics_discover   — Returns an optional catalogue of diagnostic tools
 
-  ADD_ON lazy (access via controldesk_ecu_diagnostics_discover):
+  Additional operations (optional catalog: controldesk_ecu_diagnostics_discover):
     GROUP: DATABASE_MANAGEMENT
       controldesk_ecu_diagnostics_db_manage      — add_file, list_files
 
@@ -32,7 +32,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.ecu_diagnostics import (
     DiagAddOdxDirectoryInput,
     DiagAddOdxDirectoryResult,
@@ -256,7 +255,7 @@ async def ecu_diagnostics_link_setup(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via controldesk_ecu_diagnostics_discover
+# Additional tools; see ecu_diagnostics_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: DATABASE_MANAGEMENT ────────────────────────────────────────────────
@@ -273,7 +272,7 @@ async def ecu_diagnostics_link_setup(
         "'add_file' — add a single ODX file to ActiveDiagnosticsDatabase "
         "(requires platform_name, file_path); "
         "'list_files' — list currently loaded ODX file paths (requires platform_name). "
-        "Use ecu_diagnostics_discover to activate this tool."
+        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
@@ -314,7 +313,7 @@ async def ecu_diagnostics_db_manage(
         "(requires platform_name); "
         "'select_vehicle' — select a vehicle by short name (requires platform_name, "
         "vehicle_name). "
-        "Use ecu_diagnostics_discover to activate this tool."
+        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.VEHICLE_MANAGEMENT),
@@ -358,7 +357,7 @@ async def ecu_diagnostics_vehicle_manage(
         "'list_interfaces' — list vendors and interfaces for a link (requires platform_name, link_name); "
         "'select_interface' — select vendor/interface/channel (requires platform_name, "
         "link_name, vendor_name, interface_name; optional channel_index). "
-        "Use ecu_diagnostics_discover to activate this tool."
+        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
@@ -445,7 +444,7 @@ async def ecu_diagnostics_link_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — returns catalogue of lazy ADD_ON tools
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 3 — controldesk_ecu_diagnostics_discover ────────────────────────────
@@ -456,7 +455,7 @@ async def ecu_diagnostics_link_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available ECU Diagnostics operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "manage ODX database files individually, manage vehicle selection, or "
         "manage logical-link and interface settings via dedicated tools. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
@@ -465,10 +464,6 @@ async def ecu_diagnostics_link_manage(
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
 )
 async def ecu_diagnostics_discover(ctx: Context) -> DiagDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.ECU_DIAGNOSTICS, ctx)
     return DiagDiscoverResult(
         tools=[
             ToolActionEntry(

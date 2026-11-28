@@ -125,28 +125,6 @@ class Settings(BaseSettings):
         description="Semantic version reported in the MCP initialize response.",
     )
 
-    # ── Tool TTL / lazy eviction ──────────────────────────────────────────────
-
-    tool_ttl_enabled: bool = Field(
-        default=True,
-        description=(
-            "Enable lazy TTL eviction of inactive ADD_ON tool domains. "
-            "When True, domains idle longer than tool_ttl_seconds are removed from the "
-            "tool list on the next SEARCH (discover) call, freeing LLM context. "
-            "Stateful domains (bus_logging, bus_monitor, bus_replay, measurement, recorder) "
-            "are never auto-evicted regardless of this setting."
-        ),
-    )
-    tool_ttl_seconds: float = Field(
-        default=120.0,
-        ge=30.0,
-        description=(
-            "Inactivity threshold in seconds before an ADD_ON domain is evicted. "
-            "A domain is considered active as long as any of its tools was called within "
-            "this window. Default: 120 (2 minutes)."
-        ),
-    )
-
     # ── Variable resolution hardening ────────────────────────────────────────
 
     variable_resolution_cache_ttl_seconds: float = Field(

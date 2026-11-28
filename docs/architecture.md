@@ -233,21 +233,10 @@ Server → Host:  initialize result(protocolVersion, capabilities, serverInfo)
 Host → Server:  initialized (notification)
 ```
 
-Server capabilities declared to handshake-era clients (`initialize`):
-
-```json
-{
-    "capabilities": {
-        "tools": { "listChanged": true }
-    },
-    "serverInfo": { "name": "ControlDesk MCP Server" }
-}
-```
-
-`listChanged: true` — ADD-ON tool domains are activated and evicted at runtime
-(see [TTL-Based Eviction](#ttl-based-eviction)). For MCP 2026-07-28 clients, the SDK
-serves `server/discover` and derives `listChanged` from its `subscriptions/listen`
-handler; change events are delivered only on that stream. `tools/list` is sorted by name.
+All tools are registered before the server accepts requests. The tool list is
+sorted by name and remains stable for the lifetime of the process; the server
+does not rely on `tools/list_changed` notifications or client-specific refresh
+behavior for tool availability.
 
 ### Startup Validation (lifespan hook)
 
@@ -336,7 +325,7 @@ Domain errors (COM failures, preconditions) are **never** protocol errors — th
 | Setting         | Default     | Description                                  |
 | --------------- | ----------- | -------------------------------------------- |
 | `MCP_TRANSPORT` | `stdio`     | Transport type: `stdio` or `streamable-http` |
-| `MCP_HOST`      | `127.0.0.1` | HTTP host (ignored for stdio)                |
+| `MCP_HOST`      | `127.0.0.1` | Loopback-only HTTP host (ignored for stdio)   |
 | `MCP_PORT`      | `8000`      | HTTP port (ignored for stdio)                |
 | `LOG_LEVEL`     | `INFO`      | Python log level for stderr output           |
 
@@ -344,73 +333,19 @@ Domain errors (COM failures, preconditions) are **never** protocol errors — th
 
 ## 5. Tools Layer (L2)
 
-### Tool Category System
+### Stable Tool Surface
 
-Tools use `MCPToolCategory` to control registration and context window costs:
+All 93 tools are registered at server startup and remain available until
+shutdown. `tools/list` is sorted by tool name and does not change during a
+server process, so clients do not need to support `tools/list_changed` to
+discover an operation. Existing `*_discover` tools and domain catalog resources
+provide optional, domain-focused guidance; they do not activate or evict tools.
 
-| Category                  | `lazy_loading` | When registered                              |
-| ------------------------- | -------------- | -------------------------------------------- |
-| `MAIN`                    | N/A            | Always — at server start                     |
-| `ADD_ON` (eager)          | `False`        | Always — at server start                     |
-| `ADD_ON` (lazy)           | `True`         | **Never** — deferred; described by Meta-tool |
-| `SEARCH` (Meta/Discovery) | N/A            | Only when ≥1 lazy ADD_ON exists in domain    |
+The legacy `MCPToolCategory` and `lazy_loading` decorator arguments remain
+accepted for source compatibility, but no longer affect registration. Tool
+definitions still carry domain/group metadata for catalogs and documentation.
 
-The META tool (`<domain>_discover`) returns a catalogue of domain operations,
-including lazy ADD_ON tools. The measurement and recorder state query tools and
-the project root and experiment management tools are registered at startup and
-do not require discovery. The project tools include mutating actions. Other
-deferred tools may require a new client turn or reconnect after discovery before
-they are callable.
-
-See [tool-design.md](tool-design.md) for the full consolidation pattern and categorisation rules.
-
-### TTL-Based Eviction
-
-Once an ADD_ON domain is activated (via `<domain>_discover`), its tools are registered in the LLM context. Left unchecked, every activated domain accumulates in the context window for the entire session. The TTL eviction mechanism reclaims that context automatically.
-
-**How it works:**
-
-1. Every tool call updates a `_tool_last_used[tool_name]` timestamp (`time.monotonic()`).
-2. Each SEARCH (`<domain>_discover`) call triggers `mcp.evict_stale_domains(ttl_seconds, ctx)` before activating any new domain.
-3. `evict_stale_domains` checks every currently-active ADD_ON domain. If the most-recent tool call for that domain is older than `tool_ttl_seconds`, the domain is evicted:
-    - All its ADD_ON tools are removed from FastMCP's tool manager.
-    - The `(fn, kwargs)` pairs are moved back to `_deferred_addon_tools` so the domain can be re-activated on the next discover call.
-    - A tool-list change is announced: `notifications/tools/list_changed` for handshake-era clients and a `toolsListChanged` `subscriptions/listen` event for MCP 2026-07-28 clients.
-
-**Stateful domain protection:**
-
-Domains with long-lived background COM state are **never** auto-evicted, regardless of idle time:
-
-| Protected domain | Reason                                  |
-| ---------------- | --------------------------------------- |
-| `BUS_LOGGING`    | Logger may be running in the background |
-| `BUS_MONITOR`    | Monitor captures live frames            |
-| `BUS_REPLAY`     | Replay actively transmits frames        |
-| `MEASUREMENT`    | Measurement session active              |
-| `RECORDER`       | Recorder writing to MF4 file            |
-
-**Configuration (`settings.py`):**
-
-| Setting            | Default | Description                               |
-| ------------------ | ------- | ----------------------------------------- |
-| `tool_ttl_enabled` | `True`  | Enable/disable TTL eviction               |
-| `tool_ttl_seconds` | `120.0` | Inactivity threshold in seconds (min: 30) |
-
-**Lifecycle (eviction + re-activation):**
-
-```
-LLM calls <domain>_discover
-    → evict_stale_domains() runs first
-        → stale ADD_ON domains removed, tools/list_changed sent
-    → requested domain tools activated
-        → tools/list_changed sent
-LLM calls ADD_ON tool
-    → _tool_last_used[tool_name] = time.monotonic()  ← resets TTL
-LLM idles > 120 s without touching a domain
-    → next discover call evicts that domain
-```
-
-MAIN tools and SEARCH tools are **never** evicted — they remain registered for the entire session.
+See [tool-design.md](tool-design.md) for the tool grouping and categorisation rules.
 
 ### Tool Annotations
 

@@ -1,8 +1,7 @@
-"""Wire-level tests for dynamic tool-list behavior across MCP protocol eras."""
+"""Wire-level tests for the stable tool list across MCP protocol eras."""
 
 from __future__ import annotations
 
-import anyio
 import pytest
 from mcp import Client
 from mcp.server.mcpserver import Context
@@ -39,7 +38,6 @@ def _make_server() -> MCPServer:
 
     @srv.tool(name="layout_discover", tool_category=MCPToolCategory.SEARCH, meta=_META, annotations=_ANN)
     async def layout_discover(ctx: Context) -> str:
-        await srv.activate_domain_tools(ToolDomain.LAYOUT, ctx)
         return "ok"
 
     return srv
@@ -58,33 +56,10 @@ async def test_tools_list_is_sorted_by_name() -> None:
 
 
 @pytest.mark.asyncio
-async def test_modern_listen_stream_receives_tools_changed_on_activation() -> None:
-    async with Client(_make_server(), mode=_MODERN) as client:
-        assert "layout_addon" not in await _names(client)
-
-        async with client.listen(tools_list_changed=True) as sub:
-            await client.call_tool("layout_discover", {})
-            with anyio.fail_after(5):
-                event = await sub.__anext__()
-
-        assert type(event).__name__ == "ToolsListChanged"
-        assert "layout_addon" in await _names(client)
-
-
-@pytest.mark.asyncio
-async def test_legacy_session_receives_tools_changed_on_activation() -> None:
-    received: list[str] = []
-
-    async def _on_message(message) -> None:
-        root = getattr(message, "root", message)
-        method = getattr(root, "method", None)
-        if method:
-            received.append(method)
-
-    async with Client(_make_server(), mode="legacy", message_handler=_on_message) as client:
+@pytest.mark.parametrize("mode", ["legacy", _MODERN])
+async def test_tool_surface_is_complete_before_discovery(mode: str) -> None:
+    async with Client(_make_server(), mode=mode) as client:
+        initial = await _names(client)
+        assert "layout_addon" in initial
         await client.call_tool("layout_discover", {})
-        with anyio.fail_after(5):
-            while "notifications/tools/list_changed" not in received:
-                await anyio.sleep(0.01)
-
-        assert "layout_addon" in await _names(client)
+        assert await _names(client) == initial

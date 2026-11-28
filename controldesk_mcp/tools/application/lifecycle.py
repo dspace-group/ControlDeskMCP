@@ -7,14 +7,14 @@ Tools implemented (domain: application lifecycle):
     stop_controldesk            — Gracefully shut down ControlDesk
         app_get_logs        — Return available ControlDesk application log file paths
 
-  ADD_ON lazy (access via app_discover):
+  Additional operations (optional catalog: app_discover):
     GROUP: WINDOW_MANAGEMENT
       app_window_manage — Window visibility, state, position, and fullscreen operations
                           (actions: set_visible, get_visibility, set_state, get_state,
                                     set_position, set_fullscreen)
 
   META / Discovery:
-    app_discover        — Returns a catalogue of all lazy add-on tools and their actions
+    app_discover        — Returns an optional catalogue of application tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.application_service.
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.application import (
     AppDiscoverResult,
     AppGetLogsInput,
@@ -171,7 +170,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via app_discover
+# Additional tools; see app_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 4 — app_window_manage ───────────────────────────────────────────────
@@ -287,7 +286,7 @@ async def app_window_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 5 — app_discover ────────────────────────────────────────────────────
@@ -298,7 +297,7 @@ async def app_window_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available application management operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "the ControlDesk window (visibility, state, position, or full-screen). "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -306,10 +305,6 @@ async def app_window_manage(
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
 )
 async def app_discover(ctx: Context) -> AppDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.APPLICATION, ctx)
     return AppDiscoverResult(
         tools=[
             ToolActionEntry(
