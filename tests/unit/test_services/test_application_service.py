@@ -129,6 +129,48 @@ class TestStartOrAttach:
 
 class TestDryRunStartOrAttach:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("force_version_switch", [False, True])
+    async def test_disconnected_different_version_preview_matches_action(self, force_version_switch: bool) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach, start_or_attach
+
+        conn = MagicMock()
+        app = conn.get_app.return_value
+        params = AppStartOrAttachInput(
+            controldesk_version="2024-A",
+            make_visible=False,
+            force_version_switch=force_version_switch,
+        )
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                side_effect=["2026-B", app, "24.1"],
+            ) as mock_dispatch,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+            patch("controldesk_mcp.services.project_service.project_get_info", new_callable=AsyncMock) as project_info,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            preview = await dry_run_start_or_attach(params)
+            result = await start_or_attach(params)
+
+        assert isinstance(preview, DryRunPreviewResult)
+        assert preview["would_execute"] is True
+        assert preview["current_state"]["version_switch_required"] is False
+        assert preview["current_state"]["running_version"] == "2026-B"
+        assert "without explicitly quitting" in preview["message"]
+        assert "cannot determine" in preview["message"]
+        assert result["action"] == "attached"
+        connect.assert_awaited_once_with("2024-A")
+        project_info.assert_not_awaited()
+        assert all(call.args[0] is not application_com.quit_application for call in mock_dispatch.await_args_list)
+
+    @pytest.mark.asyncio
     async def test_reports_forced_switch_with_unsaved_project(self) -> None:
         info = ProjectGetInfoResult(
             name="MyProject",
@@ -220,6 +262,22 @@ class TestDryRunStartOrAttach:
         mock_dispatch.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_auto_detect_preview_does_not_assume_detected_instance_is_target(self) -> None:
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value="2026-B"),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+            result = await dry_run_start_or_attach(AppStartOrAttachInput(dry_run=True))
+
+        assert result["would_execute"] is True
+        assert "auto-detected installed version" in result["message"]
+        assert "cannot determine" in result["message"]
+
+    @pytest.mark.asyncio
     async def test_reports_no_switch_when_nothing_running(self) -> None:
         with (
             patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
@@ -237,7 +295,7 @@ class TestDryRunStartOrAttach:
 
         assert result["would_execute"] is True
         assert result["current_state"]["version_switch_required"] is False
-        assert "without quitting anything" in result["message"]
+        assert "without explicitly quitting anything" in result["message"]
 
 
 # ── set_window_visible ────────────────────────────────────────────────────────

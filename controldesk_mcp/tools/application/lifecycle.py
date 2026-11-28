@@ -74,18 +74,18 @@ def _to_dict(data):
     name="controldesk_app_start_or_attach",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts a new ControlDesk instance or attaches to an existing running instance. "
-        + "If ControlDesk is not running, this launches a new process. "
-        + "If already running, this returns a handle to the existing application "
-        + "without launching a second copy. "
+        "Attempts to attach to the requested or configured ControlDesk version, "
+        + "or launch it if an existing instance is unavailable. Product behavior may "
+        + "depend on COM registration and other running versions. "
         + "This is the entry point for all ControlDesk automation. "
         + "All other tools depend on a successful call to this tool first. "
-        + "WARNING: if force_version_switch=True and a different ControlDesk version "
-        + "is already running, this quits the running instance (discarding unsaved "
-        + "work) before starting the requested version. "
-        + "Dry-run: set dry_run=True to preview whether a forced version switch would "
-        + "be needed and whether the active project has unsaved changes, without "
-        + "quitting or launching anything."
+        + "WARNING: if force_version_switch=True and this MCP server is connected to "
+        + "a different ControlDesk version, this quits that instance (discarding unsaved "
+        + "work) before starting the requested version. When the MCP server is disconnected, "
+        + "it does not explicitly quit a detected instance; starting another version may "
+        + "still affect it. "
+        + "Dry-run: set dry_run=True to preview the action without quitting or launching; "
+        + "unsaved project state may be unavailable."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),

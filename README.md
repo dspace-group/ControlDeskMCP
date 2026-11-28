@@ -143,6 +143,12 @@ Use the relevant `*_discover()` tool when a domain offers additional on-demand
 operations. Tool calls return structured results; failures contain an error code,
 retryability indicator, and recovery hint.
 
+The start/attach tool's `force_version_switch` can quit a different ControlDesk
+instance only when this MCP server is connected to it. When disconnected, the
+tool may attempt to launch another version without explicitly quitting an
+already-running instance. Use its dry run and check unsaved work before
+switching; the preview cannot determine every effect of launching another version.
+
 > **ControlDesk VEOS platform:** When a VEOS platform is configured in the
 > experiment, `controldesk_platform_connect(...)` starts the VEOS process via
 > its command-line interface rather than COM. All subsequent measurement,

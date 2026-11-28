@@ -52,7 +52,7 @@ class AppStartOrAttachInput(BaseModel):
         default="",
         description=(
             "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). "
-            "Leave empty to auto-detect the latest installed version."
+            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version."
         ),
         examples=["2026-A", "2025-B", ""],
     )
@@ -74,19 +74,20 @@ class AppStartOrAttachInput(BaseModel):
     force_version_switch: bool = Field(
         default=False,
         description=(
-            "When True and a different ControlDesk version is already running, "
-            "quit the running version and start the requested version. "
+            "When True and this MCP server is connected to a different ControlDesk version, "
+            "quit that connected instance and start the requested or configured version. "
             "Only set to True after the user has explicitly confirmed the switch. "
-            "Has no effect when controldesk_version is empty."
+            "When disconnected, this does not explicitly quit a detected instance; "
+            "starting another version may still affect it."
         ),
         examples=[False, True],
     )
     dry_run: bool = Field(
         default=False,
         description=(
-            "When True, previews whether start_controldesk would need to quit a different "
-            "running ControlDesk version and whether the active project has unsaved changes, "
-            "without quitting or launching anything."
+            "When True, previews start/attach without quitting or launching anything. "
+            "For a connected version switch, reports whether the active project has unsaved "
+            "changes when that information is available."
         ),
     )
 

@@ -214,14 +214,16 @@ async def dry_run_start_or_attach(
                 ),
             )
 
-        running_version = com_bridge.get_connected_version()
-        if not running_version:
+        connected_version = com_bridge.get_connected_version()
+        running_version = connected_version
+        if not connected_version:
             running_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_version)
-        version_switch_required = bool(version and running_version and running_version.upper() != version.upper())
+        version_switch_required = bool(version and connected_version and connected_version.upper() != version.upper())
 
         current_state: dict[str, object] = {
             "requested_version": version or "",
             "running_version": running_version or "",
+            "connected_version": connected_version or "",
             "version_switch_required": version_switch_required,
             "force_version_switch": params.force_version_switch,
             "make_visible": params.make_visible,
@@ -229,14 +231,33 @@ async def dry_run_start_or_attach(
         }
 
         if not version_switch_required:
-            message = (
-                f"No version switch is required — start_controldesk would connect to ControlDesk {running_version}."
-                if running_version
-                else (
-                    "No ControlDesk instance is currently running — start_controldesk would launch or attach "
-                    "without quitting anything."
+            if connected_version:
+                message = f"No version switch is required — ControlDesk {connected_version} is already connected."
+            elif running_version and version and running_version.upper() != version.upper():
+                message = (
+                    f"ControlDesk {running_version} was detected, but no version is connected to this MCP server. "
+                    f"Start/attach would attempt to connect to or launch ControlDesk {version} without explicitly "
+                    "quitting the detected instance, regardless of force_version_switch. The preview cannot "
+                    "determine the effects of starting a different version or whether there are unsaved changes."
                 )
-            )
+            elif running_version and version:
+                message = (
+                    f"ControlDesk {running_version} was detected. Start/attach would attempt to connect to "
+                    f"ControlDesk {version} without explicitly quitting the detected instance."
+                )
+            elif running_version:
+                message = (
+                    f"ControlDesk {running_version} was detected, but no version is connected to this MCP server. "
+                    "Start/attach would attempt to connect to or launch the auto-detected installed version "
+                    "without explicitly quitting the detected instance. The preview cannot determine whether "
+                    "that version is the detected instance or what effect launching it would have."
+                )
+            else:
+                message = (
+                    "No running ControlDesk instance was detected among the registered versions checked. "
+                    "Start/attach would attempt to launch or attach without explicitly quitting anything; "
+                    "the preview cannot rule out other instances."
+                )
             return DryRunPreviewResult(
                 tool="controldesk_app_start_or_attach",
                 action="start_or_attach",

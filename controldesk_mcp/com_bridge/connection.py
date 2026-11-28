@@ -114,7 +114,7 @@ class ComConnection:
             Version string like ``"2026-A"``, or empty string when
             not connected or the ProgID does not contain a version token.
         """
-        if not self._prog_id:
+        if self._state is not ConnectionState.CONNECTED or self._app is None or not self._prog_id:
             return ""
         m = re.search(r"(\d{4}-[A-Za-z])$", self._prog_id)
         return m.group(1).upper() if m else ""

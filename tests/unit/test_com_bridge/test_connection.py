@@ -76,13 +76,32 @@ class TestComConnection:
 
     def test_get_connected_version_returns_version_token(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "ControlDeskNG.Application.2026-A"
         assert conn.get_connected_version() == "2026-A"
 
     def test_get_connected_version_uppercase_normalised(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "ControlDeskNG.Application.2025-b"
         assert conn.get_connected_version() == "2025-B"
+
+    @pytest.mark.parametrize(
+        "state", [ConnectionState.DISCONNECTED, ConnectionState.RECONNECTING, ConnectionState.FAILED]
+    )
+    def test_get_connected_version_ignores_stale_prog_id(self, state: ConnectionState) -> None:
+        conn = self._make()
+        conn._state = state
+        conn._prog_id = "ControlDeskNG.Application.2026-A"
+        assert conn.get_connected_version() == ""
+
+    def test_get_connected_version_requires_an_application_object(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._prog_id = "ControlDeskNG.Application.2026-A"
+        assert conn.get_connected_version() == ""
 
     def test_get_connected_version_empty_when_no_prog_id(self) -> None:
         conn = self._make()
@@ -91,6 +110,8 @@ class TestComConnection:
 
     def test_get_connected_version_empty_for_unversioned_prog_id(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "SomeOther.Application"
         assert conn.get_connected_version() == ""
 
