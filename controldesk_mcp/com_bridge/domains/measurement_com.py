@@ -68,7 +68,7 @@ def signal_add(app: Any, connection_path: str) -> dict[str, Any]:
         return {
             "added": True,
             "connection_path": connection_path,
-            "variable_name": str(signal.Name),
+            "variable_name": str(signal.VariableName),
             "platform_name": str(signal.PlatformName),
             "raster_name": str(signal.RasterName),
             "is_connected": bool(signal.IsConnected),
@@ -129,8 +129,8 @@ def list_signals(app: Any) -> dict[str, Any]:
             if sig:
                 signals_list.append(
                     {
-                        "connection_path": str(sig.ConnectionPath),
-                        "variable_name": str(sig.Name),
+                        "connection_path": str(sig.Identifier.Path),
+                        "variable_name": str(sig.VariableName),
                         "platform_name": str(sig.PlatformName),
                         "raster_name": str(sig.RasterName),
                         "is_connected": bool(sig.IsConnected),
@@ -219,7 +219,7 @@ def get_configuration(app: Any) -> dict[str, Any]:
             if sig:
                 signals_summary.append(
                     {
-                        "connection_path": str(sig.ConnectionPath),
+                        "connection_path": str(sig.Identifier.Path),
                         "platform_name": str(sig.PlatformName),
                         "raster_name": str(sig.RasterName),
                     }

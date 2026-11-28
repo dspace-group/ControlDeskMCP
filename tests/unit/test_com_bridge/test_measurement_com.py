@@ -5,7 +5,12 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
-from controldesk_mcp.com_bridge.domains.measurement_com import get_configuration, get_measurement_state
+from controldesk_mcp.com_bridge.domains.measurement_com import (
+    get_configuration,
+    get_measurement_state,
+    list_signals,
+    signal_add,
+)
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
@@ -96,3 +101,37 @@ def test_configuration_platform_failure_is_not_silently_ignored() -> None:
     assert caught.value.__cause__ is error
     assert caught.value.com_interface == "IXaMeasurementConfiguration"
     assert caught.value.com_method == "Platforms"
+
+
+def test_configuration_and_signal_operations_use_documented_signal_members() -> None:
+    signal = SimpleNamespace(
+        Identifier=SimpleNamespace(Path="Platform(10ms)://Labels/Signal"),
+        VariableName="Labels/Signal",
+        PlatformName="Platform",
+        RasterName="10ms",
+        IsConnected=True,
+        Active=True,
+        RecordingEnabled=False,
+    )
+    signals = SimpleNamespace(Count=1, Item=lambda index: signal, Add=lambda path: signal)
+    platforms = SimpleNamespace(Count=1, Item=lambda index: SimpleNamespace(Name="Platform"))
+    config = SimpleNamespace(
+        Buffer=SimpleNamespace(Size=60.0, WarningEnabled=False, WarningTime=10.0),
+        Signals=signals,
+        Platforms=platforms,
+    )
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+
+    configuration = get_configuration(app)
+    assert configuration["signal_count"] == 1
+    assert configuration["signals"] == [
+        {"connection_path": "Platform(10ms)://Labels/Signal", "platform_name": "Platform", "raster_name": "10ms"}
+    ]
+    assert configuration["platforms_connected"] == ["Platform"]
+
+    listed = list_signals(app)
+    assert listed["signals"][0]["connection_path"] == "Platform(10ms)://Labels/Signal"
+    assert listed["signals"][0]["variable_name"] == "Labels/Signal"
+
+    added = signal_add(app, "Platform(10ms)://Labels/Signal")
+    assert added["variable_name"] == "Labels/Signal"
