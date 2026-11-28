@@ -263,16 +263,25 @@ class RecorderMainListSignalsResult(DictModelMixin, BaseModel):
 class RecorderMainStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     started: bool
-    base_filename: str
+    base_filename: str | None = Field(description="Configured base filename, or null if unavailable after start.")
     with_trigger: bool
-    state: str
+    state: str | None = Field(description="Recorder state observed after start, or null if unavailable.")
+    warnings: list[str] = Field(default_factory=list, description="Warnings about unavailable post-start metadata.")
     timestamp_utc: str
 
 
 class RecorderMainStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     stopped: bool
-    output_files: list[str] = []
+    output_files: list[str] | None = Field(
+        default=None,
+        description="Files proven to have been produced by this stop, or null when attribution is unavailable.",
+    )
+    last_recorded_files: list[str] | None = Field(
+        default=None,
+        description="Most recently recorded files after the stop; they may predate this operation.",
+    )
+    warnings: list[str] = Field(default_factory=list, description="Warnings about file attribution or metadata.")
     timestamp_utc: str
 
 

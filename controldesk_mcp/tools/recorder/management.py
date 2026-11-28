@@ -75,14 +75,16 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_recorder_main_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts the main recorder. The recorder begins writing sampled signals to the "
-        "configured output MF4 file. Use with_trigger=True if trigger-based start/stop "
+        "Starts the main recorder to record sampled signals according to its configuration. "
+        "Use with_trigger=True if trigger-based start/stop "
         "conditions are configured — recording will wait for the start trigger to fire. "
         "Call AFTER measurement_start to ensure buffers are populated and AFTER "
         "recorder_main_manage(action='configure') to set the output filename. "
         "Preconditions: measurement must be running; recorder must be configured. "
         "Do not call if recording is already active — a repeated call returns an error; "
         "call recorder_main_stop first to end the current recording before starting a new one. "
+        "The returned state is observed after starting and may be null if unavailable. "
+        "If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. "
         "Dry-run: set dry_run=True to check recorder state without starting it. "
         "Waiting for a trigger counts as already started. Other preconditions are not checked."
     ),
@@ -104,10 +106,12 @@ async def recorder_main_start(
     name="controldesk_recorder_main_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops the main recorder. Any open output MF4 file is finalized and closed. "
+        "Stops the main recorder. "
         "Call this BEFORE measurement_stop to ensure all buffered data is written to disk. "
-        "After this call, the output file is complete and ready for analysis. "
         "Preconditions: recording must be active (recorder_main_start was called). "
+        "The most recently recorded files may predate this stop; output_files is null when "
+        "attribution is unavailable. If post-stop metadata cannot be read, stopped remains true "
+        "and warnings explain the uncertainty; do not retry blindly. "
         "Dry-run: set dry_run=True to check whether the recorder has started, "
         "including whether it is waiting for a trigger, without stopping it."
     ),

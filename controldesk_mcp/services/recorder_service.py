@@ -150,8 +150,8 @@ async def dry_run_start_recorder(
 ) -> DryRunPreviewResult | ErrorEnvelope:
     """Preview recorder_main_start without starting anything.
 
-    Checks whether the recorder is already running (a safe, read-only COM
-    call) and reports whether the start would succeed.
+    Checks whether the recorder is already started with a read-only COM call.
+    Other start preconditions are not checked.
     """
     state_result = await _get_preview_state()
     if isinstance(state_result, ErrorEnvelope):
@@ -178,7 +178,7 @@ async def dry_run_start_recorder(
 async def stop_recorder(
     params: RecorderMainStopInput,
 ) -> RecorderMainStopResult | ErrorEnvelope:  # noqa: ARG001
-    """Stop the main recorder and finalize the output file."""
+    """Stop the main recorder."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
@@ -196,8 +196,8 @@ async def dry_run_stop_recorder(
 ) -> DryRunPreviewResult | ErrorEnvelope:
     """Preview recorder_main_stop without stopping anything.
 
-    Checks whether the recorder is currently running (a safe, read-only COM
-    call) and reports whether the stop would succeed.
+    Checks whether the recorder is started, including waiting for a trigger,
+    with a read-only COM call.
     """
     state_result = await _get_preview_state()
     if isinstance(state_result, ErrorEnvelope):

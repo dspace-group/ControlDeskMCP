@@ -1,11 +1,11 @@
 """Offline tests for the main recorder COM bridge."""
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, PropertyMock
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
-from controldesk_mcp.com_bridge.domains.recorder_com import get_state, list_signals
+from controldesk_mcp.com_bridge.domains.recorder_com import get_state, list_signals, start_recorder, stop_recorder
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
@@ -13,6 +13,16 @@ def _app_with_signals(signals: list[object]) -> SimpleNamespace:
     collection = SimpleNamespace(Count=len(signals), Item=signals.__getitem__)
     recorder = SimpleNamespace(Signals=collection)
     return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+
+def _app_with_recorder(recorder: object) -> SimpleNamespace:
+    return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+
+@pytest.fixture
+def isolated_recorder_cache():
+    with patch("controldesk_mcp.com_bridge.domains.recorder_com._main_recorder", None):
+        yield
 
 
 def _signal() -> SimpleNamespace:
@@ -110,7 +120,7 @@ def test_state_preserves_last_recorded_files_com_error() -> None:
     assert caught.value.com_method == "LastRecordedFiles"
 
 
-@pytest.mark.parametrize("recorded_files", [None, "not-an-array.mf4"])
+@pytest.mark.parametrize("recorded_files", [None, "not-an-array.mf4", [None], 42])
 def test_state_rejects_invalid_recorded_files_collection(recorded_files: object) -> None:
     recorder = SimpleNamespace(State=0, LastRecordedFiles=recorded_files)
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
@@ -142,3 +152,100 @@ def test_known_recorder_states(raw: object, state: str, is_running: bool) -> Non
 
     assert result["state"] == state
     assert result["is_running"] is is_running
+
+
+@pytest.mark.parametrize(
+    ("with_trigger", "raw_state", "expected_state"),
+    [(True, 1, "WaitingForTrigger"), (True, 2, "Running"), (False, 2, "Running")],
+)
+def test_start_reports_observed_state(
+    isolated_recorder_cache, with_trigger: bool, raw_state: int, expected_state: str
+) -> None:
+    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=raw_state)
+
+    result = start_recorder(_app_with_recorder(recorder), with_trigger, False)
+
+    recorder.Start.assert_called_once_with(with_trigger, False)
+    assert result["started"] is True
+    assert result["base_filename"] == "configured.mf4"
+    assert result["state"] == expected_state
+    assert result["warnings"] == []
+
+
+@pytest.mark.parametrize(("member", "field"), [("BaseFileName", "base_filename"), ("State", "state")])
+def test_start_preserves_success_when_metadata_read_fails(isolated_recorder_cache, member: str, field: str) -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    recorder = MagicMock(spec_set=["Start", "BaseFileName", "State"])
+    recorder.BaseFileName = "configured.mf4"
+    recorder.State = 2
+    setattr(type(recorder), member, PropertyMock(side_effect=error))
+
+    result = start_recorder(_app_with_recorder(recorder), False, False)
+
+    recorder.Start.assert_called_once_with(False, False)
+    assert result["started"] is True
+    assert result[field] is None
+    assert any(f"IXaMainRecorder.{member}" in warning for warning in result["warnings"])
+    assert any("COM_TYPE_LIBRARY_UNAVAILABLE" in warning for warning in result["warnings"])
+    assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+
+def test_start_preserves_success_when_state_is_unknown(isolated_recorder_cache) -> None:
+    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=3)
+
+    result = start_recorder(_app_with_recorder(recorder), True, False)
+
+    recorder.Start.assert_called_once_with(True, False)
+    assert result["started"] is True
+    assert result["state"] is None
+    assert any("RECORDER_STATE_UNKNOWN" in warning for warning in result["warnings"])
+
+
+def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_stop(isolated_recorder_cache) -> None:
+    recorder = SimpleNamespace(BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",))
+
+    def stop() -> None:
+        recorder.LastRecordedFiles = ("recent.mf4",)
+
+    recorder.Stop = MagicMock(side_effect=stop)
+
+    result = stop_recorder(_app_with_recorder(recorder))
+
+    recorder.Stop.assert_called_once_with()
+    assert result["stopped"] is True
+    assert result["output_files"] is None
+    assert result["last_recorded_files"] == ["recent.mf4"]
+    assert any("not necessarily" in warning.lower() for warning in result["warnings"])
+
+
+def test_stop_preserves_success_when_recent_files_cannot_be_read(isolated_recorder_cache) -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    recorder = MagicMock(spec_set=["Stop", "BaseFileName", "LastRecordedFiles"])
+    recorder.BaseFileName = "configured.mf4"
+    setattr(type(recorder), "LastRecordedFiles", PropertyMock(side_effect=error))
+
+    result = stop_recorder(_app_with_recorder(recorder))
+
+    recorder.Stop.assert_called_once_with()
+    assert result["stopped"] is True
+    assert result["output_files"] is None
+    assert result["last_recorded_files"] is None
+    assert any("IXaMainRecorder.LastRecordedFiles" in warning for warning in result["warnings"])
+    assert any("COM_TYPE_LIBRARY_UNAVAILABLE" in warning for warning in result["warnings"])
+    assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+
+@pytest.mark.parametrize("operation", ["start", "stop"])
+def test_failed_recorder_mutation_is_not_retried(isolated_recorder_cache, operation: str) -> None:
+    action = MagicMock(side_effect=RuntimeError("COM call failed"))
+    recorder = SimpleNamespace(Start=action, Stop=action)
+
+    with pytest.raises(BridgeError) as caught:
+        if operation == "start":
+            start_recorder(_app_with_recorder(recorder), False, False)
+        else:
+            stop_recorder(_app_with_recorder(recorder))
+
+    action.assert_called_once()
+    assert caught.value.retryable is False
+    assert "may have taken effect" in caught.value.recovery_hint

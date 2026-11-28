@@ -55,6 +55,46 @@ def _parse_recording_state(raw: Any) -> str:
     return str(raw)
 
 
+def _read_recording_state(recorder: Any) -> str:
+    raw_state = recorder.State
+    state = _parse_recording_state(raw_state)
+    if state not in _RECORDING_STATE.values():
+        raise BridgeOperationError(
+            f"Unrecognized main recorder state: {raw_state!r}.",
+            error_code="RECORDER_STATE_UNKNOWN",
+            recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
+        )
+    return state
+
+
+def _read_last_recorded_files(recorder: Any) -> list[str]:
+    recorded_files = recorder.LastRecordedFiles
+    if recorded_files is None or isinstance(recorded_files, (str, bytes)):
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
+    try:
+        filenames = list(recorded_files)
+    except TypeError as exc:
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.") from exc
+    if any(not isinstance(filename, str) for filename in filenames):
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
+    return filenames
+
+
+def _metadata_warning(operation: str, member: str, exc: Exception) -> str:
+    error = exc if isinstance(exc, BridgeError) else map_com_error(exc, interface="IXaMainRecorder", method=member)
+    _log.warning(
+        "Recorder %s completed, but IXaMainRecorder.%s could not be read: %s",
+        operation,
+        member,
+        error,
+        exc_info=True,
+    )
+    return (
+        f"Recorder {operation} completed, but IXaMainRecorder.{member} could not be read "
+        f"({error.error_code}). Do not retry the {operation} blindly; query recorder state before further action."
+    )
+
+
 # ── Persistent COM reference ──────────────────────────────────────────────────
 
 _main_recorder: Any = None
@@ -260,56 +300,89 @@ def start_recorder(
 ) -> dict[str, Any]:
     """Start the main recorder.
 
-    Returns: dict with started=True, base_filename, state
+    Returns: dict with started=True and post-start metadata or warnings
     Raises: BridgeOperationError on COM error
     """
     try:
         recorder = _get_recorder(app)
+        if recorder is None:
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
         recorder.Start(with_trigger, overwrite_existing)
-        base_filename = ""
-        try:
-            base_filename = str(recorder.BaseFileName)
-        except Exception:
-            pass
-        return {
-            "started": True,
-            "base_filename": base_filename,
-            "with_trigger": with_trigger,
-            "state": "Running",
-            "timestamp_utc": _timestamp_utc(),
-        }
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to start main recorder: {exc}") from exc
+        raise BridgeOperationError(
+            f"Failed to start main recorder: {exc}",
+            recovery_hint="The start may have taken effect; query recorder state before retrying.",
+        ) from exc
+
+    warnings = []
+    base_filename = None
+    try:
+        base_filename = recorder.BaseFileName
+        if not isinstance(base_filename, str):
+            raise BridgeOperationError("Main recorder returned an invalid BaseFileName.")
+    except Exception as exc:
+        base_filename = None
+        warnings.append(_metadata_warning("start", "BaseFileName", exc))
+
+    state = None
+    try:
+        state = _read_recording_state(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("start", "State", exc))
+
+    return {
+        "started": True,
+        "base_filename": base_filename,
+        "with_trigger": with_trigger,
+        "state": state,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 6: stop_recorder ─────────────────────────────────────────────────────
 
 
 def stop_recorder(app: Any) -> dict[str, Any]:
-    """Stop the main recorder and finalize the output file.
+    """Stop the main recorder.
 
-    Returns: dict with stopped=True and output_files list
+    Returns: dict with stopped=True, most-recent files, and attribution warnings
     Raises: BridgeOperationError on COM error
     """
     global _main_recorder
     try:
         recorder = _get_recorder(app)
-        output_files: list[str] = []
-        try:
-            base_filename = str(recorder.BaseFileName)
-            if base_filename:
-                output_files = [base_filename]
-        except Exception:
-            pass
+        if recorder is None:
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
         recorder.Stop()
-        _main_recorder = None
-        return {
-            "stopped": True,
-            "output_files": output_files,
-            "timestamp_utc": _timestamp_utc(),
-        }
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to stop main recorder: {exc}") from exc
+        raise BridgeOperationError(
+            f"Failed to stop main recorder: {exc}",
+            recovery_hint="The stop may have taken effect; query recorder state before retrying.",
+        ) from exc
+
+    _main_recorder = None
+    warnings = [
+        "Files produced by this stop are unknown. The most recently recorded files are not necessarily "
+        "produced by this stop; do not repeat the stop to resolve this uncertainty."
+    ]
+    last_recorded_files = None
+    try:
+        last_recorded_files = _read_last_recorded_files(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("stop", "LastRecordedFiles", exc))
+
+    return {
+        "stopped": True,
+        "output_files": None,
+        "last_recorded_files": last_recorded_files,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 7: get_state (transient) ─────────────────────────────────────────────
@@ -330,20 +403,10 @@ def get_state(app: Any) -> dict[str, Any]:
         if recorder is None:
             raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
         interface, member = "IXaMainRecorder", "State"
-        raw_state = recorder.State
-        state_str = _parse_recording_state(raw_state)
-        if state_str not in _RECORDING_STATE.values():
-            raise BridgeOperationError(
-                f"Unrecognized main recorder state: {raw_state!r}.",
-                error_code="RECORDER_STATE_UNKNOWN",
-                recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
-            )
+        state_str = _read_recording_state(recorder)
         is_running = state_str == "Running"
         interface, member = "IXaMainRecorder", "LastRecordedFiles"
-        recorded_files = recorder.LastRecordedFiles
-        if recorded_files is None or isinstance(recorded_files, (str, bytes)):
-            raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
-        last_files = [str(filename) for filename in recorded_files]
+        last_files = _read_last_recorded_files(recorder)
         return {
             "state": state_str,
             "is_running": is_running,

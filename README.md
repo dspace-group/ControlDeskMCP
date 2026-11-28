@@ -160,6 +160,10 @@ recent recording in `last_recorded_files`, not the configured output filename.
 For a recorder waiting for its start trigger, `is_running` is false even though
 the recorder has been started. Recorder dry runs check the full state; a start
 preview does not verify measurement or recorder-configuration preconditions.
+After a successful recorder start or stop, unreadable metadata is `null` with a
+warning rather than an indication that the operation failed. A stop result
+reports `last_recorded_files` separately; those files may predate the stop.
+`output_files` is `null` when the files produced by that stop cannot be proven.
 
 The measurement configuration's legacy `platforms_connected` field lists
 measurement-platform names, not connection states. A measurement signal's
