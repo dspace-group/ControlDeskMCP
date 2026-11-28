@@ -1,7 +1,101 @@
 """Tests for Layer 1 input validation — Pydantic model enforcement."""
 
+from unittest.mock import AsyncMock
+
 import pytest
+from mcp import Client
+from mcp.server.mcpserver import Context
 from pydantic import ValidationError
+
+from controldesk_mcp.server.server import MCPServer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("params", "parameter", "reason"),
+    [
+        ({}, "action", "required"),
+        ({"action": "get_state", "limti": 10}, "limti", "Extra inputs"),
+        ({"action": "get_state", "limit": "invalid"}, "limit", "integer"),
+        ({"action": "get_state", "limit": 0}, "limit", "greater than or equal to 1"),
+        ({"action": "unknown"}, "action", "get_state"),
+    ],
+)
+async def test_measurement_invalid_inputs_are_tool_errors(mode, params, parameter, reason, monkeypatch):
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_query
+
+    service = AsyncMock()
+    monkeypatch.setattr(measurement_service, "get_measurement_state", service)
+    server = MCPServer(name="measurement-input-contract")
+    server.tool(name="measurement_query")(measurement_query)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("measurement_query", {"params": params})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert parameter in text
+    assert reason in text
+    service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypatch):
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_query
+
+    service = AsyncMock(return_value={"state": "Measuring", "is_measuring": True})
+    monkeypatch.setattr(measurement_service, "get_measurement_state", service)
+    server = MCPServer(name="measurement-valid-contract")
+    server.tool(name="measurement_query")(measurement_query)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("measurement_query", {"params": {"action": "get_state"}})
+
+    assert result.is_error is False
+    service.assert_awaited_once()
+    assert service.call_args.args[0].model_dump() == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_deferred_measurement_input_rejects_unknown_fields(mode, monkeypatch):
+    from controldesk_mcp.models.tooldecorator.metainfo import MetaInfo, ToolDomain, ToolGroup
+    from controldesk_mcp.server.server import MCPToolCategory
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_raster_manage
+
+    service = AsyncMock()
+    monkeypatch.setattr(measurement_service, "add_raster", service)
+    server = MCPServer(name="measurement-deferred-contract")
+    meta = MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING)
+    server.tool(
+        name="raster_manage",
+        tool_category=MCPToolCategory.ADD_ON,
+        lazy_loading=True,
+        meta=meta,
+    )(measurement_raster_manage)
+
+    @server.tool(name="discover")
+    async def discover(ctx: Context) -> str:
+        await server.activate_domain_tools(ToolDomain.MEASUREMENT, ctx)
+        return "activated"
+
+    async with Client(server, mode=mode) as client:
+        await client.call_tool("discover", {})
+        result = await client.call_tool(
+            "raster_manage",
+            {"params": {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5, "unexpected": True}},
+        )
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "unexpected" in text
+    assert "Extra inputs" in text
+    service.assert_not_awaited()
 
 
 class TestErrorEnvelope:

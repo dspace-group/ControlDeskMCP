@@ -7,6 +7,12 @@ import json
 from pydantic import BaseModel, ConfigDict
 
 
+class ToolInput(BaseModel):
+    """Tool arguments reject unrecognized fields instead of ignoring them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class DictModelMixin:
     """Makes Pydantic models subscriptable and dict-like for backward compatibility."""
 
