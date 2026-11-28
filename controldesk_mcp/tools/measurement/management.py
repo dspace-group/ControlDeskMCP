@@ -42,47 +42,75 @@ from mcp.server.mcpserver import Context
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
     DataLoggerConfigureInput,
+    DataLoggerConfigureResult,
     DataLoggerCreateInput,
+    DataLoggerCreateResult,
     DataLoggerListInput,
+    DataLoggerListResult,
     DataLoggerManageAction,
     DataLoggerManageInput,
     DataLoggerRemoveInput,
+    DataLoggerRemoveResult,
     DataLoggerStartInput,
+    DataLoggerStartResult,
     DataLoggerStopInput,
+    DataLoggerStopResult,
     MeasurementBookmarkAddInput,
+    MeasurementBookmarkAddResult,
     MeasurementBookmarkListInput,
+    MeasurementBookmarkListResult,
     MeasurementBookmarkRemoveInput,
+    MeasurementBookmarkRemoveResult,
     MeasurementConfigureBufferInput,
+    MeasurementConfigureBufferResult,
     MeasurementConfigureSettingsInput,
+    MeasurementConfigureSettingsResult,
     MeasurementDiscoverResult,
     MeasurementExportRecordingInput,
+    MeasurementExportRecordingResult,
     MeasurementGetConfigurationInput,
+    MeasurementGetConfigurationResult,
     MeasurementGetStateInput,
+    MeasurementGetStateResult,
     MeasurementImportRecordingInput,
+    MeasurementImportRecordingResult,
     MeasurementListRecordingsInput,
+    MeasurementListRecordingsResult,
     MeasurementListSignalsInput,
+    MeasurementListSignalsResult,
     MeasurementManageAction,
     MeasurementManageInput,
     MeasurementQueryAction,
     MeasurementQueryInput,
     MeasurementRasterAddInput,
+    MeasurementRasterAddResult,
     MeasurementRasterListInput,
+    MeasurementRasterListResult,
     MeasurementRasterManageAction,
     MeasurementRasterManageInput,
     MeasurementRasterRemoveInput,
+    MeasurementRasterRemoveResult,
     MeasurementSignalAddInput,
+    MeasurementSignalAddResult,
     MeasurementSignalRemoveInput,
+    MeasurementSignalRemoveResult,
     MeasurementStartInput,
+    MeasurementStartResult,
     MeasurementStopInput,
+    MeasurementStopResult,
     RecordingManageAction,
     RecordingManageInput,
     ToolActionEntry,
     TriggerConditionTimeLimitInput,
+    TriggerConditionTimeLimitResult,
     TriggerConditionTriggerBasedInput,
+    TriggerConditionTriggerBasedResult,
     TriggerManageAction,
     TriggerManageInput,
     TriggerRuleCreateInput,
+    TriggerRuleCreateResult,
     TriggerRuleRemoveInput,
+    TriggerRuleRemoveResult,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -113,7 +141,7 @@ from controldesk_mcp.utils.pagination import paginate
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_start(params: MeasurementStartInput) -> object:
+async def measurement_start(params: MeasurementStartInput) -> MeasurementStartResult | ErrorEnvelope:
     return await measurement_service.start_measurement(params)
 
 
@@ -133,7 +161,7 @@ async def measurement_start(params: MeasurementStartInput) -> object:
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_stop(params: MeasurementStopInput) -> object:
+async def measurement_stop(params: MeasurementStopInput) -> MeasurementStopResult | ErrorEnvelope:
     return await measurement_service.stop_measurement(params)
 
 
@@ -159,7 +187,15 @@ async def measurement_stop(params: MeasurementStopInput) -> object:
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_manage(params: MeasurementManageInput) -> object:
+async def measurement_manage(
+    params: MeasurementManageInput,
+) -> (
+    MeasurementConfigureBufferResult
+    | MeasurementConfigureSettingsResult
+    | MeasurementSignalAddResult
+    | MeasurementSignalRemoveResult
+    | ErrorEnvelope
+):
     if params.action == MeasurementManageAction.configure_buffer:
         if params.buffer_size_seconds is None:
             return ErrorEnvelope(
@@ -238,7 +274,9 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_query(params: MeasurementQueryInput) -> object:
+async def measurement_query(
+    params: MeasurementQueryInput,
+) -> MeasurementGetStateResult | MeasurementGetConfigurationResult | MeasurementListSignalsResult | ErrorEnvelope:
     if params.action == MeasurementQueryAction.get_state:
         return await measurement_service.get_measurement_state(MeasurementGetStateInput())
     if params.action == MeasurementQueryAction.get_configuration:
@@ -249,8 +287,6 @@ async def measurement_query(params: MeasurementQueryInput) -> object:
     )
     if isinstance(result, ErrorEnvelope):
         return result
-    from controldesk_mcp.models.measurement import MeasurementListSignalsResult
-
     return MeasurementListSignalsResult(**paginate(result.model_dump(), params.offset, params.limit, "signals"))
 
 
@@ -275,7 +311,9 @@ async def measurement_query(params: MeasurementQueryInput) -> object:
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_raster_manage(params: MeasurementRasterManageInput) -> object:
+async def measurement_raster_manage(
+    params: MeasurementRasterManageInput,
+) -> MeasurementRasterAddResult | MeasurementRasterListResult | MeasurementRasterRemoveResult | ErrorEnvelope:
     if params.action == MeasurementRasterManageAction.raster_add:
         if params.platform_name is None:
             return ErrorEnvelope(
@@ -303,8 +341,6 @@ async def measurement_raster_manage(params: MeasurementRasterManageInput) -> obj
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementRasterListResult
-
         return MeasurementRasterListResult(**paginate(result.model_dump(), params.offset, params.limit, "rasters"))
     # raster_remove
     if params.platform_name is None:
@@ -352,7 +388,15 @@ async def measurement_raster_manage(params: MeasurementRasterManageInput) -> obj
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.TRIGGERS),
 )
-async def trigger_manage(params: TriggerManageInput) -> object:
+async def trigger_manage(
+    params: TriggerManageInput,
+) -> (
+    TriggerRuleCreateResult
+    | TriggerRuleRemoveResult
+    | TriggerConditionTimeLimitResult
+    | TriggerConditionTriggerBasedResult
+    | ErrorEnvelope
+):
     if params.action == TriggerManageAction.rule_create:
         if params.rule_name is None:
             return ErrorEnvelope(
@@ -469,15 +513,23 @@ async def trigger_manage(params: TriggerManageInput) -> object:
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
 )
-async def recording_manage(params: RecordingManageInput) -> object:
+async def recording_manage(
+    params: RecordingManageInput,
+) -> (
+    MeasurementListRecordingsResult
+    | MeasurementExportRecordingResult
+    | MeasurementImportRecordingResult
+    | MeasurementBookmarkAddResult
+    | MeasurementBookmarkListResult
+    | MeasurementBookmarkRemoveResult
+    | ErrorEnvelope
+):
     if params.action == RecordingManageAction.list_recordings:
         result = await measurement_service.list_recordings(
             MeasurementListRecordingsInput(limit=params.limit, offset=params.offset)
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementListRecordingsResult
-
         return MeasurementListRecordingsResult(
             **paginate(result.model_dump(), params.offset, params.limit, "recordings")
         )
@@ -558,8 +610,6 @@ async def recording_manage(params: RecordingManageInput) -> object:
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementBookmarkListResult
-
         return MeasurementBookmarkListResult(**paginate(result.model_dump(), params.offset, params.limit, "bookmarks"))
     # bookmark_remove
     if params.recording_index is None:
@@ -608,7 +658,17 @@ async def recording_manage(params: RecordingManageInput) -> object:
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),
 )
-async def data_logger_manage(params: DataLoggerManageInput) -> object:
+async def data_logger_manage(
+    params: DataLoggerManageInput,
+) -> (
+    DataLoggerCreateResult
+    | DataLoggerConfigureResult
+    | DataLoggerStartResult
+    | DataLoggerStopResult
+    | DataLoggerListResult
+    | DataLoggerRemoveResult
+    | ErrorEnvelope
+):
     if params.action == DataLoggerManageAction.create:
         if params.logger_name is None:
             return ErrorEnvelope(
@@ -665,8 +725,6 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import DataLoggerListResult
-
         return DataLoggerListResult(**paginate(result.model_dump(), params.offset, params.limit, "loggers"))
     # remove
     if params.logger_name is None:

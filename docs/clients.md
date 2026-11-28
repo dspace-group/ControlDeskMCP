@@ -65,6 +65,10 @@ contracts, not certification against every client release. The complete tool
 list is available at startup and remains stable, so clients do not need to
 process runtime tool-list changes.
 
+The eight measurement operation tools publish output schemas and return
+structured success content as `{"result": ...}` alongside their existing JSON
+text responses. Tool errors continue to use `isError`.
+
 Risk annotations are hints to clients, not access controls. Some clients may
 ask for confirmation before state-changing operations. A non-idempotent hint
 means repeated calls are not guaranteed safe; query the relevant state before

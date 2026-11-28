@@ -14743,6 +14743,303 @@
         "title": "data_logger_manageArguments",
         "type": "object"
       },
+      "outputSchema": {
+        "$defs": {
+          "DataLoggerConfigureResult": {
+            "additionalProperties": true,
+            "properties": {
+              "configured": {
+                "title": "Configured",
+                "type": "boolean"
+              },
+              "logger_name": {
+                "title": "Logger Name",
+                "type": "string"
+              },
+              "output_file_path": {
+                "title": "Output File Path",
+                "type": "string"
+              },
+              "file_format": {
+                "title": "File Format",
+                "type": "string"
+              },
+              "overwrite_existing": {
+                "title": "Overwrite Existing",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "configured",
+              "logger_name",
+              "output_file_path",
+              "file_format",
+              "overwrite_existing"
+            ],
+            "title": "DataLoggerConfigureResult",
+            "type": "object"
+          },
+          "DataLoggerCreateResult": {
+            "additionalProperties": true,
+            "properties": {
+              "created": {
+                "title": "Created",
+                "type": "boolean"
+              },
+              "logger_name": {
+                "title": "Logger Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "created",
+              "logger_name",
+              "timestamp_utc"
+            ],
+            "title": "DataLoggerCreateResult",
+            "type": "object"
+          },
+          "DataLoggerListResult": {
+            "additionalProperties": true,
+            "properties": {
+              "total_loggers": {
+                "title": "Total Loggers",
+                "type": "integer"
+              },
+              "loggers": {
+                "default": [],
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Loggers",
+                "type": "array"
+              }
+            },
+            "required": [
+              "total_loggers"
+            ],
+            "title": "DataLoggerListResult",
+            "type": "object"
+          },
+          "DataLoggerRemoveResult": {
+            "additionalProperties": true,
+            "properties": {
+              "removed": {
+                "title": "Removed",
+                "type": "boolean"
+              },
+              "logger_name": {
+                "title": "Logger Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "removed",
+              "logger_name",
+              "timestamp_utc"
+            ],
+            "title": "DataLoggerRemoveResult",
+            "type": "object"
+          },
+          "DataLoggerStartResult": {
+            "additionalProperties": true,
+            "properties": {
+              "started": {
+                "title": "Started",
+                "type": "boolean"
+              },
+              "logger_name": {
+                "title": "Logger Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "started",
+              "logger_name",
+              "timestamp_utc"
+            ],
+            "title": "DataLoggerStartResult",
+            "type": "object"
+          },
+          "DataLoggerStopResult": {
+            "additionalProperties": true,
+            "properties": {
+              "stopped": {
+                "title": "Stopped",
+                "type": "boolean"
+              },
+              "logger_name": {
+                "title": "Logger Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stopped",
+              "logger_name",
+              "timestamp_utc"
+            ],
+            "title": "DataLoggerStopResult",
+            "type": "object"
+          },
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DataLoggerCreateResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerConfigureResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerStartResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerStopResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerListResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerRemoveResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "data_logger_manageOutput",
+        "type": "object"
+      },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -14997,6 +15294,291 @@
         "title": "measurement_manageArguments",
         "type": "object"
       },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementConfigureBufferResult": {
+            "additionalProperties": true,
+            "properties": {
+              "configured": {
+                "title": "Configured",
+                "type": "boolean"
+              },
+              "buffer_size_seconds": {
+                "title": "Buffer Size Seconds",
+                "type": "number"
+              },
+              "warning_enabled": {
+                "title": "Warning Enabled",
+                "type": "boolean"
+              },
+              "warning_time_seconds": {
+                "title": "Warning Time Seconds",
+                "type": "number"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "buffer_size_seconds",
+              "warning_enabled",
+              "warning_time_seconds",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementConfigureBufferResult",
+            "type": "object"
+          },
+          "MeasurementConfigureSettingsResult": {
+            "additionalProperties": true,
+            "properties": {
+              "configured": {
+                "title": "Configured",
+                "type": "boolean"
+              },
+              "data_pool_path": {
+                "title": "Data Pool Path",
+                "type": "string"
+              },
+              "auto_save_enabled": {
+                "title": "Auto Save Enabled",
+                "type": "boolean"
+              },
+              "auto_save_format": {
+                "title": "Auto Save Format",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "data_pool_path",
+              "auto_save_enabled",
+              "auto_save_format",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementConfigureSettingsResult",
+            "type": "object"
+          },
+          "MeasurementSignalAddResult": {
+            "additionalProperties": true,
+            "properties": {
+              "added": {
+                "title": "Added",
+                "type": "boolean"
+              },
+              "connection_path": {
+                "title": "Connection Path",
+                "type": "string"
+              },
+              "variable_name": {
+                "title": "Variable Name",
+                "type": "string"
+              },
+              "platform_name": {
+                "title": "Platform Name",
+                "type": "string"
+              },
+              "raster_name": {
+                "title": "Raster Name",
+                "type": "string"
+              },
+              "is_connected": {
+                "description": "Whether the signal is used in an instrument on a layout, not whether its platform is connected.",
+                "title": "Is Connected",
+                "type": "boolean"
+              },
+              "active": {
+                "title": "Active",
+                "type": "boolean"
+              },
+              "recording_enabled": {
+                "title": "Recording Enabled",
+                "type": "boolean"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "added",
+              "connection_path",
+              "variable_name",
+              "platform_name",
+              "raster_name",
+              "is_connected",
+              "active",
+              "recording_enabled",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementSignalAddResult",
+            "type": "object"
+          },
+          "MeasurementSignalRemoveResult": {
+            "additionalProperties": true,
+            "properties": {
+              "removed": {
+                "title": "Removed",
+                "type": "boolean"
+              },
+              "connection_path": {
+                "title": "Connection Path",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "removed",
+              "connection_path",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementSignalRemoveResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementConfigureBufferResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementConfigureSettingsResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementSignalAddResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementSignalRemoveResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "measurement_manageOutput",
+        "type": "object"
+      },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -15068,6 +15650,230 @@
           "params"
         ],
         "title": "measurement_queryArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementGetConfigurationResult": {
+            "additionalProperties": true,
+            "properties": {
+              "buffer": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Buffer",
+                "type": "object"
+              },
+              "signal_count": {
+                "title": "Signal Count",
+                "type": "integer"
+              },
+              "signals": {
+                "default": [],
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Signals",
+                "type": "array"
+              },
+              "platforms_connected": {
+                "description": "Legacy name for measurement-platform names. This list does not indicate platform connection state.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Platforms Connected",
+                "type": "array"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "signal_count",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementGetConfigurationResult",
+            "type": "object"
+          },
+          "MeasurementGetStateResult": {
+            "additionalProperties": true,
+            "properties": {
+              "state": {
+                "title": "State",
+                "type": "string"
+              },
+              "is_measuring": {
+                "title": "Is Measuring",
+                "type": "boolean"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "is_measuring",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementGetStateResult",
+            "type": "object"
+          },
+          "MeasurementListSignalsResult": {
+            "additionalProperties": true,
+            "properties": {
+              "total_count": {
+                "title": "Total Count",
+                "type": "integer"
+              },
+              "signals": {
+                "description": "Configured signals; is_connected means used by an instrument on a layout.",
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Signals",
+                "type": "array"
+              }
+            },
+            "required": [
+              "total_count"
+            ],
+            "title": "MeasurementListSignalsResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementGetStateResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementGetConfigurationResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementListSignalsResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "measurement_queryOutput",
         "type": "object"
       },
       "annotations": {
@@ -15191,6 +15997,224 @@
           "params"
         ],
         "title": "measurement_raster_manageArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementRasterAddResult": {
+            "additionalProperties": true,
+            "properties": {
+              "added": {
+                "title": "Added",
+                "type": "boolean"
+              },
+              "platform_name": {
+                "title": "Platform Name",
+                "type": "string"
+              },
+              "raster_name": {
+                "title": "Raster Name",
+                "type": "string"
+              },
+              "raster_interval_ms": {
+                "title": "Raster Interval Ms",
+                "type": "number"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "added",
+              "platform_name",
+              "raster_name",
+              "raster_interval_ms",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementRasterAddResult",
+            "type": "object"
+          },
+          "MeasurementRasterListResult": {
+            "additionalProperties": true,
+            "properties": {
+              "total_rasters": {
+                "title": "Total Rasters",
+                "type": "integer"
+              },
+              "rasters": {
+                "default": [],
+                "items": {},
+                "title": "Rasters",
+                "type": "array"
+              }
+            },
+            "required": [
+              "total_rasters"
+            ],
+            "title": "MeasurementRasterListResult",
+            "type": "object"
+          },
+          "MeasurementRasterRemoveResult": {
+            "additionalProperties": true,
+            "properties": {
+              "removed": {
+                "title": "Removed",
+                "type": "boolean"
+              },
+              "platform_name": {
+                "title": "Platform Name",
+                "type": "string"
+              },
+              "raster_name": {
+                "title": "Raster Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "removed",
+              "platform_name",
+              "raster_name",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementRasterRemoveResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementRasterAddResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementRasterListResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementRasterRemoveResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "measurement_raster_manageOutput",
         "type": "object"
       },
       "annotations": {
@@ -15362,6 +16386,327 @@
         "title": "recording_manageArguments",
         "type": "object"
       },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementBookmarkAddResult": {
+            "additionalProperties": true,
+            "properties": {
+              "added": {
+                "title": "Added",
+                "type": "boolean"
+              },
+              "title": {
+                "title": "Title",
+                "type": "string"
+              },
+              "description": {
+                "title": "Description",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              },
+              "bookmark_timestamp": {
+                "title": "Bookmark Timestamp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "added",
+              "title",
+              "description",
+              "timestamp_utc",
+              "bookmark_timestamp"
+            ],
+            "title": "MeasurementBookmarkAddResult",
+            "type": "object"
+          },
+          "MeasurementBookmarkListResult": {
+            "additionalProperties": true,
+            "properties": {
+              "recording_index": {
+                "title": "Recording Index",
+                "type": "integer"
+              },
+              "total_bookmarks": {
+                "title": "Total Bookmarks",
+                "type": "integer"
+              },
+              "bookmarks": {
+                "default": [],
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Bookmarks",
+                "type": "array"
+              }
+            },
+            "required": [
+              "recording_index",
+              "total_bookmarks"
+            ],
+            "title": "MeasurementBookmarkListResult",
+            "type": "object"
+          },
+          "MeasurementBookmarkRemoveResult": {
+            "additionalProperties": true,
+            "properties": {
+              "removed": {
+                "title": "Removed",
+                "type": "boolean"
+              },
+              "recording_index": {
+                "title": "Recording Index",
+                "type": "integer"
+              },
+              "bookmark_index": {
+                "title": "Bookmark Index",
+                "type": "integer"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "removed",
+              "recording_index",
+              "bookmark_index",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementBookmarkRemoveResult",
+            "type": "object"
+          },
+          "MeasurementExportRecordingResult": {
+            "additionalProperties": true,
+            "properties": {
+              "exported": {
+                "title": "Exported",
+                "type": "boolean"
+              },
+              "export_path": {
+                "title": "Export Path",
+                "type": "string"
+              },
+              "file_size_bytes": {
+                "title": "File Size Bytes",
+                "type": "integer"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "exported",
+              "export_path",
+              "file_size_bytes",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementExportRecordingResult",
+            "type": "object"
+          },
+          "MeasurementImportRecordingResult": {
+            "additionalProperties": true,
+            "properties": {
+              "imported": {
+                "title": "Imported",
+                "type": "boolean"
+              },
+              "import_path": {
+                "title": "Import Path",
+                "type": "string"
+              },
+              "new_recording_index": {
+                "title": "New Recording Index",
+                "type": "integer"
+              },
+              "filename": {
+                "title": "Filename",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "imported",
+              "import_path",
+              "new_recording_index",
+              "filename",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementImportRecordingResult",
+            "type": "object"
+          },
+          "MeasurementListRecordingsResult": {
+            "additionalProperties": true,
+            "properties": {
+              "total_count": {
+                "title": "Total Count",
+                "type": "integer"
+              },
+              "recordings": {
+                "default": [],
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Recordings",
+                "type": "array"
+              }
+            },
+            "required": [
+              "total_count"
+            ],
+            "title": "MeasurementListRecordingsResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementListRecordingsResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementExportRecordingResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementImportRecordingResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementBookmarkAddResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementBookmarkListResult"
+              },
+              {
+                "$ref": "#/$defs/MeasurementBookmarkRemoveResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "recording_manageOutput",
+        "type": "object"
+      },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": true,
@@ -15397,6 +16742,162 @@
         "title": "measurement_startArguments",
         "type": "object"
       },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementStartResult": {
+            "additionalProperties": true,
+            "properties": {
+              "started": {
+                "title": "Started",
+                "type": "boolean"
+              },
+              "platforms_measuring": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Platforms Measuring",
+                "type": "array"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "started",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementStartResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementStartResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "measurement_startOutput",
+        "type": "object"
+      },
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -15430,6 +16931,154 @@
           "params"
         ],
         "title": "measurement_stopArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "MeasurementStopResult": {
+            "additionalProperties": true,
+            "properties": {
+              "stopped": {
+                "title": "Stopped",
+                "type": "boolean"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "stopped",
+              "timestamp_utc"
+            ],
+            "title": "MeasurementStopResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MeasurementStopResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "measurement_stopOutput",
         "type": "object"
       },
       "annotations": {
@@ -15620,6 +17269,286 @@
           "params"
         ],
         "title": "trigger_manageArguments",
+        "type": "object"
+      },
+      "outputSchema": {
+        "$defs": {
+          "ErrorEnvelope": {
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
+            "properties": {
+              "error_code": {
+                "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
+                "examples": [
+                  "COM_DISCONNECTED",
+                  "CD_PRECONDITION",
+                  "CD_BAD_INPUT"
+                ],
+                "title": "Error Code",
+                "type": "string"
+              },
+              "category": {
+                "description": "High-level error category used for routing and display.",
+                "enum": [
+                  "CONNECTION",
+                  "UI_BLOCKING",
+                  "CIRCUIT",
+                  "PRECONDITION",
+                  "OPERATION",
+                  "VERSION_MISMATCH",
+                  "TIMEOUT",
+                  "INPUT_VALIDATION",
+                  "SYSTEM",
+                  "UNKNOWN"
+                ],
+                "title": "Category",
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable English sentence describing what went wrong.",
+                "title": "Message",
+                "type": "string"
+              },
+              "detail": {
+                "default": "",
+                "description": "Technical detail such as the raw HRESULT value or IErrorInfo description string.",
+                "title": "Detail",
+                "type": "string"
+              },
+              "hresult": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Raw unsigned HRESULT integer (e.g. 0x80010108). None when the error is not COM-originated.",
+                "title": "Hresult"
+              },
+              "com_interface": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM interface name where the error occurred, e.g. 'IXaMeasurementConfiguration'.",
+                "title": "Com Interface"
+              },
+              "com_method": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "COM method name where the error occurred, e.g. 'Start'.",
+                "title": "Com Method"
+              },
+              "retryable": {
+                "default": false,
+                "description": "True when the LLM may retry the same tool call after a short delay without human intervention.",
+                "title": "Retryable",
+                "type": "boolean"
+              },
+              "recovery_hint": {
+                "default": "",
+                "description": "Actionable guidance for the LLM or user, e.g. 'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
+                "title": "Recovery Hint",
+                "type": "string"
+              },
+              "correlation_id": {
+                "default": "",
+                "description": "UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+                "title": "Correlation Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "error_code",
+              "category",
+              "message"
+            ],
+            "title": "ErrorEnvelope",
+            "type": "object"
+          },
+          "TriggerConditionTimeLimitResult": {
+            "additionalProperties": true,
+            "properties": {
+              "configured": {
+                "title": "Configured",
+                "type": "boolean"
+              },
+              "condition_type": {
+                "title": "Condition Type",
+                "type": "string"
+              },
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              },
+              "time_limit_seconds": {
+                "title": "Time Limit Seconds",
+                "type": "number"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "condition_type",
+              "enabled",
+              "time_limit_seconds",
+              "timestamp_utc"
+            ],
+            "title": "TriggerConditionTimeLimitResult",
+            "type": "object"
+          },
+          "TriggerConditionTriggerBasedResult": {
+            "additionalProperties": true,
+            "properties": {
+              "configured": {
+                "title": "Configured",
+                "type": "boolean"
+              },
+              "condition_type": {
+                "title": "Condition Type",
+                "type": "string"
+              },
+              "rule_name": {
+                "title": "Rule Name",
+                "type": "string"
+              },
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              },
+              "trigger_delay_seconds": {
+                "title": "Trigger Delay Seconds",
+                "type": "number"
+              },
+              "recording_cycles": {
+                "title": "Recording Cycles",
+                "type": "integer"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "configured",
+              "condition_type",
+              "rule_name",
+              "enabled",
+              "trigger_delay_seconds",
+              "recording_cycles",
+              "timestamp_utc"
+            ],
+            "title": "TriggerConditionTriggerBasedResult",
+            "type": "object"
+          },
+          "TriggerRuleCreateResult": {
+            "additionalProperties": true,
+            "properties": {
+              "created": {
+                "title": "Created",
+                "type": "boolean"
+              },
+              "rule_name": {
+                "title": "Rule Name",
+                "type": "string"
+              },
+              "expression": {
+                "title": "Expression",
+                "type": "string"
+              },
+              "mappings": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Mappings",
+                "type": "object"
+              },
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "created",
+              "rule_name",
+              "expression",
+              "enabled",
+              "timestamp_utc"
+            ],
+            "title": "TriggerRuleCreateResult",
+            "type": "object"
+          },
+          "TriggerRuleRemoveResult": {
+            "additionalProperties": true,
+            "properties": {
+              "removed": {
+                "title": "Removed",
+                "type": "boolean"
+              },
+              "rule_name": {
+                "title": "Rule Name",
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "title": "Timestamp Utc",
+                "type": "string"
+              }
+            },
+            "required": [
+              "removed",
+              "rule_name",
+              "timestamp_utc"
+            ],
+            "title": "TriggerRuleRemoveResult",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/TriggerRuleCreateResult"
+              },
+              {
+                "$ref": "#/$defs/TriggerRuleRemoveResult"
+              },
+              {
+                "$ref": "#/$defs/TriggerConditionTimeLimitResult"
+              },
+              {
+                "$ref": "#/$defs/TriggerConditionTriggerBasedResult"
+              },
+              {
+                "$ref": "#/$defs/ErrorEnvelope"
+              }
+            ],
+            "title": "Result"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "title": "trigger_manageOutput",
         "type": "object"
       },
       "annotations": {

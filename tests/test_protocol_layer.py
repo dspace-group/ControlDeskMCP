@@ -43,10 +43,15 @@ async def test_measurement_invalid_inputs_are_tool_errors(mode, params, paramete
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypatch):
+    from controldesk_mcp.models.measurement import MeasurementGetStateResult
     from controldesk_mcp.services import measurement_service
     from controldesk_mcp.tools.measurement.management import measurement_query
 
-    service = AsyncMock(return_value={"state": "Measuring", "is_measuring": True})
+    service = AsyncMock(
+        return_value=MeasurementGetStateResult(
+            state="Measuring", is_measuring=True, timestamp_utc="2024-01-01T00:00:00Z"
+        )
+    )
     monkeypatch.setattr(measurement_service, "get_measurement_state", service)
     server = MCPServer(name="measurement-valid-contract")
     server.tool(name="measurement_query")(measurement_query)
@@ -57,6 +62,147 @@ async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypat
     assert result.is_error is False
     service.assert_awaited_once()
     assert service.call_args.args[0].model_dump() == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_success_outputs_match_published_schemas(mode, monkeypatch):
+    import json
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.measurement import (
+        DataLoggerCreateResult,
+        MeasurementBookmarkRemoveResult,
+        MeasurementConfigureBufferResult,
+        MeasurementGetStateResult,
+        MeasurementRasterAddResult,
+        MeasurementStartResult,
+        MeasurementStopResult,
+        TriggerRuleRemoveResult,
+    )
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import measurement_service
+
+    timestamp = "2024-01-01T00:00:00Z"
+    cases = (
+        (
+            "controldesk_measurement_start",
+            "start_measurement",
+            {},
+            MeasurementStartResult(started=True, platforms_measuring=["VEOS"], timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_stop",
+            "stop_measurement",
+            {},
+            MeasurementStopResult(stopped=True, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_manage",
+            "configure_buffer",
+            {"action": "configure_buffer", "buffer_size_seconds": 10},
+            MeasurementConfigureBufferResult(
+                configured=True,
+                buffer_size_seconds=10,
+                warning_enabled=False,
+                warning_time_seconds=3,
+                timestamp_utc=timestamp,
+            ),
+        ),
+        (
+            "controldesk_measurement_query",
+            "get_measurement_state",
+            {"action": "get_state"},
+            MeasurementGetStateResult(state="Measuring", is_measuring=True, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_raster_manage",
+            "add_raster",
+            {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5},
+            MeasurementRasterAddResult(
+                added=True, platform_name="VEOS", raster_name="5ms", raster_interval_ms=5, timestamp_utc=timestamp
+            ),
+        ),
+        (
+            "controldesk_measurement_trigger_manage",
+            "remove_trigger_rule",
+            {"action": "rule_remove", "rule_name": "trigger"},
+            TriggerRuleRemoveResult(removed=True, rule_name="trigger", timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_recording_manage",
+            "remove_bookmark",
+            {"action": "bookmark_remove", "recording_index": 0, "bookmark_index": 0},
+            MeasurementBookmarkRemoveResult(removed=True, recording_index=0, bookmark_index=0, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_data_logger_manage",
+            "create_data_logger",
+            {"action": "create", "logger_name": "logger"},
+            DataLoggerCreateResult(created=True, logger_name="logger", timestamp_utc=timestamp),
+        ),
+    )
+    for _, method, _, expected in cases:
+        monkeypatch.setattr(measurement_service, method, AsyncMock(return_value=expected))
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        for name, method, params, expected in cases:
+            assert tools[name].output_schema is not None, name
+            result = await client.call_tool(name, {"params": params})
+            assert result.is_error is False, (name, result.content)
+            assert result.structured_content == {"result": expected.model_dump(mode="json")}
+            assert json.loads(result.content[0].text) == expected.model_dump(mode="json")
+            getattr(measurement_service, method).assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
+    import json
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.measurement import MeasurementListSignalsResult
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import measurement_service
+
+    monkeypatch.setattr(
+        measurement_service,
+        "list_signals",
+        AsyncMock(return_value=MeasurementListSignalsResult(total_count=2, signals=[{"name": "a"}, {"name": "b"}])),
+    )
+    async with Client(mcp, mode=mode) as client:
+        await client.list_tools()
+        result = await client.call_tool(
+            "controldesk_measurement_query",
+            {"params": {"action": "list_signals", "limit": 1, "offset": 0}},
+        )
+
+    assert result.is_error is False
+    page = result.structured_content["result"]
+    assert page["signals"] == [{"name": "a"}]
+    assert page["total_count"] == 2
+    assert page["has_more"] is True
+    assert page["next_offset"] == 1
+    assert json.loads(result.content[0].text) == page
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_action_error_remains_a_tool_error_with_schema(mode):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        await client.list_tools()
+        result = await client.call_tool(
+            "controldesk_measurement_manage",
+            {"params": {"action": "signal_add"}},
+        )
+
+    assert result.is_error is True
+    assert "MISSING_PARAM" in result.content[0].text
+    assert "connection_path" in result.content[0].text
 
 
 @pytest.mark.asyncio
