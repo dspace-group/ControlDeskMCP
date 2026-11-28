@@ -180,7 +180,6 @@ async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_
     with (
         patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
         patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
-        patch("controldesk_mcp.com_bridge.domains.recorder_com._main_recorder", None),
     ):
         async with Client(mcp, mode="legacy") as client:
             start_result = await client.call_tool("controldesk_recorder_main_start", {"params": {"with_trigger": True}})
@@ -204,6 +203,38 @@ async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_
     else:
         assert stop_payload["last_recorded_files"] == ["previous.mf4"]
     assert any("not necessarily" in warning for warning in stop_payload["warnings"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_start_targets_current_experiment_after_configuration(mode: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    previous = SimpleNamespace(Start=MagicMock())
+    current = SimpleNamespace(Start=MagicMock(), BaseFileName="current.mf4", State=2)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=previous))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            configured = await client.call_tool(
+                "controldesk_recorder_main_manage",
+                {"params": {"action": "configure", "base_filename": "previous.mf4"}},
+            )
+            app.MeasurementDataManagement.MainRecorder = current
+            result = await client.call_tool("controldesk_recorder_main_start", {"params": {}})
+
+    assert not configured.is_error and not result.is_error
+    assert isinstance(result.content[0], TextContent)
+    assert json.loads(result.content[0].text)["base_filename"] == "current.mf4"
+    previous.Start.assert_not_called()
+    current.Start.assert_called_once_with(False, True)
 
 
 class TestRecorderQuery:

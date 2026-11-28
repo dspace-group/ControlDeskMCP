@@ -1,11 +1,22 @@
 """Offline tests for the main recorder COM bridge."""
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, PropertyMock, patch
+from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
-from controldesk_mcp.com_bridge.domains.recorder_com import get_state, list_signals, start_recorder, stop_recorder
+from controldesk_mcp.com_bridge.domains.recorder_com import (
+    add_signal,
+    configure_main_recorder,
+    export_recorder,
+    get_state,
+    import_signals,
+    invoke_trigger,
+    list_signals,
+    remove_signal,
+    start_recorder,
+    stop_recorder,
+)
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
@@ -19,10 +30,33 @@ def _app_with_recorder(recorder: object) -> SimpleNamespace:
     return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
 
 
-@pytest.fixture
-def isolated_recorder_cache():
-    with patch("controldesk_mcp.com_bridge.domains.recorder_com._main_recorder", None):
-        yield
+def _recorder() -> SimpleNamespace:
+    return SimpleNamespace(
+        BaseFileName="configured.mf4",
+        State=1,
+        LastRecordedFiles=(),
+        Signals=SimpleNamespace(Insert=MagicMock(), Remove=MagicMock()),
+        Start=MagicMock(),
+        Stop=MagicMock(),
+        InvokeTrigger=MagicMock(),
+        Export=MagicMock(),
+        ImportSignals=MagicMock(),
+    )
+
+
+def _configure_recorder(app: SimpleNamespace) -> None:
+    configure_main_recorder(
+        app,
+        base_filename="configured.mf4",
+        automatic_naming_enabled=False,
+        automatic_naming_start_index=1,
+        automatic_naming_minimum_digits=3,
+        add_to_experiment_enabled=False,
+        open_in_data_pool_enabled=False,
+        write_to_file_enabled=True,
+        automatic_signal_configuration_enabled=True,
+        description="",
+    )
 
 
 def _signal() -> SimpleNamespace:
@@ -158,9 +192,7 @@ def test_known_recorder_states(raw: object, state: str, is_running: bool) -> Non
     ("with_trigger", "raw_state", "expected_state"),
     [(True, 1, "WaitingForTrigger"), (True, 2, "Running"), (False, 2, "Running")],
 )
-def test_start_reports_observed_state(
-    isolated_recorder_cache, with_trigger: bool, raw_state: int, expected_state: str
-) -> None:
+def test_start_reports_observed_state(with_trigger: bool, raw_state: int, expected_state: str) -> None:
     recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=raw_state)
 
     result = start_recorder(_app_with_recorder(recorder), with_trigger, False)
@@ -173,7 +205,7 @@ def test_start_reports_observed_state(
 
 
 @pytest.mark.parametrize(("member", "field"), [("BaseFileName", "base_filename"), ("State", "state")])
-def test_start_preserves_success_when_metadata_read_fails(isolated_recorder_cache, member: str, field: str) -> None:
+def test_start_preserves_success_when_metadata_read_fails(member: str, field: str) -> None:
     error = Exception(-2147312566, "Type library cannot be loaded")
     recorder = MagicMock(spec_set=["Start", "BaseFileName", "State"])
     recorder.BaseFileName = "configured.mf4"
@@ -190,7 +222,7 @@ def test_start_preserves_success_when_metadata_read_fails(isolated_recorder_cach
     assert any("do not retry" in warning.lower() for warning in result["warnings"])
 
 
-def test_start_preserves_success_when_state_is_unknown(isolated_recorder_cache) -> None:
+def test_start_preserves_success_when_state_is_unknown() -> None:
     recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=3)
 
     result = start_recorder(_app_with_recorder(recorder), True, False)
@@ -201,7 +233,7 @@ def test_start_preserves_success_when_state_is_unknown(isolated_recorder_cache) 
     assert any("RECORDER_STATE_UNKNOWN" in warning for warning in result["warnings"])
 
 
-def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_stop(isolated_recorder_cache) -> None:
+def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_stop() -> None:
     recorder = SimpleNamespace(BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",))
 
     def stop() -> None:
@@ -218,7 +250,7 @@ def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_s
     assert any("not necessarily" in warning.lower() for warning in result["warnings"])
 
 
-def test_stop_preserves_success_when_recent_files_cannot_be_read(isolated_recorder_cache) -> None:
+def test_stop_preserves_success_when_recent_files_cannot_be_read() -> None:
     error = Exception(-2147312566, "Type library cannot be loaded")
     recorder = MagicMock(spec_set=["Stop", "BaseFileName", "LastRecordedFiles"])
     recorder.BaseFileName = "configured.mf4"
@@ -236,7 +268,7 @@ def test_stop_preserves_success_when_recent_files_cannot_be_read(isolated_record
 
 
 @pytest.mark.parametrize("operation", ["start", "stop"])
-def test_failed_recorder_mutation_is_not_retried(isolated_recorder_cache, operation: str) -> None:
+def test_failed_recorder_mutation_is_not_retried(operation: str) -> None:
     action = MagicMock(side_effect=RuntimeError("COM call failed"))
     recorder = SimpleNamespace(Start=action, Stop=action)
 
@@ -249,3 +281,74 @@ def test_failed_recorder_mutation_is_not_retried(isolated_recorder_cache, operat
     action.assert_called_once()
     assert caught.value.retryable is False
     assert "may have taken effect" in caught.value.recovery_hint
+
+
+@pytest.mark.parametrize("operation", ["start", "stop", "trigger", "add", "remove", "export", "import"])
+def test_recorder_operation_uses_current_experiment_after_switch(operation: str) -> None:
+    previous = _recorder()
+    current = _recorder()
+    app = _app_with_recorder(previous)
+    measurement_signal = object()
+    app.MeasurementDataManagement.MeasurementConfiguration = SimpleNamespace(
+        Signals=SimpleNamespace(Contains=lambda _path: True, Item=lambda _path: measurement_signal)
+    )
+    _configure_recorder(app)
+    app.MeasurementDataManagement.MainRecorder = current
+
+    actions = {
+        "start": (lambda: start_recorder(app, False, False), previous.Start, current.Start),
+        "stop": (lambda: stop_recorder(app), previous.Stop, current.Stop),
+        "trigger": (lambda: invoke_trigger(app), previous.InvokeTrigger, current.InvokeTrigger),
+        "add": (lambda: add_signal(app, "signal"), previous.Signals.Insert, current.Signals.Insert),
+        "remove": (lambda: remove_signal(app, "signal"), previous.Signals.Remove, current.Signals.Remove),
+        "export": (lambda: export_recorder(app, "recorder.xml", False), previous.Export, current.Export),
+        "import": (lambda: import_signals(app, "recorder.xml"), previous.ImportSignals, current.ImportSignals),
+    }
+    action, previous_method, current_method = actions[operation]
+
+    action()
+
+    previous_method.assert_not_called()
+    current_method.assert_called_once()
+
+
+@pytest.mark.parametrize("operation", ["start", "stop"])
+def test_recorder_operation_fails_when_current_experiment_has_no_recorder(
+    operation: str,
+) -> None:
+    previous = _recorder()
+    app = _app_with_recorder(previous)
+    _configure_recorder(app)
+    app.MeasurementDataManagement.MainRecorder = None
+
+    with pytest.raises(BridgeError, match="Main recorder is unavailable"):
+        if operation == "start":
+            start_recorder(app, False, False)
+        else:
+            stop_recorder(app)
+
+    previous.Start.assert_not_called()
+    previous.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", ["start", "stop"])
+def test_recorder_operation_preserves_current_recorder_lookup_failure(operation: str) -> None:
+    previous = _recorder()
+    app = _app_with_recorder(previous)
+    _configure_recorder(app)
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    manager = MagicMock(spec_set=["MainRecorder"])
+    setattr(type(manager), "MainRecorder", PropertyMock(side_effect=error))
+    app.MeasurementDataManagement = manager
+
+    with pytest.raises(BridgeError) as caught:
+        if operation == "start":
+            start_recorder(app, False, False)
+        else:
+            stop_recorder(app)
+
+    assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    assert caught.value.com_interface == "IXaMeasurementDataManagement"
+    assert caught.value.com_method == "MainRecorder"
+    previous.Start.assert_not_called()
+    previous.Stop.assert_not_called()
