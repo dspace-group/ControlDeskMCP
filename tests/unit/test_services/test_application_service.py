@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import controldesk_mcp.com_bridge as bridge
-from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeTimeoutError
+from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
     AppQuitInput,
@@ -55,6 +55,94 @@ def _make_connected_bridge() -> MagicMock:
 
 class TestStartOrAttach:
     @pytest.mark.asyncio
+    async def test_reports_observed_window_state_without_changing_it(self) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        dispatched_fns = []
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
+            raise AssertionError(f"Unexpected dispatch: {fn}")
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False),
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
+
+        assert result["action"] == "attached"
+        assert result["window_visible"] is True
+        assert result["window_state"] == "Minimized"
+        assert application_com.show_window not in dispatched_fns
+        assert application_com.set_window_state not in dispatched_fns
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("failed_member", "missing_field"),
+        [("get_window_visible", "window_visible"), ("get_window_state", "window_state")],
+    )
+    async def test_unavailable_window_metadata_preserves_completed_attach_or_launch(
+        self, failed_member: str, missing_field: str
+    ) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        is_new = failed_member == "get_window_state"
+        error = (
+            BridgeTimeoutError("window state read timed out")
+            if is_new
+            else BridgeOperationError("unavailable", error_code="WINDOW_METADATA_UNAVAILABLE")
+        )
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == getattr(application_com, failed_member):
+                raise error
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
+            raise AssertionError(f"Unexpected dispatch: {fn}")
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch(
+                "controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=is_new
+            ) as connect,
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
+
+        connect.assert_awaited_once()
+        assert result["action"] == ("launched" if is_new else "attached")
+        assert result[missing_field] is None
+        if missing_field == "window_visible":
+            assert result["window_state"] == "Minimized"
+        else:
+            assert result["window_visible"] is True
+        assert any(error.error_code in warning for warning in result["warnings"])
+        assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+    @pytest.mark.asyncio
     async def test_returns_attached_result_on_existing_instance(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
@@ -70,7 +158,7 @@ class TestStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, "2026-A"],
+                side_effect=[app_mock, "2026-A", True, "Normal"],
             ),
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -114,7 +202,7 @@ class TestStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, "2026-A"],
+                side_effect=[app_mock, "2026-A", True, "Normal"],
             ),
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -150,7 +238,7 @@ class TestDryRunStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=["2026-B", app, "24.1"],
+                side_effect=["2026-B", app, "24.1", True, "Minimized"],
             ) as mock_dispatch,
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
             patch("controldesk_mcp.services.project_service.project_get_info", new_callable=AsyncMock) as project_info,

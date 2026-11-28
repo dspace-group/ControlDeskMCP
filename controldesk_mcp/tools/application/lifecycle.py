@@ -84,6 +84,8 @@ def _to_dict(data):
         + "work) before starting the requested version. When the MCP server is disconnected, "
         + "it does not explicitly quit a detected instance; starting another version may "
         + "still affect it. "
+        + "make_visible=False leaves window visibility unchanged. The result reports the "
+        + "observed window visibility and state, or null with warnings when unavailable. "
         + "Dry-run: set dry_run=True to preview the action without quitting or launching; "
         + "unsaved project state may be unavailable."
     ),

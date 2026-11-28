@@ -136,9 +136,19 @@ def set_window_visible(app: Any, visible: bool) -> None:
 def get_window_visible(app: Any) -> bool:
     """Return the current main window visibility (``app.MainWindow.Visible``)."""
     try:
-        return bool(app.MainWindow.Visible)
+        visible = app.MainWindow.Visible
     except Exception as exc:
         raise map_com_error(exc, interface="IXaMainWindow", method="Visible") from exc
+
+    if isinstance(visible, bool):
+        return visible
+    if type(visible) is int and visible in (0, 1, -1):
+        return visible != 0
+    raise BridgeOperationError(
+        f"Unrecognized main window visibility value: {visible!r}; expected a Boolean.",
+        error_code="WINDOW_VISIBILITY_UNKNOWN",
+        recovery_hint="Inspect the main window in ControlDesk before performing dependent operations.",
+    )
 
 
 def set_window_state(app: Any, state: str) -> None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
@@ -195,6 +195,18 @@ class TestSetGetWindowVisible:
         result = get_window_visible(app)
         assert isinstance(result, bool)
         assert result is True
+
+    @pytest.mark.parametrize(("raw", "expected"), [(False, False), (0, False), (1, True), (-1, True)])
+    def test_get_window_visible_accepts_com_boolean_representations(self, raw: object, expected: bool) -> None:
+        app = SimpleNamespace(MainWindow=SimpleNamespace(Visible=raw))
+        assert get_window_visible(app) is expected
+
+    @pytest.mark.parametrize("raw", [None, "False", 2])
+    def test_get_window_visible_rejects_unknown_values(self, raw: object) -> None:
+        app = SimpleNamespace(MainWindow=SimpleNamespace(Visible=raw))
+        with pytest.raises(BridgeError) as caught:
+            get_window_visible(app)
+        assert caught.value.error_code == "WINDOW_VISIBILITY_UNKNOWN"
 
     def test_get_window_visible_raises_on_com_error(self) -> None:
         app = MagicMock()

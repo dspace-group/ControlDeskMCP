@@ -148,6 +148,11 @@ instance only when this MCP server is connected to it. When disconnected, the
 tool may attempt to launch another version without explicitly quitting an
 already-running instance. Use its dry run and check unsaved work before
 switching; the preview cannot determine every effect of launching another version.
+Setting `make_visible=False` leaves the window's visibility unchanged. A
+successful start/attach reports the window visibility and state observed after
+the operation; either can be `null` with a warning if it cannot be read.
+Unrecognized visibility values produce `WINDOW_VISIBILITY_UNKNOWN` rather than
+being guessed.
 
 `controldesk_measurement_recording_manage(action="list_recordings")` lists
 measurements currently opened in the data pool; it is not an inventory of every

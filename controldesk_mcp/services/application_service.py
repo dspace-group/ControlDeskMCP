@@ -177,12 +177,34 @@ async def start_or_attach(
                 )
 
         cd_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_version, app)
+        warnings: list[str] = []
+        window_visible: bool | None = None
+        try:
+            window_visible = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_visible, app)
+        except BridgeError as exc:
+            _log.warning("Start/attach completed, but window visibility could not be read: %s", exc, exc_info=True)
+            warnings.append(
+                f"Start/attach completed, but window visibility could not be read ({exc.error_code}). "
+                "Query window state before further action; do not retry start/attach blindly."
+            )
+
+        window_state: str | None = None
+        try:
+            window_state = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_state, app)
+        except BridgeError as exc:
+            _log.warning("Start/attach completed, but window state could not be read: %s", exc, exc_info=True)
+            warnings.append(
+                f"Start/attach completed, but window state could not be read ({exc.error_code}). "
+                "Query window state before further action; do not retry start/attach blindly."
+            )
+
         return AppStartOrAttachResult(
             action="launched" if is_new else "attached",
             is_new_instance=is_new,
             controldesk_version=cd_version,
-            window_visible=params.make_visible,
-            window_state=params.initial_window_state.value,
+            window_visible=window_visible,
+            window_state=window_state,
+            warnings=warnings,
             launched_at_utc=launched_at,
             timestamp_utc=_now_utc(),
         )

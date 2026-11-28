@@ -59,14 +59,15 @@ class AppStartOrAttachInput(BaseModel):
     make_visible: bool = Field(
         default=True,
         description=(
-            "If True the main window becomes visible after attach. Set to False for headless/background automation."
+            "If True the main window becomes visible after attach. If False the server does not change its visibility."
         ),
         examples=[True, False],
     )
     initial_window_state: MainWindowState = Field(
         default=MainWindowState.Normal,
         description=(
-            "Initial window display state after making it visible. "
+            "Window display state to request after making it visible. "
+            "Normal does not explicitly change the state; no state is set when make_visible is False. "
             "One of: 'Normal', 'Maximized', 'Minimized', 'Hidden'."
         ),
         examples=["Normal", "Maximized"],
@@ -255,8 +256,9 @@ class AppStartOrAttachResult(DictModelMixin, BaseModel):
     action: Literal["launched", "attached"]
     is_new_instance: bool
     controldesk_version: str
-    window_visible: bool
-    window_state: str
+    window_visible: bool | None = Field(description="Observed window visibility, or null if unavailable.")
+    window_state: str | None = Field(description="Observed window state, or null if unavailable.")
+    warnings: list[str] = Field(default_factory=list, description="Warnings about unavailable window metadata.")
     launched_at_utc: str | None = Field(
         default=None,
         description=(
