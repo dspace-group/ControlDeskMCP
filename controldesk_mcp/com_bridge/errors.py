@@ -57,8 +57,11 @@ class BridgeTimeoutError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_TIMEOUT",
-        retryable: bool = True,
-        recovery_hint: str = "Retry after a short delay.",
+        retryable: bool = False,
+        recovery_hint: str = (
+            "The operation may still be running or may have changed state. "
+            "Wait for ControlDesk to respond and check the operation state before retrying."
+        ),
         hresult: int | None = None,
     ) -> None:
         super().__init__(

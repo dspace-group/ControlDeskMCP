@@ -79,6 +79,10 @@ class STAThread:
                 if task is None:  # shutdown sentinel
                     break
 
+                if not task.future.set_running_or_notify_cancel():
+                    _log.debug("STA: skipping cancelled queued call (%s)", task.fn)
+                    continue
+
                 try:
                     result = task.fn(*task.args)
                     try:

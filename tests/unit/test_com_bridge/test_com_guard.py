@@ -33,7 +33,7 @@ class TestComGuard:
             async with com_guard("test_op", corr_id=corr_id, timeout_ms=1):
                 await asyncio.sleep(10)  # will be interrupted by timeout
         assert exc_info.value.error_code == "COM_TIMEOUT"
-        assert exc_info.value.retryable is True
+        assert exc_info.value.retryable is False
         assert "test_op" in str(exc_info.value)
         assert exc_info.value.correlation_id == corr_id
 
@@ -110,6 +110,18 @@ class TestGuardedDispatch:
             with pytest.raises(BridgeOperationError):
                 await guarded_dispatch(MagicMock(), operation="test_op", max_attempts=3)
         assert call_count == 1  # no retry for non-retryable
+
+    @pytest.mark.asyncio
+    async def test_does_not_retry_timed_out_call(self) -> None:
+        async def slow_dispatch(*args, **kwargs):
+            await asyncio.sleep(10)
+
+        with patch("controldesk_mcp.com_bridge.dispatch", side_effect=slow_dispatch) as dispatch:
+            with pytest.raises(BridgeTimeoutError) as exc_info:
+                await guarded_dispatch(MagicMock(), operation="test_op", timeout_ms=10, max_attempts=3)
+
+        assert dispatch.call_count == 1
+        assert exc_info.value.retryable is False
 
     @pytest.mark.asyncio
     async def test_raises_after_max_attempts_exhausted(self) -> None:

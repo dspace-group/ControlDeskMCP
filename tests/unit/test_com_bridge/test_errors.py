@@ -73,7 +73,7 @@ class TestBridgeTimeoutError:
     def test_defaults(self) -> None:
         err = BridgeTimeoutError("slow")
         assert err.error_code == "COM_TIMEOUT"
-        assert err.retryable is True
+        assert err.retryable is False
 
     def test_is_bridge_error(self) -> None:
         assert isinstance(BridgeTimeoutError("x"), BridgeError)

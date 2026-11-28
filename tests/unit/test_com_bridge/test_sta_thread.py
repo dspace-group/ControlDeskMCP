@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
+import threading
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from controldesk_mcp.com_bridge import dispatch
 from controldesk_mcp.com_bridge import sta_thread as _module
+from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
 from controldesk_mcp.com_bridge.sta_thread import STAThread, get_sta_thread, shutdown, startup
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -168,4 +172,49 @@ class TestSTAThreadResilienceOnCancelledFuture:
             assert next_future.result(timeout=2) == "still alive"
             assert sta._thread.is_alive()
         finally:
+            sta.stop()
+
+    @pytest.mark.asyncio
+    async def test_timed_out_queued_call_is_not_executed(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        executed = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+            blocker = sta.submit(lambda: (started.set(), release.wait(timeout=3)))
+            assert await asyncio.to_thread(started.wait, 2)
+            with patch.object(_module, "get_sta_thread", return_value=sta):
+                with pytest.raises(BridgeTimeoutError) as exc_info:
+                    await dispatch(executed.set, timeout_ms=20)
+            assert exc_info.value.retryable is False
+            release.set()
+            blocker.result(timeout=2)
+            assert sta.submit(lambda: None).result(timeout=2) is None
+            assert not executed.is_set()
+        finally:
+            release.set()
+            sta.stop()
+
+    @pytest.mark.asyncio
+    async def test_timed_out_running_call_is_not_retryable(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+
+            def slow_call() -> None:
+                started.set()
+                release.wait(timeout=5)
+
+            with patch.object(_module, "get_sta_thread", return_value=sta):
+                task = asyncio.create_task(dispatch(slow_call, timeout_ms=1000))
+                assert await asyncio.to_thread(started.wait, 2)
+                with pytest.raises(BridgeTimeoutError) as exc_info:
+                    await task
+            assert exc_info.value.retryable is False
+            assert "may still" in exc_info.value.recovery_hint.lower()
+        finally:
+            release.set()
             sta.stop()
