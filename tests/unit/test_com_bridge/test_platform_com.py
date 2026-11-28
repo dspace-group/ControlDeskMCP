@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock
 
 import pytest
@@ -96,6 +97,29 @@ def _make_no_experiment_app() -> MagicMock:
 
 
 class TestListPlatforms:
+    def test_reads_platform_metadata_from_strict_com_objects(self) -> None:
+        platform = SimpleNamespace(
+            Name="VEOS",
+            Type=0,
+            ConnectionState="Connected",
+            MeasurementState="Measuring",
+            VariableDescriptions=SimpleNamespace(Count=2),
+        )
+        platforms = SimpleNamespace(Count=1, Item=lambda index: platform)
+        app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=platforms))
+
+        result = list_platforms(app)
+
+        assert result == [
+            {
+                "name": "VEOS",
+                "type": "MABX",
+                "connection_state": "Connected",
+                "measurement_state": "Measuring",
+                "variable_description_count": 2,
+            }
+        ]
+
     def test_returns_empty_list_when_no_platforms(self) -> None:
         app = _make_app(platforms=[])
         result = list_platforms(app)

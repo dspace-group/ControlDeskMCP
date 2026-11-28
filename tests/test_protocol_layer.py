@@ -122,6 +122,30 @@ async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypa
     preview_service.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, monkeypatch):
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    server = MCPServer(name="application-parameter-validation")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "app_stop",
+            {"params": {"save_all_projects": "not-a-bool"}},
+        )
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "save_all_projects" in text
+    assert "boolean" in text.lower()
+    quit_service.assert_not_awaited()
+
+
 def test_all_tool_input_models_forbid_unknown_fields():
     import importlib
     import inspect

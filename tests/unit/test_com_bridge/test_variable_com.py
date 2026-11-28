@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock
 
 import pytest
@@ -198,6 +199,36 @@ def _make_app_no_var_desc() -> MagicMock:
 
 
 class TestFindVariable:
+    def test_list_all_variables_reads_path_from_strict_com_objects(self) -> None:
+        variable = SimpleNamespace(
+            Type="Parameter",
+            Identifier=SimpleNamespace(UniqueName="f_Kp_1", Path="Model/f_Kp_1"),
+            IsReadable=True,
+            IsWritable=False,
+            Unit="deg",
+        )
+        variables = SimpleNamespace(Count=1, Item=lambda index: variable)
+        platform = SimpleNamespace(ActiveVariableDescription=SimpleNamespace(Variables=variables))
+        platforms = SimpleNamespace(Count=1, Item=lambda index: platform)
+        app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=platforms))
+
+        result = list_all_variables(app)
+
+        assert result == {
+            "total_count": 1,
+            "by_type": {
+                "Parameter": [
+                    {
+                        "name": "f_Kp_1",
+                        "is_readable": True,
+                        "is_writable": False,
+                        "unit": "deg",
+                        "connection_path": "Model/f_Kp_1",
+                    }
+                ]
+            },
+        }
+
     def test_found_by_name_returns_metadata(self) -> None:
         var = _make_variable(name="f_Kp_1")
         app = _make_app_with_variables([var])
