@@ -406,7 +406,7 @@ class TestDryRunStartCalibration:
         assert "would succeed" not in result["message"].lower()
 
     @pytest.mark.asyncio
-    async def test_reports_would_not_execute_when_already_started(self) -> None:
+    async def test_reports_start_would_be_attempted_when_already_started(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
         state = {
@@ -425,4 +425,5 @@ class TestDryRunStartCalibration:
 
             result = await dry_run_start_calibration(CalibrationStartInput(dry_run=True))
 
-        assert result["would_execute"] is False
+        assert result["would_execute"] is True
+        assert "platform" in result["message"].lower()

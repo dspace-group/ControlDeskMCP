@@ -87,13 +87,13 @@ from controldesk_mcp.services import calibration_service
         "Online calibration is the mode in which ControlDesk actively communicates with "
         "connected ECUs and enables live reading and writing of calibration parameters on "
         "the working page. "
-        "Call platform_connect first to confirm at least one platform has connection state "
-        "Connected. Do not call this tool if online calibration is already running; "
-        "query calibration_query(action='get_state') before retrying. "
+        "Check platform connection and calibration states before starting. If global calibration "
+        "is already running, another start is still attempted and may affect other platforms; "
+        "do not retry automatically. "
         "A start can affect all platforms, at least one platform, or none; inspect start_result "
         "and warnings, and query platform states before retrying. "
-        "Dry-run checks only the global online calibration state; it does not verify platform "
-        "readiness or guarantee a successful start."
+        "Dry-run queries calibration state; it does not verify individual platform readiness "
+        "or guarantee a successful start."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -114,12 +114,11 @@ async def calibration_start(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Stops online calibration on all platforms in the active experiment. "
-        "After this call, variable read/write operations are no longer possible until "
-        "calibration_start is called again. "
-        "Call this tool before platform_disconnect and before closing the project. "
-        "Stopping calibration also stops measurement; finish any active recording and "
-        "measurement first if their data must be retained. Repeated calls are not "
-        "guaranteed safe; query calibration_query(action='get_state') before retrying."
+        "This can interrupt platform communication and may affect measurement or recording. "
+        "Finish and verify recordings and measurement, and resolve pending proposed changes first. "
+        "A stopped or unknown global calibration state prevents a repeat stop. "
+        "The result confirms only the observed global state, not every platform's state. "
+        "Query calibration and platform states before retrying an unconfirmed operation."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),

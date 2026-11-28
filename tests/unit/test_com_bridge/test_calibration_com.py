@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 import pytest
 
 import controldesk_mcp.com_bridge.domains.calibration_com as cal_com
-from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -22,20 +22,13 @@ def _make_app() -> MagicMock:
     mgmt = MagicMock()
     mgmt.StartOnlineCalibration.return_value = 0
     mgmt.State = 1
+    mgmt.StopOnlineCalibration.side_effect = lambda: setattr(mgmt, "State", 0)
     proposed = mgmt.ProposedCalibration
     proposed.State = 0
     proposed.Start.side_effect = lambda: setattr(proposed, "State", 0)
     proposed.Stop.side_effect = lambda: setattr(proposed, "State", 1)
     app.CalibrationManagement = mgmt
     return app
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    """Reset calibration_com module-level cache before and after each test."""
-    cal_com._calibration_mgmt = None
-    yield
-    cal_com._calibration_mgmt = None
 
 
 # ── calibration_start ─────────────────────────────────────────────────────────
@@ -76,25 +69,15 @@ class TestCalibrationStart:
         cal_com.calibration_start(app)
         app.CalibrationManagement.StartOnlineCalibration.assert_called_once()
 
-    def test_caches_management_ref(self) -> None:
-        app = _make_app()
-        cal_com.calibration_start(app)
-        assert cal_com._calibration_mgmt is app.CalibrationManagement
-
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
-        app.CalibrationManagement.StartOnlineCalibration.side_effect = Exception("COM error")
+        app.CalibrationManagement.StartOnlineCalibration.side_effect = Exception(-2147417848, "COM disconnected")
         with pytest.raises(BridgeOperationError) as caught:
             cal_com.calibration_start(app)
+        assert caught.value.error_code == "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.hresult == 0x80010108
         assert caught.value.retryable is False
         assert "state" in caught.value.recovery_hint.lower()
-
-    def test_clears_cache_on_error(self) -> None:
-        app = _make_app()
-        app.CalibrationManagement.StartOnlineCalibration.side_effect = Exception("COM error")
-        with pytest.raises(BridgeOperationError):
-            cal_com.calibration_start(app)
-        assert cal_com._calibration_mgmt is None
 
 
 # ── calibration_stop ──────────────────────────────────────────────────────────
@@ -111,26 +94,81 @@ class TestCalibrationStop:
         cal_com.calibration_stop(app)
         app.CalibrationManagement.StopOnlineCalibration.assert_called_once()
 
-    def test_uses_cached_mgmt_ref(self) -> None:
-        cached = MagicMock()
-        cal_com._calibration_mgmt = cached
-        app = _make_app()
-        cal_com.calibration_stop(app)
-        cached.StopOnlineCalibration.assert_called_once()
-        # app.CalibrationManagement should NOT have been accessed
-        app.CalibrationManagement.StopOnlineCalibration.assert_not_called()
+    def test_uses_current_management_ref(self) -> None:
+        old_app = _make_app()
+        cal_com.calibration_start(old_app)
+        current_app = _make_app()
+        cal_com.calibration_stop(current_app)
+        old_app.CalibrationManagement.StopOnlineCalibration.assert_not_called()
+        current_app.CalibrationManagement.StopOnlineCalibration.assert_called_once()
 
-    def test_clears_cache_after_stop(self) -> None:
+    def test_does_not_repeat_when_already_stopped(self) -> None:
         app = _make_app()
-        cal_com._calibration_mgmt = app.CalibrationManagement
-        cal_com.calibration_stop(app)
-        assert cal_com._calibration_mgmt is None
+        app.CalibrationManagement.State = 0
+        with pytest.raises(BridgePreconditionError) as caught:
+            cal_com.calibration_stop(app)
+        assert caught.value.error_code == "CALIBRATION_NOT_RUNNING"
+        app.CalibrationManagement.StopOnlineCalibration.assert_not_called()
 
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
-        app.CalibrationManagement.StopOnlineCalibration.side_effect = Exception("COM error")
-        with pytest.raises(BridgeOperationError):
+        app.CalibrationManagement.StopOnlineCalibration.side_effect = Exception(-2147417848, "COM disconnected")
+        with pytest.raises(BridgeOperationError) as caught:
             cal_com.calibration_stop(app)
+        assert caught.value.error_code == "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.hresult == 0x80010108
+
+    @pytest.mark.parametrize("state", [None, "Stopped", True, 2, 0.0])
+    def test_unknown_initial_state_does_not_stop(self, state: object) -> None:
+        app = _make_app()
+        app.CalibrationManagement.State = state
+        with pytest.raises(BridgeOperationError) as caught:
+            cal_com.calibration_stop(app)
+        assert caught.value.error_code == "CALIBRATION_STATE_UNKNOWN"
+        app.CalibrationManagement.StopOnlineCalibration.assert_not_called()
+
+    def test_initial_state_read_failure_does_not_stop(self) -> None:
+        app = _make_app()
+        mgmt = app.CalibrationManagement
+        error = Exception(-2147417848, "COM disconnected")
+        type(mgmt).State = PropertyMock(side_effect=error)
+        with pytest.raises(BridgeError) as caught:
+            cal_com.calibration_stop(app)
+        assert caught.value.__cause__ is error
+        assert caught.value.com_method == "State"
+        mgmt.StopOnlineCalibration.assert_not_called()
+
+    @pytest.mark.parametrize("state", [1, None, Exception(-2147417848, "COM disconnected")])
+    def test_stop_with_unconfirmed_state_is_not_retryable(self, state: object) -> None:
+        app = _make_app()
+        mgmt = app.CalibrationManagement
+        mgmt.StopOnlineCalibration.side_effect = None
+        type(mgmt).State = PropertyMock(side_effect=[1, state])
+        with pytest.raises(BridgeOperationError) as caught:
+            cal_com.calibration_stop(app)
+        assert caught.value.error_code == "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        mgmt.StopOnlineCalibration.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("action", "method"),
+    [
+        ("calibration_activate_reference_page", "ActivateReferencePageForSupportingPlatforms"),
+        ("calibration_activate_working_page", "ActivateWorkingPageForSupportingPlatforms"),
+        ("calibration_refresh_parameters", "RefreshConnectedParameters"),
+    ],
+)
+def test_calibration_operations_use_current_management(action: str, method: str) -> None:
+    old_app = _make_app()
+    cal_com.calibration_start(old_app)
+    current_app = _make_app()
+
+    getattr(cal_com, action)(current_app)
+
+    getattr(old_app.CalibrationManagement, method).assert_not_called()
+    getattr(current_app.CalibrationManagement, method).assert_called_once()
 
 
 # ── calibration_activate_reference_page ───────────────────────────────────────
@@ -326,16 +364,6 @@ class TestProposedCalibrationCancel:
         app.CalibrationManagement.ProposedCalibration.Cancel.side_effect = Exception("COM error")
         with pytest.raises(BridgeOperationError):
             cal_com.proposed_calibration_cancel(app)
-
-
-# ── clear_cache ───────────────────────────────────────────────────────────────
-
-
-class TestClearCache:
-    def test_clears_calibration_cache(self) -> None:
-        cal_com._calibration_mgmt = MagicMock()
-        cal_com.clear_cache()
-        assert cal_com._calibration_mgmt is None
 
 
 @pytest.mark.parametrize("action", ["start", "stop", "apply", "cancel"])

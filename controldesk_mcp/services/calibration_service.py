@@ -75,10 +75,11 @@ async def dry_run_start_calibration(
         tool="calibration_start",
         action="start",
         target="online_calibration",
-        would_execute=not is_running,
+        would_execute=True,
         current_state={"calibration_state": state_result.calibration_state},
         message=(
-            "Online calibration is already marked as started; this preview would not attempt a start."
+            "Online calibration is already marked as started; another start would still be attempted "
+            "and may affect other platforms. Check individual platform states before proceeding."
             if is_running
             else (
                 "Online calibration is stopped; a start would be attempted. This preview does not validate "

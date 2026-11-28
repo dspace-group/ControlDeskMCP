@@ -147,7 +147,9 @@ class CalibrationStartResult(DictModelMixin, BaseModel):
 
 class CalibrationStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
+    stopped: bool = Field(
+        description="Whether the global calibration state was observed stopped; individual platform states may differ."
+    )
 
 
 class CalibrationActivateReferencePageResult(DictModelMixin, BaseModel):

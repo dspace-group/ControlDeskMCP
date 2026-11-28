@@ -124,7 +124,6 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     with (
         patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
         patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
-        patch("controldesk_mcp.com_bridge.domains.calibration_com._calibration_mgmt", None),
     ):
         async with Client(mcp, mode=mode) as client:
             response = await client.call_tool("controldesk_calibration_start", {"params": {}})
@@ -136,6 +135,65 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     assert result["started"] is started
     assert result["start_result"] == start_result
     assert result["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("case", ["stop_success", "stop_not_running", "stop_failure", "stop_unconfirmed", "preview"])
+async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    mgmt = MagicMock()
+    states = {
+        "stop_success": [1, 0],
+        "stop_not_running": [0],
+        "stop_failure": [1],
+        "stop_unconfirmed": [1, None],
+        "preview": [1],
+    }[case]
+    type(mgmt).State = PropertyMock(side_effect=states)
+    mgmt.ProposedCalibration.State = 1
+    if case == "stop_failure":
+        mgmt.StopOnlineCalibration.side_effect = Exception(-2147417848, "COM disconnected")
+    app = SimpleNamespace(CalibrationManagement=mgmt)
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            response = await client.call_tool(
+                "controldesk_calibration_start" if case == "preview" else "controldesk_calibration_stop",
+                {"params": {"dry_run": True} if case == "preview" else {}},
+            )
+
+    assert len(response.content) == 1 and isinstance(response.content[0], TextContent)
+    if case in ("stop_not_running", "stop_failure", "stop_unconfirmed"):
+        assert response.is_error
+        text = response.content[0].text
+        payload = json.loads(text[text.index("{") :])
+        assert payload["error_code"] == (
+            "CALIBRATION_NOT_RUNNING" if case == "stop_not_running" else "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
+        )
+        assert payload["retryable"] is False
+        if case == "stop_not_running":
+            mgmt.StopOnlineCalibration.assert_not_called()
+    else:
+        assert not response.is_error
+        assert response.structured_content is not None
+        payload = response.structured_content["result"]
+        if case == "preview":
+            assert payload["would_execute"] is True
+            assert "other platforms" in payload["message"]
+            mgmt.StartOnlineCalibration.assert_not_called()
+        else:
+            assert payload["stopped"] is True
+            mgmt.StopOnlineCalibration.assert_called_once()
 
 
 @pytest.mark.asyncio

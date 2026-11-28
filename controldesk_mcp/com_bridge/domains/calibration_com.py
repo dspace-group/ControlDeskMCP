@@ -3,11 +3,7 @@
 Provides low-level COM interface wrappers for calibration lifecycle management.
 All functions run on the STA thread via com_bridge.dispatch().
 
-Key considerations:
-- Persistent ref: IXaCalibrationManagement cached from calibration_start through
-  calibration_stop.
-- Transient refs: calibration_refresh_parameters re-uses cached management ref.
-- Error handling: Raise exceptions for all error conditions; dispatch handles wrapping.
+Calibration operations resolve their COM objects from the current application.
 """
 
 from __future__ import annotations
@@ -22,14 +18,40 @@ from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
 
-# ── Persistent COM references ────────────────────────────────────────────────────
-
-_calibration_mgmt: Any = None
-
 
 def _timestamp_utc() -> str:
     """Return current UTC timestamp as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _current_calibration_management(app: Any) -> Any:
+    try:
+        return app.CalibrationManagement
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaApplication", method="CalibrationManagement") from exc
+
+
+def _online_state(mgmt: Any) -> int:
+    try:
+        raw = mgmt.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaCalibrationManagement", method="State") from exc
+    return _validated_online_state(raw)
+
+
+def _call_online_calibration(mgmt: Any, method: str) -> Any:
+    try:
+        return getattr(mgmt, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaCalibrationManagement", method=method)
+        error = BridgeOperationError(
+            f"Online calibration {method} did not return a confirmed result: {mapped}",
+            error_code="CALIBRATION_OPERATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint="Calibration, measurement, or parameter state may have changed. Check state before retrying.",
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
 
 
 # ── Tool 1: calibration_start ────────────────────────────────────────────────────
@@ -38,21 +60,11 @@ def _timestamp_utc() -> str:
 def calibration_start(app: Any) -> dict[str, Any]:
     """Start online calibration on all connected platforms.
 
-    Acquires and caches IXaCalibrationManagement for subsequent calls.
-
     Returns: dict with the reported start outcome and any warnings
     Raises: BridgeOperationError on COM error
     """
-    global _calibration_mgmt
-    try:
-        _calibration_mgmt = app.CalibrationManagement
-        raw_result = _calibration_mgmt.StartOnlineCalibration()
-    except Exception as exc:
-        _calibration_mgmt = None
-        raise BridgeOperationError(
-            f"Online calibration start did not return a result: {exc}",
-            recovery_hint=("The start may have changed state. Query calibration and platform states before retrying."),
-        ) from exc
+    mgmt = _current_calibration_management(app)
+    raw_result = _call_online_calibration(mgmt, "StartOnlineCalibration")
 
     results = {0: "All", 1: "AtLeastOne", 2: "NoChange"}
     start_result = results.get(raw_result) if isinstance(raw_result, int) and not isinstance(raw_result, bool) else None
@@ -83,22 +95,34 @@ def calibration_start(app: Any) -> dict[str, Any]:
 def calibration_stop(app: Any) -> dict[str, Any]:
     """Stop online calibration on all platforms.
 
-    Uses cached IXaCalibrationManagement and releases it after the call.
-
-    Returns: dict with stopped=True
-    Raises: BridgeOperationError on COM error
+    Reports the global state observed after the request.
     """
-    global _calibration_mgmt
+    mgmt = _current_calibration_management(app)
+    if _online_state(mgmt) == 0:
+        raise BridgePreconditionError(
+            "Online calibration is already stopped; StopOnlineCalibration was not attempted.",
+            error_code="CALIBRATION_NOT_RUNNING",
+            recovery_hint="Check global and individual platform calibration states before further action.",
+        )
+    _call_online_calibration(mgmt, "StopOnlineCalibration")
     try:
-        mgmt = _calibration_mgmt or app.CalibrationManagement
-        mgmt.StopOnlineCalibration()
-        return {"stopped": True}
-    except Exception as exc:
+        state = _online_state(mgmt)
+    except BridgeError as exc:
+        error = BridgeOperationError(
+            f"StopOnlineCalibration returned, but the resulting state could not be read: {exc}",
+            error_code="CALIBRATION_OPERATION_OUTCOME_UNKNOWN",
+            hresult=exc.hresult,
+            recovery_hint="Calibration, measurement, or parameter state may have changed. Check state before retrying.",
+        )
+        error.com_interface, error.com_method = exc.com_interface, exc.com_method
+        raise error from exc
+    if state != 0:
         raise BridgeOperationError(
-            "Failed to stop online calibration.",
-        ) from exc
-    finally:
-        _calibration_mgmt = None
+            "StopOnlineCalibration returned, but the global stopped state was not confirmed.",
+            error_code="CALIBRATION_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint="Calibration, measurement, or parameter state may still change. Check state before retrying.",
+        )
+    return {"stopped": True}
 
 
 # ── Tool 3: calibration_activate_reference_page ──────────────────────────────────
@@ -112,10 +136,8 @@ def calibration_activate_reference_page(app: Any) -> dict[str, Any]:
     Returns: dict with activated=True, page="ReferencePage"
     Raises: BridgeOperationError on COM error
     """
-    global _calibration_mgmt
     try:
-        mgmt = _calibration_mgmt or app.CalibrationManagement
-        _calibration_mgmt = mgmt
+        mgmt = app.CalibrationManagement
         mgmt.ActivateReferencePageForSupportingPlatforms()
         return {"activated": True, "page": "ReferencePage"}
     except Exception as exc:
@@ -135,10 +157,8 @@ def calibration_activate_working_page(app: Any) -> dict[str, Any]:
     Returns: dict with activated=True, page="WorkingPage"
     Raises: BridgeOperationError on COM error
     """
-    global _calibration_mgmt
     try:
-        mgmt = _calibration_mgmt or app.CalibrationManagement
-        _calibration_mgmt = mgmt
+        mgmt = app.CalibrationManagement
         mgmt.ActivateWorkingPageForSupportingPlatforms()
         return {"activated": True, "page": "WorkingPage"}
     except Exception as exc:
@@ -158,10 +178,8 @@ def calibration_refresh_parameters(app: Any) -> dict[str, Any]:
     Returns: dict with refreshed=True, timestamp_utc
     Raises: BridgeOperationError on COM error
     """
-    global _calibration_mgmt
     try:
-        mgmt = _calibration_mgmt or app.CalibrationManagement
-        _calibration_mgmt = mgmt
+        mgmt = app.CalibrationManagement
         mgmt.RefreshConnectedParameters()
         return {"refreshed": True, "timestamp_utc": _timestamp_utc()}
     except Exception as exc:
@@ -174,13 +192,11 @@ def calibration_refresh_parameters(app: Any) -> dict[str, Any]:
 
 
 def _current_proposed_calibration(app: Any) -> tuple[Any, Any]:
-    interface, member = "IXaApplication", "CalibrationManagement"
+    mgmt = _current_calibration_management(app)
     try:
-        mgmt = app.CalibrationManagement
-        interface, member = "IXaCalibrationManagement", "ProposedCalibration"
         return mgmt, mgmt.ProposedCalibration
     except Exception as exc:
-        raise map_com_error(exc, interface=interface, method=member) from exc
+        raise map_com_error(exc, interface="IXaCalibrationManagement", method="ProposedCalibration") from exc
 
 
 def _validated_online_state(raw: Any) -> int:
@@ -250,11 +266,7 @@ def proposed_calibration_start(app: Any) -> dict[str, Any]:
     mgmt, proposed = _current_proposed_calibration(app)
     if _proposed_active(proposed):
         return {"started": True, "already_active": True, "proposed_calibration_active": True, "warnings": []}
-    try:
-        online_state = mgmt.State
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaCalibrationManagement", method="State") from exc
-    if _validated_online_state(online_state) == 0:
+    if _online_state(mgmt) == 0:
         raise BridgePreconditionError(
             "Online calibration is stopped; proposed calibration was not started.",
             error_code="CALIBRATION_NOT_RUNNING",
@@ -313,15 +325,6 @@ def proposed_calibration_apply(app: Any) -> dict[str, Any]:
 def proposed_calibration_cancel(app: Any) -> dict[str, Any]:
     """Discard pending changes without undoing previously applied values."""
     return _change_proposed_values(app, "Cancel", "cancelled")
-
-
-# ── Cache management ─────────────────────────────────────────────────────────────
-
-
-def clear_cache() -> None:
-    """Clear all cached COM references. Called on shutdown."""
-    global _calibration_mgmt
-    _calibration_mgmt = None
 
 
 # ── Tool 10: calibration_get_state ───────────────────────────────────────────────
