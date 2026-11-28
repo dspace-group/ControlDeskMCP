@@ -117,3 +117,28 @@ def test_state_rejects_invalid_recorded_files_collection(recorded_files: object)
 
     with pytest.raises(BridgeError, match="invalid LastRecordedFiles collection"):
         get_state(app)
+
+
+@pytest.mark.parametrize("raw", [3, "Paused", None, 0.5, True, False])
+def test_unknown_recorder_state_is_not_reported_as_idle(raw: object) -> None:
+    recorder = SimpleNamespace(State=raw, LastRecordedFiles=())
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+    with pytest.raises(BridgeError) as caught:
+        get_state(app)
+
+    assert caught.value.error_code == "RECORDER_STATE_UNKNOWN"
+
+
+@pytest.mark.parametrize(
+    ("raw", "state", "is_running"),
+    [(0, "Idling", False), ("1", "WaitingForTrigger", False), (2, "Running", True), ("Running", "Running", True)],
+)
+def test_known_recorder_states(raw: object, state: str, is_running: bool) -> None:
+    recorder = SimpleNamespace(State=raw, LastRecordedFiles=())
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+    result = get_state(app)
+
+    assert result["state"] == state
+    assert result["is_running"] is is_running

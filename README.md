@@ -157,6 +157,9 @@ connection path supplied by ControlDesk. If required signal metadata cannot be
 read, the query returns an error instead of guessing its contents.
 `controldesk_recorder_query(action="get_state")` reports files from the most
 recent recording in `last_recorded_files`, not the configured output filename.
+For a recorder waiting for its start trigger, `is_running` is false even though
+the recorder has been started. Recorder dry runs check the full state; a start
+preview does not verify measurement or recorder-configuration preconditions.
 
 The measurement configuration's legacy `platforms_connected` field lists
 measurement-platform names, not connection states. A measurement signal's

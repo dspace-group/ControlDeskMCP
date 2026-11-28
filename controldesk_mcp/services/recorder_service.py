@@ -8,7 +8,7 @@ Calls: com_bridge.dispatch() exclusively — never imports win32com/comtypes.
 from __future__ import annotations
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -130,6 +130,21 @@ async def start_recorder(params: RecorderMainStartInput) -> RecorderMainStartRes
         return build_envelope(exc)
 
 
+async def _get_preview_state() -> RecorderMainGetStateResult | ErrorEnvelope:
+    result = await get_state(RecorderMainGetStateInput())
+    if isinstance(result, ErrorEnvelope):
+        return result
+    if result.state not in ("Idling", "WaitingForTrigger", "Running"):
+        return build_envelope(
+            BridgeOperationError(
+                f"Unrecognized main recorder state: {result.state!r}.",
+                error_code="RECORDER_STATE_UNKNOWN",
+                recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
+            )
+        )
+    return result
+
+
 async def dry_run_start_recorder(
     params: RecorderMainStartInput,
 ) -> DryRunPreviewResult | ErrorEnvelope:
@@ -138,20 +153,24 @@ async def dry_run_start_recorder(
     Checks whether the recorder is already running (a safe, read-only COM
     call) and reports whether the start would succeed.
     """
-    state_result = await get_state(RecorderMainGetStateInput())
+    state_result = await _get_preview_state()
     if isinstance(state_result, ErrorEnvelope):
         return state_result
-    is_running = state_result.is_running
+    state = state_result.state
+    is_started = state != "Idling"
     return DryRunPreviewResult(
         tool="recorder_main_start",
         action="start",
         target="main_recorder",
-        would_execute=not is_running,
-        current_state={"state": state_result.state, "is_running": is_running},
+        would_execute=state == "Idling",
+        current_state={"state": state, "is_running": state_result.is_running},
         message=(
-            "Recorder is already running — start would fail and would not restart it; call recorder_main_stop first."
-            if is_running
-            else "Recorder is not running — start would succeed."
+            f"Recorder is already started (state: {state}); call recorder_main_stop before starting again."
+            if is_started
+            else (
+                "Recorder is idle; a start would be attempted. Measurement and recorder configuration "
+                "must still satisfy their preconditions."
+            )
         ),
     )
 
@@ -180,20 +199,21 @@ async def dry_run_stop_recorder(
     Checks whether the recorder is currently running (a safe, read-only COM
     call) and reports whether the stop would succeed.
     """
-    state_result = await get_state(RecorderMainGetStateInput())
+    state_result = await _get_preview_state()
     if isinstance(state_result, ErrorEnvelope):
         return state_result
-    is_running = state_result.is_running
+    state = state_result.state
+    is_started = state != "Idling"
     return DryRunPreviewResult(
         tool="recorder_main_stop",
         action="stop",
         target="main_recorder",
-        would_execute=is_running,
-        current_state={"state": state_result.state, "is_running": is_running},
+        would_execute=is_started,
+        current_state={"state": state, "is_running": state_result.is_running},
         message=(
-            "Recorder is running — stop would succeed and finalize the output file."
-            if is_running
-            else "Recorder is not running — stop would fail (nothing to stop)."
+            f"Recorder is started (state: {state}); a stop would be attempted."
+            if is_started
+            else "Recorder is idle; there is no active recording to stop."
         ),
     )
 

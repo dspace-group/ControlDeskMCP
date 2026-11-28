@@ -83,8 +83,8 @@ from controldesk_mcp.utils.pagination import paginate
         "Preconditions: measurement must be running; recorder must be configured. "
         "Do not call if recording is already active — a repeated call returns an error; "
         "call recorder_main_stop first to end the current recording before starting a new one. "
-        "Dry-run: set dry_run=True to preview the start — the tool checks whether the "
-        "recorder is already running without starting it."
+        "Dry-run: set dry_run=True to check recorder state without starting it. "
+        "Waiting for a trigger counts as already started. Other preconditions are not checked."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -108,8 +108,8 @@ async def recorder_main_start(
         "Call this BEFORE measurement_stop to ensure all buffered data is written to disk. "
         "After this call, the output file is complete and ready for analysis. "
         "Preconditions: recording must be active (recorder_main_start was called). "
-        "Dry-run: set dry_run=True to preview the stop — the tool checks whether the "
-        "recorder is currently running without stopping it."
+        "Dry-run: set dry_run=True to check whether the recorder has started, "
+        "including whether it is waiting for a trigger, without stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),

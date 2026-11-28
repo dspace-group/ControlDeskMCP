@@ -279,7 +279,9 @@ class RecorderMainStopResult(DictModelMixin, BaseModel):
 class RecorderMainGetStateResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     state: str
-    is_running: bool
+    is_running: bool = Field(
+        description="True while recording is running; false while idle or waiting for the start trigger."
+    )
     last_recorded_files: list[str] = Field(
         default_factory=list,
         description="Files from the most recent recording, not the configured output filename.",

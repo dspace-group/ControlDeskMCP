@@ -43,13 +43,16 @@ _RECORDING_STATE: dict[int, str] = {
 
 def _parse_recording_state(raw: Any) -> str:
     """Map a COM RecordingState integer (or string) to its canonical name."""
-    try:
-        return _RECORDING_STATE.get(int(raw), str(raw))
-    except (ValueError, TypeError):
-        raw_str = str(raw)
-        if raw_str in _RECORDING_STATE.values():
-            return raw_str
-        return raw_str
+    if isinstance(raw, bool):
+        return str(raw)
+    if isinstance(raw, int):
+        return _RECORDING_STATE.get(raw, str(raw))
+    if isinstance(raw, str):
+        try:
+            return _RECORDING_STATE.get(int(raw), raw)
+        except ValueError:
+            return raw
+    return str(raw)
 
 
 # ── Persistent COM reference ──────────────────────────────────────────────────
@@ -329,6 +332,12 @@ def get_state(app: Any) -> dict[str, Any]:
         interface, member = "IXaMainRecorder", "State"
         raw_state = recorder.State
         state_str = _parse_recording_state(raw_state)
+        if state_str not in _RECORDING_STATE.values():
+            raise BridgeOperationError(
+                f"Unrecognized main recorder state: {raw_state!r}.",
+                error_code="RECORDER_STATE_UNKNOWN",
+                recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
+            )
         is_running = state_str == "Running"
         interface, member = "IXaMainRecorder", "LastRecordedFiles"
         recorded_files = recorder.LastRecordedFiles
