@@ -132,6 +132,36 @@ async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, mo
     quit_service.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode):
+    import json
+
+    from controldesk_mcp.models.errors import ErrorEnvelope
+
+    server = MCPServer(name="domain-error-contract")
+
+    @server.tool(name="domain_failure")
+    async def domain_failure() -> ErrorEnvelope:
+        return ErrorEnvelope(
+            error_code="DOMAIN_FAILURE",
+            category="PRECONDITION",
+            message="The required application state is unavailable.",
+            retryable=False,
+            recovery_hint="Connect to the target before retrying.",
+        )
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("domain_failure", {})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    payload = json.loads(text[text.index("{") :])
+    assert payload["error_code"] == "DOMAIN_FAILURE"
+    assert payload["category"] == "PRECONDITION"
+    assert payload["recovery_hint"] == "Connect to the target before retrying."
+
+
 def test_all_tool_input_models_forbid_unknown_fields():
     import importlib
     import inspect

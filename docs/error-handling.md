@@ -278,10 +278,11 @@ Wait: 1000 ms +/- 200 ms jitter ->  Attempt 3
 
 ### Layer 5 — Error Envelope Builder
 
-**What:** Converts any `CdError` subclass into a Pydantic `ErrorEnvelope`. Produces a markdown card for human clients and a structured JSON payload for LLM agents via `structuredContent`.
+**What:** Converts a `CdError` into a Pydantic `ErrorEnvelope`. The MCP server registration adapter translates a returned envelope into the SDK's `ToolError`, which produces `isError: true` and JSON-serialized envelope text in the tool result.
 
 **Why:**
-- `structuredContent` lets the LLM parse `category`, `retryable`, and `recovery_hint` without screen-scraping markdown.
+- The JSON envelope in tool-result text lets clients parse `category`, `retryable`, and `recovery_hint`.
+- The current SDK `ToolError` path does not populate `structuredContent`; clients parse the JSON object after the SDK's tool-error prefix.
 - `correlation_id` links the MCP error to an `ILoLog` entry in ControlDesk's own log.
 - `recovery_hint` makes every error actionable without human intervention.
 - Single Pydantic model is serialisable, testable, and version-stable.
@@ -300,13 +301,9 @@ class ErrorEnvelope(BaseModel):
     correlation_id: str                  # UUID -> ILoLog entry
 ```
 
-```python
-return CallToolResult(
-    content=[TextContent(type="text", text=markdown_card)],
-    structuredContent=envelope.model_dump(),
-    isError=True,
-)
-```
+The MCP registration adapter raises `ToolError` with the JSON-serialized
+envelope. The SDK sets `isError: true`; callers of the underlying domain
+functions still receive the `ErrorEnvelope` object directly.
 
 ---
 
@@ -436,18 +433,14 @@ CdError                          # base: retryable=False
 ```json
 {
   "isError": true,
-  "content": [{ "type": "text", "text": "## Error: COM_TIMEOUT\n**Retryable:** true\n**Hint:** Dismiss dialog or set DisplayStatusInformation=False\n**Correlation ID:** f3a1b2c4-..." }],
-  "structuredContent": {
-    "error_code": "COM_TIMEOUT",
-    "category": "TIMEOUT",
-    "retryable": true,
-    "recovery_hint": "Dismiss dialog or set DisplayStatusInformation=False",
-    "correlation_id": "f3a1b2c4-..."
-  }
+  "content": [{
+    "type": "text",
+    "text": "Error executing tool controldesk_measurement_start: {\"error_code\":\"COM_TIMEOUT\",\"category\":\"TIMEOUT\",\"message\":\"Start failed.\",\"retryable\":true,\"recovery_hint\":\"Dismiss dialog or set DisplayStatusInformation=False\",\"correlation_id\":\"f3a1b2c4-...\"}"
+  }]
 }
 ```
 
-**Agent next action:** Reads `retryable=true` + `recovery_hint`. Calls `set_display_status_information(enabled=False)`, then retries `controldesk_measurement_start`.
+**Agent next action:** Parses `retryable=true` and `recovery_hint` from the JSON object in the error text. Calls `set_display_status_information(enabled=False)`, then retries `controldesk_measurement_start`.
 
 ---
 
