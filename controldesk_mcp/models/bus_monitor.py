@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -50,7 +50,7 @@ class TimeAxis(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class BusMonitorCreateInput(BaseModel):
+class BusMonitorCreateInput(ToolInput):
     """Input for bus_monitor_create."""
 
     monitor_name: str = Field(
@@ -88,7 +88,7 @@ class BusMonitorCreateInput(BaseModel):
     )
 
 
-class BusMonitorConfigureInput(BaseModel):
+class BusMonitorConfigureInput(ToolInput):
     """Input for bus_monitor_configure."""
 
     monitor_name: str = Field(
@@ -130,7 +130,7 @@ class BusMonitorConfigureInput(BaseModel):
     )
 
 
-class BusMonitorStartInput(BaseModel):
+class BusMonitorStartInput(ToolInput):
     """Input for bus_monitor_start."""
 
     monitor_name: str = Field(
@@ -147,7 +147,7 @@ class BusMonitorStartInput(BaseModel):
     )
 
 
-class BusMonitorStopInput(BaseModel):
+class BusMonitorStopInput(ToolInput):
     """Input for bus_monitor_stop."""
 
     monitor_name: str = Field(
@@ -164,7 +164,7 @@ class BusMonitorStopInput(BaseModel):
     )
 
 
-class BusMonitorGetStateInput(BaseModel):
+class BusMonitorGetStateInput(ToolInput):
     """Input for bus_monitor_get_state."""
 
     monitor_name: str = Field(
@@ -181,7 +181,7 @@ class BusMonitorGetStateInput(BaseModel):
     )
 
 
-class BusMonitorListInput(BaseModel):
+class BusMonitorListInput(ToolInput):
     """Input for bus_monitor_list."""
 
     system_index: int = Field(
@@ -215,7 +215,7 @@ class BusMonitorListInput(BaseModel):
     )
 
 
-class BusMonitorRemoveInput(BaseModel):
+class BusMonitorRemoveInput(ToolInput):
     """Input for bus_monitor_remove."""
 
     monitor_name: str = Field(
@@ -232,7 +232,7 @@ class BusMonitorRemoveInput(BaseModel):
     )
 
 
-class BusMonitorClearAllInput(BaseModel):
+class BusMonitorClearAllInput(ToolInput):
     """Input for bus_monitor_clear_all."""
 
     system_index: int = Field(
@@ -259,7 +259,7 @@ class BusMonitorClearAllInput(BaseModel):
     )
 
 
-class BusMonitorSaveDataInput(BaseModel):
+class BusMonitorSaveDataInput(ToolInput):
     """Input for bus_monitor_save_data."""
 
     monitor_name: str = Field(
@@ -282,7 +282,7 @@ class BusMonitorSaveDataInput(BaseModel):
     )
 
 
-class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
+class BusMonitorSaveDataWithTimeAxisInput(ToolInput):
     """Input for bus_monitor_save_data_with_time_axis."""
 
     monitor_name: str = Field(
@@ -307,7 +307,7 @@ class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
     )
 
 
-class BusMonitorLoadDataInput(BaseModel):
+class BusMonitorLoadDataInput(ToolInput):
     """Input for bus_monitor_load_data."""
 
     monitor_name: str = Field(
@@ -349,7 +349,7 @@ class BusMonitorLoadDataInput(BaseModel):
     )
 
 
-class BusMonitorRenameInput(BaseModel):
+class BusMonitorRenameInput(ToolInput):
     """Input for bus_monitor_rename."""
 
     monitor_name: str = Field(
@@ -397,7 +397,7 @@ class BusMonitorManageAction(str, Enum):
     rename = "rename"
 
 
-class BusMonitorQueryInput(BaseModel):
+class BusMonitorQueryInput(ToolInput):
     """Input for bus_monitor_query (read-only actions)."""
 
     action: BusMonitorQueryAction = Field(
@@ -421,7 +421,7 @@ class BusMonitorQueryInput(BaseModel):
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusMonitorManageInput(BaseModel):
+class BusMonitorManageInput(ToolInput):
     """Input for bus_monitor_manage (mutating actions only)."""
 
     action: BusMonitorManageAction = Field(
@@ -471,7 +471,7 @@ class BusMonitorManageInput(BaseModel):
     )
 
 
-class BusMonitorSaveInput(BaseModel):
+class BusMonitorSaveInput(ToolInput):
     """Input for bus_monitor_save."""
 
     monitor_name: str = Field(

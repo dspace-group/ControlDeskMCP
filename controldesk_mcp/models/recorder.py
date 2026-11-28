@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
@@ -39,7 +39,7 @@ class RecordingState(str, Enum):
 # ── Input models ─────────────────────────────────────────────────────────────
 
 
-class RecorderMainConfigureInput(BaseModel):
+class RecorderMainConfigureInput(ToolInput):
     """Input for recorder_main_configure."""
 
     base_filename: str = Field(
@@ -97,7 +97,7 @@ class RecorderMainConfigureInput(BaseModel):
     )
 
 
-class RecorderMainAddSignalInput(BaseModel):
+class RecorderMainAddSignalInput(ToolInput):
     """Input for recorder_main_add_signal."""
 
     connection_path: str = Field(
@@ -110,7 +110,7 @@ class RecorderMainAddSignalInput(BaseModel):
     )
 
 
-class RecorderMainRemoveSignalInput(BaseModel):
+class RecorderMainRemoveSignalInput(ToolInput):
     """Input for recorder_main_remove_signal."""
 
     connection_path: str = Field(
@@ -123,7 +123,7 @@ class RecorderMainRemoveSignalInput(BaseModel):
     )
 
 
-class RecorderMainListSignalsInput(BaseModel):
+class RecorderMainListSignalsInput(ToolInput):
     """Input for recorder_main_list_signals."""
 
     limit: int = Field(
@@ -139,7 +139,7 @@ class RecorderMainListSignalsInput(BaseModel):
     )
 
 
-class RecorderMainStartInput(BaseModel):
+class RecorderMainStartInput(ToolInput):
     """Input for recorder_main_start."""
 
     with_trigger: bool = Field(
@@ -164,7 +164,7 @@ class RecorderMainStartInput(BaseModel):
     )
 
 
-class RecorderMainStopInput(BaseModel):
+class RecorderMainStopInput(ToolInput):
     """Input for recorder_main_stop."""
 
     dry_run: bool = Field(
@@ -176,15 +176,15 @@ class RecorderMainStopInput(BaseModel):
     )
 
 
-class RecorderMainGetStateInput(BaseModel):
+class RecorderMainGetStateInput(ToolInput):
     """Input for recorder_main_get_state (no parameters required)."""
 
 
-class RecorderMainInvokeTriggerInput(BaseModel):
+class RecorderMainInvokeTriggerInput(ToolInput):
     """Input for recorder_main_invoke_trigger (no parameters required)."""
 
 
-class RecorderMainExportInput(BaseModel):
+class RecorderMainExportInput(ToolInput):
     """Input for recorder_main_export."""
 
     full_path: str = Field(
@@ -207,7 +207,7 @@ class RecorderMainExportInput(BaseModel):
         return _validate_abs_path("full_path", v)
 
 
-class RecorderMainImportSignalsInput(BaseModel):
+class RecorderMainImportSignalsInput(ToolInput):
     """Input for recorder_main_import_signals."""
 
     full_path: str = Field(
@@ -353,13 +353,13 @@ class RecorderConfigManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class RecorderQueryInput(BaseModel):
+class RecorderQueryInput(ToolInput):
     """Input for recorder_query (read-only actions)."""
 
     action: RecorderQueryAction = RecorderQueryAction.get_state
 
 
-class RecorderMainManageInput(BaseModel):
+class RecorderMainManageInput(ToolInput):
     """Input for recorder_main_manage (mutating actions only)."""
 
     action: RecorderMainManageAction
@@ -376,7 +376,7 @@ class RecorderMainManageInput(BaseModel):
     description: str = ""
 
 
-class RecorderSignalManageInput(BaseModel):
+class RecorderSignalManageInput(ToolInput):
     """Input for recorder_signal_manage."""
 
     action: RecorderSignalManageAction
@@ -385,7 +385,7 @@ class RecorderSignalManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000)
 
 
-class RecorderConfigManageInput(BaseModel):
+class RecorderConfigManageInput(ToolInput):
     """Input for recorder_config_manage."""
 
     action: RecorderConfigManageAction

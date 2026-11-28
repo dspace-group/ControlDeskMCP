@@ -12,7 +12,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -67,14 +67,14 @@ class LayoutInfo(DictModelMixin, BaseModel):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class LayoutListInput(BaseModel):
+class LayoutListInput(ToolInput):
     """Input for layout_list."""
 
     offset: int = Field(default=0, ge=0, description="Zero-based start index for pagination.")
     limit: int = Field(default=50, ge=1, le=200, description="Maximum number of layouts to return.")
 
 
-class LayoutQueryInput(BaseModel):
+class LayoutQueryInput(ToolInput):
     """Input for layout_query (read-only actions)."""
 
     action: LayoutQueryAction = LayoutQueryAction.get_info
@@ -85,7 +85,7 @@ class LayoutQueryInput(BaseModel):
     )
 
 
-class LayoutManageInput(BaseModel):
+class LayoutManageInput(ToolInput):
     """Input for layout_manage — mutating operations only."""
 
     action: LayoutManageAction = Field(
@@ -116,7 +116,7 @@ class LayoutManageInput(BaseModel):
     limit: int = Field(default=50, ge=1, le=200, description="Reserved for future list pagination.")
 
 
-class LayoutIoManageInput(BaseModel):
+class LayoutIoManageInput(ToolInput):
     """Input for layout_io_manage — I/O operations."""
 
     action: LayoutIoManageAction = Field(

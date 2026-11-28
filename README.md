@@ -184,6 +184,12 @@ whether its platform is online. For platform connectivity, use
 `controldesk_platform_discover()` followed by
 `controldesk_platform_query(action="get_connection_state", platform_name=...)`.
 
+All tool inputs reject unknown fields instead of silently ignoring them, so a
+misspelled option such as `dryrun` cannot fall back to a real mutation. Missing
+required fields and invalid values produce MCP tool errors naming the affected
+parameter. Existing defaults and accepted value conversions are unchanged;
+this is not a global strict-type policy.
+
 > **ControlDesk VEOS platform:** When a VEOS platform is configured in the
 > experiment, `controldesk_platform_connect(...)` starts the VEOS process via
 > its command-line interface rather than COM. All subsequent measurement,

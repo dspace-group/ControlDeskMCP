@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -157,7 +157,7 @@ class AutomationAPIVersion(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class PlatformListInput(BaseModel):
+class PlatformListInput(ToolInput):
     """Input for platform_list."""
 
     limit: int = Field(
@@ -173,7 +173,7 @@ class PlatformListInput(BaseModel):
     )
 
 
-class PlatformListRegisteredHardwareInput(BaseModel):
+class PlatformListRegisteredHardwareInput(ToolInput):
     """Input for platform_list_registered_hardware."""
 
     limit: int = Field(
@@ -189,7 +189,7 @@ class PlatformListRegisteredHardwareInput(BaseModel):
     )
 
 
-class PlatformGetInfoInput(BaseModel):
+class PlatformGetInfoInput(ToolInput):
     """Input for platform_get_info."""
 
     platform_name: str = Field(
@@ -199,7 +199,7 @@ class PlatformGetInfoInput(BaseModel):
     )
 
 
-class PlatformAddInput(BaseModel):
+class PlatformAddInput(ToolInput):
     """Input for platform_add."""
 
     platform_type: PlatformType = Field(
@@ -223,7 +223,7 @@ class PlatformAddInput(BaseModel):
     )
 
 
-class PlatformAddRegisteredInput(BaseModel):
+class PlatformAddRegisteredInput(ToolInput):
     """Input for platform_add_registered."""
 
     unique_name: str = Field(
@@ -233,7 +233,7 @@ class PlatformAddRegisteredInput(BaseModel):
     )
 
 
-class PlatformRemoveInput(BaseModel):
+class PlatformRemoveInput(ToolInput):
     """Input for platform_remove."""
 
     platform_name: str = Field(
@@ -243,7 +243,7 @@ class PlatformRemoveInput(BaseModel):
     )
 
 
-class PlatformRegisterHardwareInput(BaseModel):
+class PlatformRegisterHardwareInput(ToolInput):
     """Input for platform_register_hardware."""
 
     platform_type: PlatformType = Field(
@@ -271,7 +271,7 @@ class PlatformRegisterHardwareInput(BaseModel):
     )
 
 
-class PlatformClearRegisteredInput(BaseModel):
+class PlatformClearRegisteredInput(ToolInput):
     """Input for platform_clear_registered."""
 
     confirm: bool = Field(
@@ -294,7 +294,7 @@ class PlatformClearRegisteredInput(BaseModel):
     )
 
 
-class PlatformRefreshConfigurationInput(BaseModel):
+class PlatformRefreshConfigurationInput(ToolInput):
     """Input for platform_refresh_configuration."""
 
     # No parameters — the COM method takes no arguments.
@@ -302,7 +302,7 @@ class PlatformRefreshConfigurationInput(BaseModel):
     pass
 
 
-class PlatformRefreshInterfaceConnectionsInput(BaseModel):
+class PlatformRefreshInterfaceConnectionsInput(ToolInput):
     """Input for platform_refresh_interface_connections."""
 
     force_driver_reset: bool = Field(
@@ -318,7 +318,7 @@ class PlatformRefreshInterfaceConnectionsInput(BaseModel):
     )
 
 
-class PlatformSetEnabledInput(BaseModel):
+class PlatformSetEnabledInput(ToolInput):
     """Input for platform_set_enabled."""
 
     platform_name: str = Field(
@@ -338,7 +338,7 @@ class PlatformSetEnabledInput(BaseModel):
     )
 
 
-class PlatformAddVariableDescriptionInput(BaseModel):
+class PlatformAddVariableDescriptionInput(ToolInput):
     """Input for platform_add_variable_description."""
 
     platform_name: str = Field(
@@ -368,7 +368,7 @@ class PlatformAddVariableDescriptionInput(BaseModel):
     )
 
 
-class PlatformConfigureCalibrationBehaviorInput(BaseModel):
+class PlatformConfigureCalibrationBehaviorInput(ToolInput):
     """Input for platform_configure_calibration_behavior."""
 
     platform_name: str = Field(
@@ -403,7 +403,7 @@ class PlatformConfigureCalibrationBehaviorInput(BaseModel):
     )
 
 
-class PlatformSetApiVersionInput(BaseModel):
+class PlatformSetApiVersionInput(ToolInput):
     """Input for platform_set_api_version."""
 
     version: AutomationAPIVersion = Field(
@@ -414,7 +414,7 @@ class PlatformSetApiVersionInput(BaseModel):
     )
 
 
-class PlatformConfigureTransportInput(BaseModel):
+class PlatformConfigureTransportInput(ToolInput):
     """Input for platform_configure_transport."""
 
     platform_name: str = Field(
@@ -446,7 +446,7 @@ class PlatformConfigureTransportInput(BaseModel):
     )
 
 
-class PlatformListInterfacesInput(BaseModel):
+class PlatformListInterfacesInput(ToolInput):
     """Input for platform_list_interfaces."""
 
     platform_name: str = Field(
@@ -461,7 +461,7 @@ class PlatformListInterfacesInput(BaseModel):
     )
 
 
-class PlatformSelectInterfaceManualInput(BaseModel):
+class PlatformSelectInterfaceManualInput(ToolInput):
     """Input for platform_select_interface_manual."""
 
     platform_name: str = Field(
@@ -489,7 +489,7 @@ class PlatformSelectInterfaceManualInput(BaseModel):
     )
 
 
-class PlatformConnectInput(BaseModel):
+class PlatformConnectInput(ToolInput):
     """Input for platform_connect."""
 
     platform_name: str = Field(
@@ -500,7 +500,7 @@ class PlatformConnectInput(BaseModel):
     )
 
 
-class PlatformDisconnectInput(BaseModel):
+class PlatformDisconnectInput(ToolInput):
     """Input for platform_disconnect."""
 
     platform_name: str = Field(
@@ -510,7 +510,7 @@ class PlatformDisconnectInput(BaseModel):
     )
 
 
-class PlatformGetConnectionStateInput(BaseModel):
+class PlatformGetConnectionStateInput(ToolInput):
     """Input for platform_get_connection_state."""
 
     platform_name: str = Field(
@@ -520,7 +520,7 @@ class PlatformGetConnectionStateInput(BaseModel):
     )
 
 
-class PlatformConfigureInput(BaseModel):
+class PlatformConfigureInput(ToolInput):
     """Input for platform_configure.
 
     All fields except ``platform_name`` are optional — supply only the ones
@@ -616,7 +616,7 @@ class PlatformConfigureInput(BaseModel):
     )
 
 
-class PlatformRenameInput(BaseModel):
+class PlatformRenameInput(ToolInput):
     """Input for platform_rename."""
 
     platform_name: str = Field(
@@ -857,7 +857,7 @@ class PlatformHardwareManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class PlatformQueryInput(BaseModel):
+class PlatformQueryInput(ToolInput):
     """Input for platform_query (read-only actions)."""
 
     action: PlatformQueryAction
@@ -866,7 +866,7 @@ class PlatformQueryInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000)
 
 
-class PlatformManageInput(BaseModel):
+class PlatformManageInput(ToolInput):
     """Consolidated input for platform_manage (mutating actions only)."""
 
     action: PlatformManageAction
@@ -893,7 +893,7 @@ class PlatformManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000)
 
 
-class PlatformHardwareManageInput(BaseModel):
+class PlatformHardwareManageInput(ToolInput):
     """Consolidated input for platform_hardware_manage."""
 
     action: PlatformHardwareManageAction
@@ -906,7 +906,7 @@ class PlatformHardwareManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000)
 
 
-class PlatformAdminManageInput(BaseModel):
+class PlatformAdminManageInput(ToolInput):
     """Consolidated input for platform_admin_manage."""
 
     action: PlatformAdminManageAction

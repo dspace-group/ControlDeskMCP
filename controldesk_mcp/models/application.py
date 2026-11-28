@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Manage-action enums ───────────────────────────────────────────────────────
 
@@ -45,7 +45,7 @@ class MainWindowState(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class AppStartOrAttachInput(BaseModel):
+class AppStartOrAttachInput(ToolInput):
     """Input for start_controldesk."""
 
     controldesk_version: str = Field(
@@ -101,7 +101,7 @@ class AppStartOrAttachInput(BaseModel):
     )
 
 
-class AppSetWindowVisibleInput(BaseModel):
+class AppSetWindowVisibleInput(ToolInput):
     """Input for app_set_window_visible."""
 
     visible: bool = Field(
@@ -110,7 +110,7 @@ class AppSetWindowVisibleInput(BaseModel):
     )
 
 
-class AppSetWindowStateInput(BaseModel):
+class AppSetWindowStateInput(ToolInput):
     """Input for app_set_window_state."""
 
     window_state: MainWindowState = Field(
@@ -122,7 +122,7 @@ class AppSetWindowStateInput(BaseModel):
     )
 
 
-class AppQuitInput(BaseModel):
+class AppQuitInput(ToolInput):
     """Input for stop_controldesk."""
 
     save_all_projects: bool = Field(
@@ -142,7 +142,7 @@ class AppQuitInput(BaseModel):
     )
 
 
-class AppSetWindowPositionInput(BaseModel):
+class AppSetWindowPositionInput(ToolInput):
     """Input for app_set_window_position."""
 
     left: int = Field(
@@ -171,7 +171,7 @@ class AppSetWindowPositionInput(BaseModel):
     )
 
 
-class AppSetFullscreenInput(BaseModel):
+class AppSetFullscreenInput(ToolInput):
     """Input for app_set_fullscreen."""
 
     enabled: bool = Field(
@@ -183,7 +183,7 @@ class AppSetFullscreenInput(BaseModel):
     )
 
 
-class AppGetLogsInput(BaseModel):
+class AppGetLogsInput(ToolInput):
     """Input for app_get_logs."""
 
     newest_first: bool = Field(
@@ -208,7 +208,7 @@ class AppGetLogsInput(BaseModel):
     )
 
 
-class AppWindowManageInput(BaseModel):
+class AppWindowManageInput(ToolInput):
     """Consolidated input for app_window_manage."""
 
     action: AppWindowManageAction = Field(

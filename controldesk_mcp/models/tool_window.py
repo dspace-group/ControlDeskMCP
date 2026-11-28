@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -35,7 +35,7 @@ class ToolWindowState(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class ToolWindowShowInput(BaseModel):
+class ToolWindowShowInput(ToolInput):
     """Input for tool_window_show."""
 
     window_name: str = Field(
@@ -50,7 +50,7 @@ class ToolWindowShowInput(BaseModel):
     )
 
 
-class ToolWindowCloseInput(BaseModel):
+class ToolWindowCloseInput(ToolInput):
     """Input for tool_window_close."""
 
     window_name: str = Field(
@@ -69,7 +69,7 @@ class ToolWindowCloseInput(BaseModel):
     )
 
 
-class ToolWindowGetStateInput(BaseModel):
+class ToolWindowGetStateInput(ToolInput):
     """Input for tool_window_get_state."""
 
     window_name: str = Field(
@@ -80,7 +80,7 @@ class ToolWindowGetStateInput(BaseModel):
     )
 
 
-class ToolWindowSetDockStateInput(BaseModel):
+class ToolWindowSetDockStateInput(ToolInput):
     """Input for tool_window_set_dock_state."""
 
     window_name: str = Field(
@@ -102,7 +102,7 @@ class ToolWindowSetDockStateInput(BaseModel):
     )
 
 
-class ToolWindowCheckExistsInput(BaseModel):
+class ToolWindowCheckExistsInput(ToolInput):
     """Input for tool_window_check_exists."""
 
     window_name: str = Field(
@@ -117,7 +117,7 @@ class ToolWindowCheckExistsInput(BaseModel):
 # ── Response models ───────────────────────────────────────────────────────────
 
 
-class ToolWindowListInput(BaseModel):
+class ToolWindowListInput(ToolInput):
     """Input for tool_window_list."""
 
     limit: int = Field(
@@ -204,7 +204,7 @@ class ToolWindowCheckExistsResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ToolWindowGetGeometryInput(BaseModel):
+class ToolWindowGetGeometryInput(ToolInput):
     """Input for tool_window_get_geometry."""
 
     window_name: str = Field(
@@ -248,7 +248,7 @@ class ToolWindowQueryAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class ToolWindowManageInput(BaseModel):
+class ToolWindowManageInput(ToolInput):
     """Input for tool_window_manage (mutating actions only)."""
 
     action: ToolWindowManageAction
@@ -257,7 +257,7 @@ class ToolWindowManageInput(BaseModel):
     dock_state: Optional[ToolWindowState] = None
 
 
-class ToolWindowQueryInput(BaseModel):
+class ToolWindowQueryInput(ToolInput):
     """Input for tool_window_query (read-only actions)."""
 
     action: ToolWindowQueryAction

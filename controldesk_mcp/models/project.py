@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
@@ -30,7 +30,7 @@ def _validate_abs_path(field_name: str, v: str) -> str:
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class ProjectRootAddInput(BaseModel):
+class ProjectRootAddInput(ToolInput):
     """Input for project_root_add."""
 
     path: str = Field(
@@ -39,7 +39,7 @@ class ProjectRootAddInput(BaseModel):
     )
 
 
-class ProjectRootActivateInput(BaseModel):
+class ProjectRootActivateInput(ToolInput):
     """Input for project_root_activate."""
 
     path: str = Field(
@@ -48,7 +48,7 @@ class ProjectRootActivateInput(BaseModel):
     )
 
 
-class ProjectRootRemoveInput(BaseModel):
+class ProjectRootRemoveInput(ToolInput):
     """Input for project_root_remove."""
 
     path: str = Field(
@@ -57,7 +57,7 @@ class ProjectRootRemoveInput(BaseModel):
     )
 
 
-class ProjectCreateInput(BaseModel):
+class ProjectCreateInput(ToolInput):
     """Input for project_create."""
 
     name: str = Field(
@@ -66,7 +66,7 @@ class ProjectCreateInput(BaseModel):
     )
 
 
-class ProjectOpenInput(BaseModel):
+class ProjectOpenInput(ToolInput):
     """Input for project_open."""
 
     name: str = Field(
@@ -75,7 +75,7 @@ class ProjectOpenInput(BaseModel):
     )
 
 
-class ProjectCloseInput(BaseModel):
+class ProjectCloseInput(ToolInput):
     """Input for project_close."""
 
     save: bool = Field(
@@ -85,7 +85,7 @@ class ProjectCloseInput(BaseModel):
     )
 
 
-class ProjectRemoveInput(BaseModel):
+class ProjectRemoveInput(ToolInput):
     """Input for project_remove."""
 
     name: str = Field(
@@ -99,7 +99,7 @@ class ProjectRemoveInput(BaseModel):
     )
 
 
-class ProjectBackupInput(BaseModel):
+class ProjectBackupInput(ToolInput):
     """Input for project_backup."""
 
     backup_path: str = Field(
@@ -113,7 +113,7 @@ class ProjectBackupInput(BaseModel):
         return _validate_abs_path("backup_path", v)
 
 
-class ProjectOpenFromBackupInput(BaseModel):
+class ProjectOpenFromBackupInput(ToolInput):
     """Input for project_open_from_backup."""
 
     backup_path: str = Field(
@@ -138,7 +138,7 @@ class ProjectOpenFromBackupInput(BaseModel):
     )
 
 
-class ProjectExistsInput(BaseModel):
+class ProjectExistsInput(ToolInput):
     """Input for project_exists."""
 
     name: str = Field(
@@ -147,7 +147,7 @@ class ProjectExistsInput(BaseModel):
     )
 
 
-class ExperimentCreateInput(BaseModel):
+class ExperimentCreateInput(ToolInput):
     """Input for experiment_create."""
 
     name: str = Field(
@@ -163,7 +163,7 @@ class ExperimentCreateInput(BaseModel):
     )
 
 
-class ExperimentActivateInput(BaseModel):
+class ExperimentActivateInput(ToolInput):
     """Input for experiment_activate."""
 
     name: str = Field(
@@ -172,7 +172,7 @@ class ExperimentActivateInput(BaseModel):
     )
 
 
-class ExperimentRemoveInput(BaseModel):
+class ExperimentRemoveInput(ToolInput):
     """Input for experiment_remove."""
 
     name: str = Field(
@@ -186,7 +186,7 @@ class ExperimentRemoveInput(BaseModel):
     )
 
 
-class ExperimentExportInput(BaseModel):
+class ExperimentExportInput(ToolInput):
     """Input for experiment_export."""
 
     export_path: str = Field(
@@ -200,7 +200,7 @@ class ExperimentExportInput(BaseModel):
         return _validate_abs_path("export_path", v)
 
 
-class ExperimentImportInput(BaseModel):
+class ExperimentImportInput(ToolInput):
     """Input for experiment_import."""
 
     import_path: str = Field(
@@ -223,7 +223,7 @@ class ExperimentImportInput(BaseModel):
     )
 
 
-class ExperimentRenameInput(BaseModel):
+class ExperimentRenameInput(ToolInput):
     """Input for experiment_rename."""
 
     new_name: str = Field(
@@ -232,7 +232,7 @@ class ExperimentRenameInput(BaseModel):
     )
 
 
-class ExperimentSaveAsInput(BaseModel):
+class ExperimentSaveAsInput(ToolInput):
     """Input for experiment_save_as."""
 
     new_name: str = Field(
@@ -241,7 +241,7 @@ class ExperimentSaveAsInput(BaseModel):
     )
 
 
-class ProjectConfigureSettingsInput(BaseModel):
+class ProjectConfigureSettingsInput(ToolInput):
     """Input for project_configure_settings."""
 
     auto_save: bool | None = Field(
@@ -277,7 +277,7 @@ class ProjectRootActivateResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectRootListInput(BaseModel):
+class ProjectRootListInput(ToolInput):
     """Input for project_root_list."""
 
     limit: int = Field(
@@ -416,7 +416,7 @@ class ExperimentActivateResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ExperimentListInput(BaseModel):
+class ExperimentListInput(ToolInput):
     """Input for experiment_list."""
 
     limit: int = Field(
@@ -506,7 +506,7 @@ class ProjectConfigureSettingsResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectListInput(BaseModel):
+class ProjectListInput(ToolInput):
     """Input for project_list."""
 
     limit: int = Field(
@@ -533,7 +533,7 @@ class ProjectListResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectListRecentInput(BaseModel):
+class ProjectListRecentInput(ToolInput):
     """Input for project_list_recent."""
 
     limit: int = Field(
@@ -618,7 +618,7 @@ class ExperimentIoManageAction(str, Enum):
 # ── Manage-tool input models ──────────────────────────────────────────────────
 
 
-class ProjectRootManageInput(BaseModel):
+class ProjectRootManageInput(ToolInput):
     """Input for project_root_manage."""
 
     action: ProjectRootManageAction = Field(
@@ -639,7 +639,7 @@ class ProjectRootManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ProjectManageInput(BaseModel):
+class ProjectManageInput(ToolInput):
     """Input for project_manage (core lifecycle operations)."""
 
     action: ProjectManageAction = Field(
@@ -685,7 +685,7 @@ class ProjectManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ProjectBackupManageInput(BaseModel):
+class ProjectBackupManageInput(ToolInput):
     """Input for project_backup_manage."""
 
     action: ProjectBackupManageAction = Field(
@@ -717,7 +717,7 @@ class ProjectBackupManageInput(BaseModel):
     )
 
 
-class ExperimentManageInput(BaseModel):
+class ExperimentManageInput(ToolInput):
     """Input for experiment_manage (core lifecycle operations)."""
 
     action: ExperimentManageAction = Field(
@@ -752,7 +752,7 @@ class ExperimentManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ExperimentIoManageInput(BaseModel):
+class ExperimentIoManageInput(ToolInput):
     """Input for experiment_io_manage (I/O and copy operations)."""
 
     action: ExperimentIoManageAction = Field(

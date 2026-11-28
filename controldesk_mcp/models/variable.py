@@ -13,7 +13,7 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -60,7 +60,7 @@ class VariableReadType(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class VariableFindInput(BaseModel):
+class VariableFindInput(ToolInput):
     """Input for variable_find."""
 
     identifier: str = Field(
@@ -81,7 +81,7 @@ class VariableFindInput(BaseModel):
     )
 
 
-class VariableGetInfoInput(BaseModel):
+class VariableGetInfoInput(ToolInput):
     """Input for variable_get_info."""
 
     variable_name: str = Field(
@@ -90,7 +90,7 @@ class VariableGetInfoInput(BaseModel):
     )
 
 
-class VariableReadScalarInput(BaseModel):
+class VariableReadScalarInput(ToolInput):
     """Input for variable_read_scalar."""
 
     variable_name: str = Field(
@@ -105,7 +105,7 @@ class VariableReadScalarInput(BaseModel):
     )
 
 
-class VariableWriteScalarInput(BaseModel):
+class VariableWriteScalarInput(ToolInput):
     """Input for variable_write_scalar."""
 
     variable_name: str = Field(
@@ -127,7 +127,7 @@ class VariableWriteScalarInput(BaseModel):
     )
 
 
-class VariableReadCurveInput(BaseModel):
+class VariableReadCurveInput(ToolInput):
     """Input for variable_read_curve."""
 
     variable_name: str = Field(
@@ -143,7 +143,7 @@ class VariableReadCurveInput(BaseModel):
     )
 
 
-class VariableWriteCurveInput(BaseModel):
+class VariableWriteCurveInput(ToolInput):
     """Input for variable_write_curve."""
 
     variable_name: str = Field(
@@ -167,7 +167,7 @@ class VariableWriteCurveInput(BaseModel):
     )
 
 
-class VariableReadMapInput(BaseModel):
+class VariableReadMapInput(ToolInput):
     """Input for variable_read_map."""
 
     variable_name: str = Field(
@@ -180,7 +180,7 @@ class VariableReadMapInput(BaseModel):
     )
 
 
-class VariableWriteMapInput(BaseModel):
+class VariableWriteMapInput(ToolInput):
     """Input for variable_write_map."""
 
     variable_name: str = Field(
@@ -207,7 +207,7 @@ class VariableWriteMapInput(BaseModel):
     )
 
 
-class VariableListArrayElementsInput(BaseModel):
+class VariableListArrayElementsInput(ToolInput):
     """Input for variable_list_array_elements."""
 
     variable_name: str = Field(
@@ -227,7 +227,7 @@ class VariableListArrayElementsInput(BaseModel):
     )
 
 
-class VariableReadArrayElementInput(BaseModel):
+class VariableReadArrayElementInput(ToolInput):
     """Input for variable_read_array_element."""
 
     element_path: str = Field(
@@ -242,7 +242,7 @@ class VariableReadArrayElementInput(BaseModel):
     )
 
 
-class VariableWriteArrayElementInput(BaseModel):
+class VariableWriteArrayElementInput(ToolInput):
     """Input for variable_write_array_element."""
 
     element_path: str = Field(
@@ -258,7 +258,7 @@ class VariableWriteArrayElementInput(BaseModel):
     )
 
 
-class VariableListGroupVariablesInput(BaseModel):
+class VariableListGroupVariablesInput(ToolInput):
     """Input for variable_list_group_variables."""
 
     group_path: str = Field(
@@ -282,7 +282,7 @@ class VariableListGroupVariablesInput(BaseModel):
     )
 
 
-class VariableDescriptionListInput(BaseModel):
+class VariableDescriptionListInput(ToolInput):
     """Input for variable_description_list."""
 
     platform_name: str = Field(
@@ -302,7 +302,7 @@ class VariableDescriptionListInput(BaseModel):
     )
 
 
-class VariableDescriptionActivateInput(BaseModel):
+class VariableDescriptionActivateInput(ToolInput):
     """Input for variable_description_activate."""
 
     platform_name: str = Field(
@@ -317,7 +317,7 @@ class VariableDescriptionActivateInput(BaseModel):
     )
 
 
-class VariableDescriptionRemoveInput(BaseModel):
+class VariableDescriptionRemoveInput(ToolInput):
     """Input for variable_description_remove."""
 
     platform_name: str = Field(
@@ -332,7 +332,7 @@ class VariableDescriptionRemoveInput(BaseModel):
     )
 
 
-class VariableReadStringInput(BaseModel):
+class VariableReadStringInput(ToolInput):
     """Input for variable_read_string."""
 
     variable_name: str = Field(
@@ -341,7 +341,7 @@ class VariableReadStringInput(BaseModel):
     )
 
 
-class VariableWriteStringInput(BaseModel):
+class VariableWriteStringInput(ToolInput):
     """Input for variable_write_string."""
 
     variable_name: str = Field(
@@ -357,7 +357,7 @@ class VariableWriteStringInput(BaseModel):
     )
 
 
-class VariableReadInput(BaseModel):
+class VariableReadInput(ToolInput):
     """Input for the consolidated variable_read tool."""
 
     read_type: VariableReadType = Field(
@@ -407,7 +407,7 @@ class VariableWriteSimpleType(str, Enum):
     string = "string"
 
 
-class VariableWriteSimpleInput(BaseModel):
+class VariableWriteSimpleInput(ToolInput):
     """Input for the consolidated variable_write_simple tool."""
 
     write_type: VariableWriteSimpleType = Field(
@@ -685,7 +685,7 @@ class VariableDescriptionManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class VariableWriteInput(BaseModel):
+class VariableWriteInput(ToolInput):
     """Input for the consolidated variable_write tool."""
 
     action: VariableWriteAction
@@ -707,7 +707,7 @@ class VariableWriteInput(BaseModel):
     )
 
 
-class VariableListInput(BaseModel):
+class VariableListInput(ToolInput):
     """Input for the consolidated variable_list tool."""
 
     action: VariableListAction
@@ -717,13 +717,13 @@ class VariableListInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class DataSetManageInput(BaseModel):
+class DataSetManageInput(ToolInput):
     """Input for the consolidated data_set_manage tool."""
 
     action: DataSetManageAction
 
 
-class VariableDescriptionManageInput(BaseModel):
+class VariableDescriptionManageInput(ToolInput):
     """Input for the consolidated variable_description_manage tool."""
 
     action: VariableDescriptionManageAction

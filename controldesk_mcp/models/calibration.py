@@ -11,7 +11,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ class CalibrationPageManageAction(str, Enum):
 # 5-layer pattern requirement that every tool uses a Pydantic BaseModel for input.
 
 
-class CalibrationStartInput(BaseModel):
+class CalibrationStartInput(ToolInput):
     """Input for calibration_start."""
 
     dry_run: bool = Field(
@@ -70,49 +70,49 @@ class CalibrationStartInput(BaseModel):
     )
 
 
-class CalibrationStopInput(BaseModel):
+class CalibrationStopInput(ToolInput):
     """Input for calibration_stop (no parameters required)."""
 
 
-class CalibrationActivateReferencePageInput(BaseModel):
+class CalibrationActivateReferencePageInput(ToolInput):
     """Input for calibration_activate_reference_page (no parameters required)."""
 
 
-class CalibrationActivateWorkingPageInput(BaseModel):
+class CalibrationActivateWorkingPageInput(ToolInput):
     """Input for calibration_activate_working_page (no parameters required)."""
 
 
-class CalibrationRefreshParametersInput(BaseModel):
+class CalibrationRefreshParametersInput(ToolInput):
     """Input for calibration_refresh_parameters (no parameters required)."""
 
 
-class ProposedCalibrationStartInput(BaseModel):
+class ProposedCalibrationStartInput(ToolInput):
     """Input for proposed_calibration_start (no parameters required)."""
 
 
-class ProposedCalibrationStopInput(BaseModel):
+class ProposedCalibrationStopInput(ToolInput):
     """Input for proposed_calibration_stop (no parameters required)."""
 
 
-class ProposedCalibrationApplyInput(BaseModel):
+class ProposedCalibrationApplyInput(ToolInput):
     """Input for proposed_calibration_apply (no parameters required)."""
 
 
-class ProposedCalibrationCancelInput(BaseModel):
+class ProposedCalibrationCancelInput(ToolInput):
     """Input for proposed_calibration_cancel (no parameters required)."""
 
 
-class CalibrationQueryInput(BaseModel):
+class CalibrationQueryInput(ToolInput):
     """Input for calibration_query (read-only actions)."""
 
     action: CalibrationQueryAction = CalibrationQueryAction.get_state
 
 
-class CalibrationGetStateInput(BaseModel):
+class CalibrationGetStateInput(ToolInput):
     """Input for calibration_get_state (no parameters required)."""
 
 
-class CalibrationCopyWorkingPageToReferenceInput(BaseModel):
+class CalibrationCopyWorkingPageToReferenceInput(ToolInput):
     """Input for calibration_copy_working_page_to_reference."""
 
     platform_name: str = Field(
@@ -121,7 +121,7 @@ class CalibrationCopyWorkingPageToReferenceInput(BaseModel):
     )
 
 
-class CalibrationCopyReferencePageToWorkingInput(BaseModel):
+class CalibrationCopyReferencePageToWorkingInput(ToolInput):
     """Input for calibration_copy_reference_page_to_working."""
 
     platform_name: str = Field(
@@ -213,7 +213,7 @@ class CalibrationCopyReferencePageToWorkingResult(DictModelMixin, BaseModel):
 # ── Consolidated manage input models ─────────────────────────────────────────
 
 
-class CalibrationManageInput(BaseModel):
+class CalibrationManageInput(ToolInput):
     """Input for calibration_manage consolidated tool."""
 
     action: CalibrationManageAction = Field(
@@ -224,7 +224,7 @@ class CalibrationManageInput(BaseModel):
     )
 
 
-class ProposedCalibrationManageInput(BaseModel):
+class ProposedCalibrationManageInput(ToolInput):
     """Input for proposed_calibration_manage consolidated tool."""
 
     action: ProposedCalibrationManageAction = Field(
@@ -233,7 +233,7 @@ class ProposedCalibrationManageInput(BaseModel):
     )
 
 
-class CalibrationPageManageInput(BaseModel):
+class CalibrationPageManageInput(ToolInput):
     """Input for calibration_page_manage consolidated tool."""
 
     action: CalibrationPageManageAction = Field(

@@ -11,7 +11,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -144,7 +144,7 @@ class ToolActionEntry(DictModelMixin, BaseModel):
 # ── ODX Database input / result models ─────────────────────────────────────────
 
 
-class DiagAddOdxDirectoryInput(BaseModel):
+class DiagAddOdxDirectoryInput(ToolInput):
     """Input for add_odx_directory action."""
 
     platform_name: str = Field(
@@ -183,7 +183,7 @@ class DiagAddOdxDirectoryResult(DictModelMixin, BaseModel):
     timestamp: str
 
 
-class DiagAddOdxFileInput(BaseModel):
+class DiagAddOdxFileInput(ToolInput):
     """Input for add_file action (ADD-ON db_manage tool)."""
 
     platform_name: str = Field(
@@ -204,7 +204,7 @@ class DiagAddOdxFileResult(DictModelMixin, BaseModel):
     timestamp: str
 
 
-class DiagListOdxFilesInput(BaseModel):
+class DiagListOdxFilesInput(ToolInput):
     """Input for list_odx_files / list_files action."""
 
     platform_name: str = Field(
@@ -224,7 +224,7 @@ class DiagListOdxFilesResult(DictModelMixin, BaseModel):
 # ── Vehicle input / result models ───────────────────────────────────────────────
 
 
-class DiagListVehiclesInput(BaseModel):
+class DiagListVehiclesInput(ToolInput):
     """Input for list_vehicles action."""
 
     platform_name: str = Field(
@@ -241,7 +241,7 @@ class DiagListVehiclesResult(DictModelMixin, BaseModel):
     count: int
 
 
-class DiagSelectVehicleInput(BaseModel):
+class DiagSelectVehicleInput(ToolInput):
     """Input for select_vehicle action."""
 
     platform_name: str = Field(
@@ -265,7 +265,7 @@ class DiagSelectVehicleResult(DictModelMixin, BaseModel):
 # ── Logical link input / result models ─────────────────────────────────────────
 
 
-class DiagListLogicalLinksInput(BaseModel):
+class DiagListLogicalLinksInput(ToolInput):
     """Input for list_logical_links action."""
 
     platform_name: str = Field(
@@ -282,7 +282,7 @@ class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
     count: int
 
 
-class DiagSelectLogicalLinkInput(BaseModel):
+class DiagSelectLogicalLinkInput(ToolInput):
     """Input for select_logical_link action."""
 
     platform_name: str = Field(
@@ -305,7 +305,7 @@ class DiagSelectLogicalLinkResult(DictModelMixin, BaseModel):
     timestamp: str
 
 
-class DiagConfigureLogicalLinkInput(BaseModel):
+class DiagConfigureLogicalLinkInput(ToolInput):
     """Input for configure_logical_link / configure_link action."""
 
     platform_name: str = Field(
@@ -339,7 +339,7 @@ class DiagConfigureLogicalLinkResult(DictModelMixin, BaseModel):
 # ── Interface selection input / result models ───────────────────────────────────
 
 
-class DiagListInterfacesInput(BaseModel):
+class DiagListInterfacesInput(ToolInput):
     """Input for list_interfaces action."""
 
     platform_name: str = Field(
@@ -360,7 +360,7 @@ class DiagListInterfacesResult(DictModelMixin, BaseModel):
     vendors: list[VendorInfo]
 
 
-class DiagSelectInterfaceInput(BaseModel):
+class DiagSelectInterfaceInput(ToolInput):
     """Input for select_interface action."""
 
     platform_name: str = Field(
@@ -400,7 +400,7 @@ class DiagSelectInterfaceResult(DictModelMixin, BaseModel):
 # ── Consolidated action inputs (MAIN tools) ────────────────────────────────────
 
 
-class DiagSetupInput(BaseModel):
+class DiagSetupInput(ToolInput):
     """Consolidated input for controldesk_ecu_diagnostics_setup (MAIN tool).
 
     The *action* field determines which fields are required:
@@ -436,7 +436,7 @@ class DiagSetupInput(BaseModel):
     )
 
 
-class DiagLinkSetupInput(BaseModel):
+class DiagLinkSetupInput(ToolInput):
     """Consolidated input for controldesk_ecu_diagnostics_link_setup (MAIN tool).
 
     The *action* field determines which additional fields are required:
@@ -497,7 +497,7 @@ class DiagLinkSetupInput(BaseModel):
     )
 
 
-class DiagDbManageInput(BaseModel):
+class DiagDbManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_db_manage ADD-ON tool."""
 
     action: DiagDbManageAction = Field(
@@ -514,7 +514,7 @@ class DiagDbManageInput(BaseModel):
     )
 
 
-class DiagVehicleManageInput(BaseModel):
+class DiagVehicleManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_vehicle_manage ADD-ON tool."""
 
     action: DiagVehicleManageAction = Field(
@@ -531,7 +531,7 @@ class DiagVehicleManageInput(BaseModel):
     )
 
 
-class DiagLinkManageInput(BaseModel):
+class DiagLinkManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_link_manage ADD-ON tool."""
 
     action: DiagLinkManageAction = Field(

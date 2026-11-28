@@ -12,7 +12,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -135,7 +135,7 @@ class SignalConnection(DictModelMixin, BaseModel):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class InstrumentListInput(BaseModel):
+class InstrumentListInput(ToolInput):
     """Input for instrument_list."""
 
     offset: int = Field(default=0, ge=0, description="Zero-based start index for pagination.")
@@ -149,7 +149,7 @@ class InstrumentListInput(BaseModel):
     )
 
 
-class InstrumentQueryInput(BaseModel):
+class InstrumentQueryInput(ToolInput):
     """Input for instrument_query (read-only actions)."""
 
     action: InstrumentQueryAction = InstrumentQueryAction.get_info
@@ -160,7 +160,7 @@ class InstrumentQueryInput(BaseModel):
     )
 
 
-class InstrumentManageInput(BaseModel):
+class InstrumentManageInput(ToolInput):
     """Input for instrument_manage — mutating operations only."""
 
     action: InstrumentManageAction = Field(
@@ -223,7 +223,7 @@ class InstrumentManageInput(BaseModel):
     limit: int = Field(default=50, ge=1, le=200, description="Reserved for future list pagination.")
 
 
-class InstrumentSignalManageInput(BaseModel):
+class InstrumentSignalManageInput(ToolInput):
     """Input for instrument_signal_manage — connect/disconnect signals."""
 
     action: InstrumentSignalManageAction = Field(

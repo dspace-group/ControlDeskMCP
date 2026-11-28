@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -41,7 +41,7 @@ class FileRollingType(str, Enum):
 # ── Logger input models ─────────────────────────────────────────────────────────
 
 
-class BusLoggerCreateInput(BaseModel):
+class BusLoggerCreateInput(ToolInput):
     """Input for bus_logger_create."""
 
     logger_name: str = Field(
@@ -76,7 +76,7 @@ class BusLoggerCreateInput(BaseModel):
     )
 
 
-class BusLoggerConfigureInput(BaseModel):
+class BusLoggerConfigureInput(ToolInput):
     """Input for bus_logger_configure."""
 
     logger_name: str = Field(
@@ -147,7 +147,7 @@ class BusLoggerConfigureInput(BaseModel):
     )
 
 
-class BusLoggerStartInput(BaseModel):
+class BusLoggerStartInput(ToolInput):
     """Input for bus_logger_start."""
 
     logger_name: str = Field(
@@ -164,7 +164,7 @@ class BusLoggerStartInput(BaseModel):
     )
 
 
-class BusLoggerStopInput(BaseModel):
+class BusLoggerStopInput(ToolInput):
     """Input for bus_logger_stop."""
 
     logger_name: str = Field(
@@ -181,7 +181,7 @@ class BusLoggerStopInput(BaseModel):
     )
 
 
-class BusLoggerGetStateInput(BaseModel):
+class BusLoggerGetStateInput(ToolInput):
     """Input for bus_logger_get_state."""
 
     logger_name: str = Field(
@@ -198,7 +198,7 @@ class BusLoggerGetStateInput(BaseModel):
     )
 
 
-class BusLoggerListInput(BaseModel):
+class BusLoggerListInput(ToolInput):
     """Input for bus_logger_list."""
 
     system_index: int = Field(
@@ -232,7 +232,7 @@ class BusLoggerListInput(BaseModel):
     )
 
 
-class BusLoggerRemoveInput(BaseModel):
+class BusLoggerRemoveInput(ToolInput):
     """Input for bus_logger_remove."""
 
     logger_name: str = Field(
@@ -249,7 +249,7 @@ class BusLoggerRemoveInput(BaseModel):
     )
 
 
-class BusLoggerClearAllInput(BaseModel):
+class BusLoggerClearAllInput(ToolInput):
     """Input for bus_logger_clear_all."""
 
     system_index: int = Field(
@@ -277,7 +277,7 @@ class BusLoggerClearAllInput(BaseModel):
     )
 
 
-class BusLoggerSetActivatedInput(BaseModel):
+class BusLoggerSetActivatedInput(ToolInput):
     """Input for bus_logger_set_activated."""
 
     logger_name: str = Field(
@@ -301,7 +301,7 @@ class BusLoggerSetActivatedInput(BaseModel):
 # ── Filter input models ─────────────────────────────────────────────────────────
 
 
-class BusFilterCreateInput(BaseModel):
+class BusFilterCreateInput(ToolInput):
     """Input for bus_filter_create."""
 
     filter_name: str = Field(
@@ -328,7 +328,7 @@ class BusFilterCreateInput(BaseModel):
     )
 
 
-class BusFilterConfigureInput(BaseModel):
+class BusFilterConfigureInput(ToolInput):
     """Input for bus_filter_configure."""
 
     filter_name: str = Field(
@@ -370,7 +370,7 @@ class BusFilterConfigureInput(BaseModel):
     )
 
 
-class BusFilterStartInput(BaseModel):
+class BusFilterStartInput(ToolInput):
     """Input for bus_filter_start."""
 
     filter_name: str = Field(
@@ -387,7 +387,7 @@ class BusFilterStartInput(BaseModel):
     )
 
 
-class BusFilterStopInput(BaseModel):
+class BusFilterStopInput(ToolInput):
     """Input for bus_filter_stop."""
 
     filter_name: str = Field(
@@ -404,7 +404,7 @@ class BusFilterStopInput(BaseModel):
     )
 
 
-class BusFilterListInput(BaseModel):
+class BusFilterListInput(ToolInput):
     """Input for bus_filter_list."""
 
     system_index: int = Field(
@@ -438,7 +438,7 @@ class BusFilterListInput(BaseModel):
     )
 
 
-class BusFilterRemoveInput(BaseModel):
+class BusFilterRemoveInput(ToolInput):
     """Input for bus_filter_remove."""
 
     filter_name: str = Field(
@@ -455,7 +455,7 @@ class BusFilterRemoveInput(BaseModel):
     )
 
 
-class BusLoggerRenameInput(BaseModel):
+class BusLoggerRenameInput(ToolInput):
     """Input for bus_logger_rename."""
 
     logger_name: str = Field(
@@ -512,7 +512,7 @@ class BusLoggerManageAction(str, Enum):
     stop = "stop"
 
 
-class BusLoggerQueryInput(BaseModel):
+class BusLoggerQueryInput(ToolInput):
     """Input for bus_logger_query (read-only actions)."""
 
     action: BusLoggerQueryAction = Field(
@@ -536,7 +536,7 @@ class BusLoggerQueryInput(BaseModel):
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusLoggerManageInput(BaseModel):
+class BusLoggerManageInput(ToolInput):
     """Input for bus_logger_manage (mutating actions only: start, stop)."""
 
     action: BusLoggerManageAction = Field(
@@ -567,7 +567,7 @@ class BusLoggerAdminManageAction(str, Enum):
     rename = "rename"
 
 
-class BusLoggerAdminManageInput(BaseModel):
+class BusLoggerAdminManageInput(ToolInput):
     """Input for bus_logger_admin_manage."""
 
     action: BusLoggerAdminManageAction = Field(
@@ -629,7 +629,7 @@ class BusFilterManageAction(str, Enum):
     remove = "remove"
 
 
-class BusFilterManageInput(BaseModel):
+class BusFilterManageInput(ToolInput):
     """Input for bus_filter_manage."""
 
     action: BusFilterManageAction = Field(

@@ -98,6 +98,51 @@ async def test_deferred_measurement_input_rejects_unknown_fields(mode, monkeypat
     service.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock()
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-input-contract")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("app_stop", {"params": {"dryrun": True}})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "dryrun" in text
+    assert "Extra inputs" in text
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+
+
+def test_all_tool_input_models_forbid_unknown_fields():
+    import importlib
+    import inspect
+    import pkgutil
+
+    from pydantic import BaseModel
+
+    import controldesk_mcp.models as models_pkg
+
+    permissive = []
+    for module_info in pkgutil.iter_modules(models_pkg.__path__):
+        module = importlib.import_module(f"{models_pkg.__name__}.{module_info.name}")
+        for name, cls in inspect.getmembers(module, inspect.isclass):
+            if cls.__module__ != module.__name__ or not issubclass(cls, BaseModel) or not name.endswith("Input"):
+                continue
+            if cls.model_config.get("extra") != "forbid":
+                permissive.append(f"{module.__name__}.{name}")
+
+    assert permissive == []
+
+
 class TestErrorEnvelope:
     """ErrorEnvelope construction and Markdown rendering."""
 

@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -42,7 +42,7 @@ class RunState(str, Enum):
 # ── Replay input models ─────────────────────────────────────────────────────────
 
 
-class BusReplayCreateInput(BaseModel):
+class BusReplayCreateInput(ToolInput):
     """Input for bus_replay_create."""
 
     replay_name: str = Field(
@@ -85,7 +85,7 @@ class BusReplayCreateInput(BaseModel):
     )
 
 
-class BusReplayConfigureInput(BaseModel):
+class BusReplayConfigureInput(ToolInput):
     """Input for bus_replay_configure."""
 
     replay_name: str = Field(
@@ -145,7 +145,7 @@ class BusReplayConfigureInput(BaseModel):
     )
 
 
-class BusReplayStartInput(BaseModel):
+class BusReplayStartInput(ToolInput):
     """Input for bus_replay_start."""
 
     replay_name: str = Field(
@@ -172,7 +172,7 @@ class BusReplayStartInput(BaseModel):
     )
 
 
-class BusReplayStopInput(BaseModel):
+class BusReplayStopInput(ToolInput):
     """Input for bus_replay_stop."""
 
     replay_name: str = Field(
@@ -199,7 +199,7 @@ class BusReplayStopInput(BaseModel):
     )
 
 
-class BusReplayGetStateInput(BaseModel):
+class BusReplayGetStateInput(ToolInput):
     """Input for bus_replay_get_state."""
 
     replay_name: str = Field(
@@ -226,7 +226,7 @@ class BusReplayGetStateInput(BaseModel):
     )
 
 
-class BusReplayListInput(BaseModel):
+class BusReplayListInput(ToolInput):
     """Input for bus_replay_list."""
 
     system_index: int = Field(
@@ -260,7 +260,7 @@ class BusReplayListInput(BaseModel):
     )
 
 
-class BusReplayRemoveInput(BaseModel):
+class BusReplayRemoveInput(ToolInput):
     """Input for bus_replay_remove."""
 
     replay_name: str = Field(
@@ -287,7 +287,7 @@ class BusReplayRemoveInput(BaseModel):
     )
 
 
-class BusReplayClearAllInput(BaseModel):
+class BusReplayClearAllInput(ToolInput):
     """Input for bus_replay_clear_all."""
 
     system_index: int = Field(
@@ -315,7 +315,7 @@ class BusReplayClearAllInput(BaseModel):
     )
 
 
-class BusReplaySetActivatedInput(BaseModel):
+class BusReplaySetActivatedInput(ToolInput):
     """Input for bus_replay_set_activated."""
 
     replay_name: str = Field(
@@ -349,7 +349,7 @@ class BusReplaySetActivatedInput(BaseModel):
     )
 
 
-class BusReplayRenameInput(BaseModel):
+class BusReplayRenameInput(ToolInput):
     """Input for bus_replay_rename."""
 
     replay_name: str = Field(
@@ -403,7 +403,7 @@ class BusReplayAdminManageAction(str, Enum):
     rename = "rename"
 
 
-class BusReplayQueryInput(BaseModel):
+class BusReplayQueryInput(ToolInput):
     """Input for bus_replay_query (read-only actions)."""
 
     action: BusReplayQueryAction = Field(
@@ -427,7 +427,7 @@ class BusReplayQueryInput(BaseModel):
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusReplayManageInput(BaseModel):
+class BusReplayManageInput(ToolInput):
     """Input for bus_replay_manage (mutating actions only: start, stop)."""
 
     action: BusReplayManageAction = Field(
@@ -465,7 +465,7 @@ class BusReplayManageInput(BaseModel):
     )
 
 
-class BusReplayAdminManageInput(BaseModel):
+class BusReplayAdminManageInput(ToolInput):
     """Input for bus_replay_admin_manage."""
 
     action: BusReplayAdminManageAction = Field(
