@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
 
 def _utc_now() -> str:
@@ -154,10 +154,15 @@ _PLATFORM_TYPE_NAME: dict[int, str] = {v: k for k, v in _PLATFORM_TYPE_INT.items
 
 def _connection_state_str(raw: Any) -> str:
     """Convert COM ConnectionState integer to a human-readable string."""
-    try:
-        return _CONNECTION_STATE_NAME.get(int(raw), str(raw))
-    except (TypeError, ValueError):
-        return str(raw)
+    return _known_state(raw, _CONNECTION_STATE_NAME) or str(raw)
+
+
+def _known_state(raw: Any, states: dict[int, str]) -> str | None:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return states.get(raw)
+    if isinstance(raw, str) and raw in states.values():
+        return raw
+    return None
 
 
 def _measurement_state_str(raw: Any) -> str:
@@ -177,7 +182,10 @@ def _get_platform(app: Any, platform_name: str) -> Any:
     Raises :class:`BridgePreconditionError` if the platform is not found.
     """
     try:
-        return app.ActiveExperiment.Platforms.Item(platform_name)
+        platform = app.ActiveExperiment.Platforms.Item(platform_name)
+        if platform is None:
+            raise LookupError(platform_name)
+        return platform
     except Exception as exc:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment. "
@@ -1079,37 +1087,98 @@ def select_interface_manual(
 # ── platform_connect ──────────────────────────────────────────────────────────
 
 
+def _read_connection_state(plat: Any, platform_name: str) -> str:
+    try:
+        raw_state = plat.ConnectionState
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
+    state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+    if state is None:
+        raise BridgePreconditionError(
+            f"Cannot establish the connection state of platform '{platform_name}'; no connection change was attempted.",
+            error_code="PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Query the platform connection state in ControlDesk before attempting this operation.",
+        )
+    return state
+
+
+def _require_platform_stopped(plat: Any, platform_name: str) -> None:
+    for property_name, states, active_code in (
+        ("CalibrationState", {0: "Stopped", 1: "Started"}, "PLATFORM_CALIBRATION_ACTIVE"),
+        ("MeasurementState", {0: "Stopped", 1: "Running"}, "PLATFORM_MEASUREMENT_ACTIVE"),
+    ):
+        try:
+            state = _known_state(getattr(plat, property_name), states)
+        except Exception as exc:
+            raise BridgePreconditionError(
+                f"Cannot read {property_name} for platform '{platform_name}'; disconnect was not attempted.",
+                error_code="PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Verify the platform's calibration and measurement states in ControlDesk.",
+            ) from exc
+        if state is None:
+            raise BridgePreconditionError(
+                f"Cannot establish {property_name} for platform '{platform_name}'; disconnect was not attempted.",
+                error_code="PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Verify the platform's calibration and measurement states in ControlDesk.",
+            )
+        if state != "Stopped":
+            raise BridgePreconditionError(
+                f"Cannot disconnect platform '{platform_name}' while {property_name} is {state}.",
+                error_code=active_code,
+                recovery_hint="Stop measurement and online calibration for the platform before disconnecting.",
+            )
+
+
+def _change_connection(plat: Any, platform_name: str, method: str, expected_state: str) -> str:
+    try:
+        getattr(plat, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaExperimentPlatform", method=method)
+        error = BridgeOperationError(
+            f"Platform '{platform_name}' {method} did not return a confirmed result: {mapped}",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+    try:
+        raw_state = plat.ConnectionState
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState")
+        error = BridgeOperationError(
+            f"Platform '{platform_name}' {method} returned, but its connection state could not be read: {mapped}",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+    state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+    if state != expected_state:
+        raise BridgeOperationError(
+            f"Platform '{platform_name}' {method} returned, but {expected_state} was not confirmed.",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+    return state
+
+
 def connect_platform(app: Any, platform_name: str) -> dict[str, Any]:
     """Establish the communication link for the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        connection_state = _connection_state_str(plat.ConnectionState)
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
-    if connection_state != "Disconnected":
-        raise BridgePreconditionError(
-            f"Cannot connect platform '{platform_name}' while its connection state is '{connection_state}'.",
-            error_code="PLATFORM_NOT_DISCONNECTED",
-            recovery_hint=(
-                "Query platform connection state and connect only when the platform is Disconnected. "
-                "Do not repeat Connect while its state is unknown or already connected."
-            ),
-        )
-
-    try:
-        plat.Connect()
-        connection_state = _connection_state_str(plat.ConnectionState)
-        return {
-            "connected": True,
-            "platform_name": platform_name,
-            "connection_state": connection_state,
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="Connect") from exc
+    connection_state = _read_connection_state(plat, platform_name)
+    already_connected = connection_state == "Connected"
+    if not already_connected:
+        connection_state = _change_connection(plat, platform_name, "Connect", "Connected")
+    return {
+        "connected": True,
+        "already_connected": already_connected,
+        "platform_name": platform_name,
+        "connection_state": connection_state,
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_disconnect ───────────────────────────────────────────────────────
@@ -1119,19 +1188,18 @@ def disconnect_platform(app: Any, platform_name: str) -> dict[str, Any]:
     """Release the communication link for the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        plat.Disconnect()
-        connection_state = _connection_state_str(plat.ConnectionState)
-        return {
-            "disconnected": True,
-            "platform_name": platform_name,
-            "connection_state": connection_state,
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="Disconnect") from exc
+    connection_state = _read_connection_state(plat, platform_name)
+    already_disconnected = connection_state == "Disconnected"
+    if not already_disconnected:
+        _require_platform_stopped(plat, platform_name)
+        connection_state = _change_connection(plat, platform_name, "Disconnect", "Disconnected")
+    return {
+        "disconnected": True,
+        "already_disconnected": already_disconnected,
+        "platform_name": platform_name,
+        "connection_state": connection_state,
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_get_connection_state ─────────────────────────────────────────────
@@ -1141,18 +1209,13 @@ def get_connection_state(app: Any, platform_name: str) -> dict[str, Any]:
     """Return the current connection state of the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        state = _connection_state_str(plat.ConnectionState)
-        return {
-            "platform_name": platform_name,
-            "connection_state": state,
-            "is_connected": state == "Connected",
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
+    state = _read_connection_state(plat, platform_name)
+    return {
+        "platform_name": platform_name,
+        "connection_state": state,
+        "is_connected": state == "Connected",
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_configure ───────────────────────────────────────────────────────

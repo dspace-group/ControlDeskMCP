@@ -33,7 +33,7 @@ from controldesk_mcp.com_bridge.domains.platform_com import (
     set_api_version,
     set_platform_enabled,
 )
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -59,6 +59,7 @@ def _make_platform(
     type(plat).Type = PropertyMock(return_value=type_int)
     type(plat).ConnectionState = PropertyMock(return_value=connection_state)
     type(plat).MeasurementState = PropertyMock(return_value=measurement_state)
+    type(plat).CalibrationState = PropertyMock(return_value=0)
     plat.VariableDescriptions = MagicMock()
     type(plat.VariableDescriptions).Count = PropertyMock(return_value=vd_count)
     return plat
@@ -822,24 +823,26 @@ class TestConnectPlatform:
         assert result["connection_state"] == "Connected"
         plat.Connect.assert_called_once()
 
-    def test_does_not_connect_when_platform_is_already_connected(self) -> None:
+    def test_already_connected_is_a_no_op_success(self) -> None:
         plat = _make_platform(name="XCP", connection_state="Connected")
         app = _make_app(platforms=[plat])
 
-        with pytest.raises(BridgePreconditionError) as exc_info:
-            connect_platform(app, "XCP")
+        result = connect_platform(app, "XCP")
 
-        assert exc_info.value.error_code == "PLATFORM_NOT_DISCONNECTED"
+        assert result["connected"] is True
+        assert result["already_connected"] is True
         plat.Connect.assert_not_called()
 
-    def test_does_not_connect_when_connection_state_is_unknown(self) -> None:
-        plat = _make_platform(name="XCP", connection_state="Unknown")
+    @pytest.mark.parametrize("state", ["Unknown", 99, None, True, 0.2, "1"])
+    def test_does_not_connect_when_connection_state_is_unknown(self, state: object) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).ConnectionState = PropertyMock(return_value=state)
         app = _make_app(platforms=[plat])
 
         with pytest.raises(BridgePreconditionError) as exc_info:
             connect_platform(app, "XCP")
 
-        assert exc_info.value.error_code == "PLATFORM_NOT_DISCONNECTED"
+        assert exc_info.value.error_code == "PLATFORM_STATE_UNKNOWN"
         plat.Connect.assert_not_called()
 
     def test_maps_connection_state_read_failure_without_connecting(self) -> None:
@@ -855,15 +858,52 @@ class TestConnectPlatform:
 
     def test_raises_bridge_error_on_com_failure(self) -> None:
         plat = _make_platform(name="XCP")
-        plat.Connect.side_effect = Exception("COM error")
+        plat.Connect.side_effect = Exception(-2147417848, "COM disconnected")
         app = _make_app(platforms=[plat])
-        with pytest.raises(BridgeError):
+        with pytest.raises(BridgeOperationError) as caught:
             connect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert "state" in caught.value.recovery_hint.lower()
+
+    def test_state_read_failure_after_connect_is_not_retryable(self) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).__dict__["ConnectionState"].side_effect = [1, Exception(-2147417848, "COM disconnected")]
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgeOperationError) as caught:
+            connect_platform(app, "XCP")
+
+        plat.Connect.assert_called_once()
+        assert caught.value.error_code == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+
+    def test_unconfirmed_state_after_connect_is_not_success(self) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).__dict__["ConnectionState"].side_effect = [1, 1]
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgeOperationError) as caught:
+            connect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
 
     def test_raises_precondition_when_platform_not_found(self) -> None:
         app = _make_app(platforms=[])
         with pytest.raises(BridgePreconditionError):
             connect_platform(app, "NonExistent")
+
+    def test_null_platform_is_reported_as_not_found(self) -> None:
+        app = _make_app(platforms=[])
+        app.ActiveExperiment.Platforms.Item.side_effect = None
+        app.ActiveExperiment.Platforms.Item.return_value = None
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            connect_platform(app, "NonExistent")
+
+        assert caught.value.error_code == "BRIDGE_PLATFORM_NOT_FOUND"
 
 
 # ── disconnect_platform ───────────────────────────────────────────────────────
@@ -871,7 +911,9 @@ class TestConnectPlatform:
 
 class TestDisconnectPlatform:
     def test_returns_disconnected_true(self) -> None:
-        plat = _make_platform(name="XCP", connection_state="Disconnected")
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        state = type(plat).__dict__["ConnectionState"]
+        plat.Disconnect.side_effect = lambda: setattr(state, "return_value", "Disconnected")
         app = _make_app(platforms=[plat])
         result = disconnect_platform(app, "XCP")
         assert result["disconnected"] is True
@@ -879,11 +921,82 @@ class TestDisconnectPlatform:
         plat.Disconnect.assert_called_once()
 
     def test_raises_bridge_error_on_com_failure(self) -> None:
-        plat = _make_platform(name="XCP")
-        plat.Disconnect.side_effect = Exception("COM error")
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        plat.Disconnect.side_effect = Exception(-2147417848, "COM disconnected")
         app = _make_app(platforms=[plat])
-        with pytest.raises(BridgeError):
+        with pytest.raises(BridgeOperationError) as caught:
             disconnect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+
+    def test_already_disconnected_is_a_no_op_success(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Disconnected")
+        app = _make_app(platforms=[plat])
+
+        result = disconnect_platform(app, "XCP")
+
+        assert result["disconnected"] is True
+        assert result["already_disconnected"] is True
+        plat.Disconnect.assert_not_called()
+
+    def test_unknown_connection_state_blocks_disconnect(self) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).ConnectionState = PropertyMock(return_value=True)
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            disconnect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_STATE_UNKNOWN"
+        plat.Disconnect.assert_not_called()
+
+    @pytest.mark.parametrize("state", [1, 99, None, True])
+    def test_active_or_unknown_calibration_blocks_disconnect(self, state: object) -> None:
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        type(plat).CalibrationState = PropertyMock(return_value=state)
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            disconnect_platform(app, "XCP")
+
+        assert caught.value.error_code == (
+            "PLATFORM_CALIBRATION_ACTIVE" if state == 1 and not isinstance(state, bool) else "PLATFORM_STATE_UNKNOWN"
+        )
+        plat.Disconnect.assert_not_called()
+
+    def test_running_measurement_blocks_disconnect(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Connected", measurement_state="Running")
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            disconnect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_MEASUREMENT_ACTIVE"
+        plat.Disconnect.assert_not_called()
+
+    def test_unreadable_calibration_state_blocks_disconnect(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        type(plat).CalibrationState = PropertyMock(side_effect=RuntimeError("unavailable"))
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            disconnect_platform(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_STATE_UNKNOWN"
+        plat.Disconnect.assert_not_called()
+
+    def test_state_read_failure_after_disconnect_is_not_retryable(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        type(plat).__dict__["ConnectionState"].side_effect = [0, Exception(-2147417848, "COM disconnected")]
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgeOperationError) as caught:
+            disconnect_platform(app, "XCP")
+
+        plat.Disconnect.assert_called_once()
+        assert caught.value.error_code == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
 
 
 # ── get_connection_state ──────────────────────────────────────────────────────
@@ -904,6 +1017,17 @@ class TestGetConnectionState:
         result = get_connection_state(app, "XCP")
         assert result["connection_state"] == "Disconnected"
         assert result["is_connected"] is False
+
+    @pytest.mark.parametrize("state", [None, 99, True, 0.2])
+    def test_unknown_state_is_not_reported_as_connected_or_disconnected(self, state: object) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).ConnectionState = PropertyMock(return_value=state)
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_connection_state(app, "XCP")
+
+        assert caught.value.error_code == "PLATFORM_STATE_UNKNOWN"
 
     def test_raises_precondition_when_platform_not_found(self) -> None:
         app = _make_app(platforms=[])

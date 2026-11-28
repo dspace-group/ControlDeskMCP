@@ -117,7 +117,8 @@ from controldesk_mcp.utils.pagination import paginate
         "be loaded and hardware powered; "
         "VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; "
         "XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. "
-        "After connect, call platform_query(action='get_connection_state') to verify."
+        "An already connected platform returns a no-op success. Unknown connection states are rejected. "
+        "If the operation outcome is uncertain, query platform_query(action='get_connection_state') before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -134,10 +135,11 @@ async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResul
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Releases the communication link between ControlDesk and a specific ECU/platform. "
-        "Must be called after calibration_stop — disconnecting while calibration is running "
-        "will cause data loss. "
-        "Repeated calls are not guaranteed safe; query "
-        "platform_query(action='get_connection_state') before retrying."
+        "Disconnecting can interrupt calibration or measurement. The platform's calibration and measurement "
+        "must be confirmed stopped before a disconnect is attempted; unknown states are rejected. "
+        "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
+        "An already disconnected platform returns a no-op success. If the operation outcome is uncertain, "
+        "query platform_query(action='get_connection_state') before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),

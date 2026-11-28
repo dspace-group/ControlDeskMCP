@@ -765,6 +765,9 @@ class PlatformSelectInterfaceManualResult(DictModelMixin, BaseModel):
 class PlatformConnectResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     connected: bool
+    already_connected: bool = Field(
+        default=False, description="True if the platform was already connected; no call made."
+    )
     platform_name: str
     connection_state: str
     timestamp_utc: str
@@ -773,6 +776,9 @@ class PlatformConnectResult(DictModelMixin, BaseModel):
 class PlatformDisconnectResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     disconnected: bool
+    already_disconnected: bool = Field(
+        default=False, description="True if the platform was already disconnected; no call made."
+    )
     platform_name: str
     connection_state: str
     timestamp_utc: str
