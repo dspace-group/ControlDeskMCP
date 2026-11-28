@@ -280,7 +280,10 @@ class RecorderMainGetStateResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     state: str
     is_running: bool
-    last_recorded_files: list[str] = []
+    last_recorded_files: list[str] = Field(
+        default_factory=list,
+        description="Files from the most recent recording, not the configured output filename.",
+    )
     timestamp_utc: str
 
 

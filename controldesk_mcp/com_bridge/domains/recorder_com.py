@@ -317,32 +317,34 @@ def get_state(app: Any) -> dict[str, Any]:
 
     Transient: always re-obtains the recorder reference from the app.
     Returns: dict with state (Idling/WaitingForTrigger/Running) and is_running
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
-        recorder = app.MeasurementDataManagement.MainRecorder
+        mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "MainRecorder"
+        recorder = mdm.MainRecorder
         if recorder is None:
-            raise BridgeOperationError(
-                "Main recorder is unavailable for the active ControlDesk target.",
-            )
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+        interface, member = "IXaMainRecorder", "State"
         raw_state = recorder.State
         state_str = _parse_recording_state(raw_state)
         is_running = state_str == "Running"
-        last_files: list[str] = []
-        try:
-            base_filename = str(recorder.BaseFileName)
-            if base_filename:
-                last_files = [base_filename]
-        except Exception:
-            pass
+        interface, member = "IXaMainRecorder", "LastRecordedFiles"
+        recorded_files = recorder.LastRecordedFiles
+        if recorded_files is None or isinstance(recorded_files, (str, bytes)):
+            raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
+        last_files = [str(filename) for filename in recorded_files]
         return {
             "state": state_str,
             "is_running": is_running,
             "last_recorded_files": last_files,
             "timestamp_utc": _timestamp_utc(),
         }
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to get recorder state: {exc}") from exc
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Cache management ──────────────────────────────────────────────────────────

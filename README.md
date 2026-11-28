@@ -155,6 +155,8 @@ recording file.
 `controldesk_recorder_signal_manage(action="list_signals")` reports the
 connection path supplied by ControlDesk. If required signal metadata cannot be
 read, the query returns an error instead of guessing its contents.
+`controldesk_recorder_query(action="get_state")` reports files from the most
+recent recording in `last_recorded_files`, not the configured output filename.
 
 The measurement configuration's legacy `platforms_connected` field lists
 measurement-platform names, not connection states. A measurement signal's

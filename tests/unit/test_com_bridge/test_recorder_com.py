@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
-from controldesk_mcp.com_bridge.domains.recorder_com import list_signals
+from controldesk_mcp.com_bridge.domains.recorder_com import get_state, list_signals
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
@@ -76,3 +76,44 @@ def test_list_signals_preserves_path_com_error() -> None:
 def test_list_signals_does_not_fabricate_an_unavailable_item() -> None:
     with pytest.raises(BridgeError, match="Signal at index 0 is unavailable"):
         list_signals(_app_with_signals([None]))
+
+
+@pytest.mark.parametrize("recorded_files", [(), ("first.mf4", "second.mf4")])
+def test_state_reports_last_recorded_files_not_configured_filename(recorded_files: tuple[str, ...]) -> None:
+    recorder = SimpleNamespace(
+        State=0,
+        BaseFileName="configured.mf4",
+        LastRecordedFiles=recorded_files,
+    )
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+    result = get_state(app)
+
+    assert result["state"] == "Idling"
+    assert result["is_running"] is False
+    assert result["last_recorded_files"] == list(recorded_files)
+
+
+def test_state_preserves_last_recorded_files_com_error() -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    recorder = MagicMock(State=0, BaseFileName="configured.mf4")
+    setattr(type(recorder), "LastRecordedFiles", PropertyMock(side_effect=error))
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+    with pytest.raises(BridgeError) as caught:
+        get_state(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == "IXaMainRecorder"
+    assert caught.value.com_method == "LastRecordedFiles"
+
+
+@pytest.mark.parametrize("recorded_files", [None, "not-an-array.mf4"])
+def test_state_rejects_invalid_recorded_files_collection(recorded_files: object) -> None:
+    recorder = SimpleNamespace(State=0, LastRecordedFiles=recorded_files)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+    with pytest.raises(BridgeError, match="invalid LastRecordedFiles collection"):
+        get_state(app)
