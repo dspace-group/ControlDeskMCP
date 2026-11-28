@@ -168,8 +168,8 @@ async def dry_run_start_recorder(
             f"Recorder is already started (state: {state}); call recorder_main_stop before starting again."
             if is_started
             else (
-                "Recorder is idle; a start would be attempted. Measurement and recorder configuration "
-                "must still satisfy their preconditions."
+                "Recorder is idle; a start would be attempted. This preview does not validate recorder "
+                "configuration or determine whether the call will start measurement or online calibration."
             )
         ),
     )

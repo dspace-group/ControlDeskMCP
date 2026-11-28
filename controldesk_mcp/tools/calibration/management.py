@@ -94,7 +94,7 @@ from controldesk_mcp.services import calibration_service
         "Dry-run: set dry_run=True to preview the start — the tool checks whether online "
         "calibration is already running without starting it."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_start(

@@ -77,15 +77,18 @@ from controldesk_mcp.utils.pagination import paginate
         "Starts the main recorder to record sampled signals according to its configuration. "
         "Use with_trigger=True if trigger-based start/stop "
         "conditions are configured — recording will wait for the start trigger to fire. "
-        "Call AFTER measurement_start to ensure buffers are populated and AFTER "
-        "recorder_main_manage(action='configure') to set the output filename. "
-        "Preconditions: measurement must be running; recorder must be configured. "
+        "Configure the recorder and output filename first. The ControlDesk UI's immediate recording "
+        "workflow can start measurement and online calibration according to platform configuration. "
+        "Whether this COM call behaves identically is unverified, so check measurement and calibration "
+        "state as well as recorder state after calling it. Call measurement_start first "
+        "when you need explicit control over measurement timing. "
         "Do not call if recording is already active. Repeated calls are not guaranteed safe; "
         "query recorder_query(action='get_state') before retrying. "
         "The returned state is observed after starting and may be null if unavailable. "
         "If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. "
         "Dry-run: set dry_run=True to check recorder state without starting it. "
-        "Waiting for a trigger counts as already started. Other preconditions are not checked."
+        "Waiting for a trigger counts as already started. The dry-run does not verify whether "
+        "measurement or online calibration can start, or whether the recorder configuration is valid."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),

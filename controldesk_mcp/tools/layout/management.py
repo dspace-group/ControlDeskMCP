@@ -211,7 +211,7 @@ async def layout_manage(
         "to a .cdx file (requires connection_file_path). "
         "Use layout_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
 )
 async def layout_io_manage(

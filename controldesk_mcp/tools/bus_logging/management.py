@@ -125,7 +125,7 @@ async def bus_logger_create(
         + "format options (time axis, bus statistics, continuous ring logging), "
         + "and file rolling (automatic rollover by time or size)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logger_configure(
@@ -150,7 +150,7 @@ async def bus_logger_configure(
         "Use bus_logger_query to query state or list loggers and bus_logger_admin_manage "
         "for admin operations (remove, clear_all, set_activated, rename)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logger_manage(
@@ -391,7 +391,7 @@ async def bus_filter_create(params: BusFilterCreateInput) -> BusFilterCreateResu
         + "Filters can include or exclude specific message IDs or ID ranges "
         + "based on an acceptance mask."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),
 )
 async def bus_filter_configure(

@@ -521,7 +521,9 @@ class TestDryRunStartRecorder:
 
         assert result["would_execute"] is True
         assert result["current_state"]["is_running"] is False
-        assert "preconditions" in result["message"]
+        assert "does not validate" in result["message"]
+        assert "measurement" in result["message"]
+        assert "online calibration" in result["message"]
         assert "would succeed" not in result["message"]
 
     @pytest.mark.asyncio

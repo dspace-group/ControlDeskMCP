@@ -112,7 +112,7 @@ async def bus_monitor_create(
         + "buffer mode (FixedBuffer or RingBuffer), "
         + "and J1939 PGN resolving (CAN only)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_configure(
@@ -309,7 +309,7 @@ async def bus_monitor_query(
         "Optionally provide time_axis: 'ApplicationTime' or 'SyncTime'. "
         "When time_axis is omitted, uses default save behavior."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_save(
@@ -350,7 +350,7 @@ async def bus_monitor_save(
         + "The monitor does not need to be running to load data. "
         + "Use log_file_section=0 for single-session log files; increment for multi-session files."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_load_data(

@@ -131,14 +131,15 @@ from controldesk_mcp.utils.pagination import paginate
     description=(
         "Starts measurement on all connected platforms. The measurement process begins "
         "sampling all configured signals at their specified raster rates into the measurement "
-        "buffer. This must be called BEFORE recorder_main_start to ensure data is being "
-        "buffered. "
+        "buffer. Call this first when you need explicit control over measurement timing; "
+        "The ControlDesk UI may also start measurement when recording starts; whether "
+        "recorder_main_start behaves identically is unverified. "
         "Preconditions: online calibration must be running; at least one platform "
         "must be connected. "
         "Do not call if measurement is already running; repeated calls are not guaranteed safe. "
         "Query measurement_query(action='get_state') before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
 async def measurement_start(params: MeasurementStartInput) -> MeasurementStartResult | ErrorEnvelope:

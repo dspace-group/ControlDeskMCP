@@ -16,6 +16,8 @@ import pytest
 from mcp import Client, ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
+
 # ── Expected inventory (generated from the live server; update intentionally) ──
 
 EXPECTED_TOOLS: frozenset[str] = frozenset(
@@ -241,6 +243,39 @@ class TestToolSurface:
             tool.annotations and tool.annotations.idempotent_hint and tool.output_schema is not None
             for tool in registered_mcp._tool_manager.list_tools()
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_mutating_tools_use_conservative_risk_hints(self, registered_mcp, mode: str) -> None:
+        additive_tools = {
+            "controldesk_bus_filter_create",
+            "controldesk_bus_logger_create",
+            "controldesk_bus_monitor_create",
+            "controldesk_bus_replay_create",
+        }
+        async with Client(registered_mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        mutating_tools = {
+            name: tool for name, tool in tools.items() if tool.annotations and not tool.annotations.read_only_hint
+        }
+
+        assert additive_tools <= mutating_tools.keys()
+        assert all(not tool.annotations.idempotent_hint for tool in mutating_tools.values())
+        assert all(
+            tool.annotations.destructive_hint for name, tool in mutating_tools.items() if name not in additive_tools
+        )
+        assert all(not mutating_tools[name].annotations.destructive_hint for name in additive_tools)
+
+    def test_annotation_defaults_are_pessimistic_for_mutating_tools(self) -> None:
+        mutating = AnnotationInfo(read_only=False)
+        read_only = AnnotationInfo(read_only=True)
+
+        assert mutating["readOnlyHint"] is False
+        assert mutating["destructiveHint"] is True
+        assert mutating["idempotentHint"] is False
+        assert read_only["readOnlyHint"] is True
+        assert read_only["destructiveHint"] is False
+        assert read_only["idempotentHint"] is True
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])

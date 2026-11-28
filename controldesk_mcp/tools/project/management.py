@@ -142,7 +142,7 @@ async def project_list_recent(
         "(use project_root_manage to add one if needed). "
         "Project and experiment tools are available directly; use project_discover for an optional overview."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
 )
 async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnvelope:
@@ -168,7 +168,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
         "'remove' — unregister a root from ControlDesk, files remain on disk (requires path). "
         "For an optional overview, call project_discover; all project tools are directly available."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_ROOTS),
 )
 async def project_root_manage(
@@ -308,7 +308,7 @@ async def project_manage(
         "(requires backup_path; optional: project_name; overwrite must be False). "
         "For an optional overview, call project_discover; all project tools are directly available."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
     lazy_loading=True,
 )
@@ -437,7 +437,7 @@ async def experiment_manage(
         "For create/activate/list/remove/get_info use experiment_manage. "
         "For an optional overview, call project_discover; all project tools are directly available."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
     lazy_loading=True,
 )

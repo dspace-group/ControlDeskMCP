@@ -102,7 +102,7 @@ async def bus_replay_create(
         + "The replay will read frames from the specified log file (ASC or BLF format) "
         + "and transmit them onto the bus according to the selected mode."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_configure(

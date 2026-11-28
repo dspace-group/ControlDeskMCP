@@ -90,7 +90,7 @@ def _to_dict(data):
         + "Dry-run: set dry_run=True to preview the action without quitting or launching; "
         + "unsaved project state may be unavailable."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
 )
 async def start_controldesk(
@@ -192,7 +192,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
         "'set_fullscreen' — enable or disable full-screen mode (requires enabled). "
         "Full-screen differs from Maximized: full-screen removes the window frame entirely."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.WINDOW_MANAGEMENT),
 )
 async def app_window_manage(

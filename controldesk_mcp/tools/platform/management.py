@@ -119,7 +119,7 @@ from controldesk_mcp.utils.pagination import paginate
         "XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. "
         "After connect, call platform_query(action='get_connection_state') to verify."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
 )
 async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResult | ErrorEnvelope:

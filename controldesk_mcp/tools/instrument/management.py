@@ -280,7 +280,7 @@ async def instrument_manage(
         "Use variable_find or variable_discover to find valid variable_path values. "
         "Use instrument_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_SIGNAL),
 )
 async def instrument_signal_manage(
