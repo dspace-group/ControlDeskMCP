@@ -77,6 +77,8 @@ def _to_dict(data):
         "Attempts to attach to the requested or configured ControlDesk version, "
         + "or launch it if an existing instance is unavailable. Product behavior may "
         + "depend on COM registration and other running versions. "
+        + "Set attach_only=True to attach without ever launching or quitting ControlDesk; "
+        + "it cannot be combined with force_version_switch=True. "
         + "This is the entry point for all ControlDesk automation. "
         + "All other tools depend on a successful call to this tool first. "
         + "WARNING: if force_version_switch=True and this MCP server is connected to "

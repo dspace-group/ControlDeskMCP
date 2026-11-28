@@ -2,12 +2,30 @@
 
 from __future__ import annotations
 
+import sys
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
+
+
+class _FakeWin32Client(ModuleType):
+    def __init__(self) -> None:
+        super().__init__("win32com.client")
+        self.GetActiveObject = MagicMock()
+        self.Dispatch = MagicMock()
+
+
+@pytest.fixture
+def fake_win32_client():
+    client = _FakeWin32Client()
+    package = ModuleType("win32com")
+    setattr(package, "client", client)
+    with patch.dict(sys.modules, {"win32com": package, "win32com.client": client}):
+        yield client
 
 
 class TestComConnection:
@@ -33,6 +51,96 @@ class TestComConnection:
             with patch("controldesk_mcp.com_bridge.connection.resolve_prog_id", return_value="CD.App"):
                 with pytest.raises(BridgeConnectionError):
                     conn.connect("")
+
+    def test_attach_only_connects_to_running_object_without_launching(
+        self, fake_win32_client: _FakeWin32Client
+    ) -> None:
+        conn = self._make()
+        app = MagicMock()
+        fake_win32_client.GetActiveObject.return_value = app
+
+        assert conn.connect("2026-B", attach_only=True) is False
+
+        assert conn.get_app() is app
+        fake_win32_client.GetActiveObject.assert_called_once_with("ControlDeskNG.Application.2026-B")
+        fake_win32_client.Dispatch.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("error", "error_code"),
+        [
+            (Exception(-2147221021, "Object unavailable"), "COM_ACTIVE_OBJECT_UNAVAILABLE"),
+            (Exception(-2147312566, "Type library cannot be loaded"), "COM_TYPE_LIBRARY_UNAVAILABLE"),
+        ],
+    )
+    def test_attach_only_lookup_failure_never_launches(
+        self, fake_win32_client: _FakeWin32Client, error: Exception, error_code: str
+    ) -> None:
+        conn = self._make()
+        fake_win32_client.GetActiveObject.side_effect = error
+
+        with pytest.raises(BridgeError) as caught:
+            conn.connect("2026-B", attach_only=True)
+
+        assert caught.value.error_code == error_code
+        assert caught.value.com_method == "GetActiveObject"
+        assert conn.state is ConnectionState.DISCONNECTED
+        fake_win32_client.Dispatch.assert_not_called()
+
+    def test_normal_connect_still_launches_when_running_object_is_unavailable(
+        self, fake_win32_client: _FakeWin32Client
+    ) -> None:
+        conn = self._make()
+        app = MagicMock()
+        fake_win32_client.GetActiveObject.side_effect = Exception(-2147221021, "Object unavailable")
+        fake_win32_client.Dispatch.return_value = app
+
+        assert conn.connect("2026-B") is True
+
+        assert conn.get_app() is app
+        fake_win32_client.Dispatch.assert_called_once_with("ControlDeskNG.Application.2026-B")
+
+    def test_reconnect_after_attach_only_never_launches(self, fake_win32_client: _FakeWin32Client) -> None:
+        conn = self._make(max_retries=2)
+        fake_win32_client.GetActiveObject.side_effect = [
+            MagicMock(),
+            Exception(-2147221021, "Object unavailable"),
+            Exception(-2147221021, "Object unavailable"),
+        ]
+        conn.connect("2026-B", attach_only=True)
+
+        with pytest.raises(BridgeConnectionError):
+            conn.reconnect()
+
+        assert conn.state is ConnectionState.FAILED
+        fake_win32_client.Dispatch.assert_not_called()
+
+    def test_existing_connection_can_be_restricted_to_attach_only_reconnects(
+        self, fake_win32_client: _FakeWin32Client
+    ) -> None:
+        conn = self._make(max_retries=1)
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._prog_id = "ControlDeskNG.Application.2026-B"
+        fake_win32_client.GetActiveObject.side_effect = Exception(-2147221021, "Object unavailable")
+
+        conn.restrict_to_existing("2026-B")
+        with pytest.raises(BridgeConnectionError):
+            conn.reconnect()
+
+        fake_win32_client.Dispatch.assert_not_called()
+
+    @pytest.mark.parametrize("prog_id", ["ControlDeskNG.Application.2026-A", "Unversioned.Application"])
+    def test_restrict_to_existing_rejects_mismatched_or_unknown_version(self, prog_id: str) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._prog_id = prog_id
+
+        with pytest.raises(BridgeError) as caught:
+            conn.restrict_to_existing("2026-B")
+
+        assert caught.value.error_code == "APP_ATTACH_ONLY_VERSION_CONFLICT"
+        assert conn._attach_only is False
 
     # ── disconnect ─────────────────────────────────────────────────────────────
 

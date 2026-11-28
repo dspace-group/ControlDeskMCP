@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeNotInstalledError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeNotInstalledError, BridgePreconditionError
 from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
@@ -49,6 +49,15 @@ def _to_utc_timestamp(epoch_seconds: float) -> str:
     return (
         datetime.fromtimestamp(epoch_seconds, tz=timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     )
+
+
+def _validate_attach_only(params: AppStartOrAttachInput) -> None:
+    if params.attach_only and params.force_version_switch:
+        raise BridgePreconditionError(
+            "attach_only=True cannot be combined with force_version_switch=True.",
+            error_code="APP_ATTACH_ONLY_SWITCH_UNSUPPORTED",
+            recovery_hint="Set force_version_switch=False to attach without launching or quitting ControlDesk.",
+        )
 
 
 def _discover_candidate_log_folders() -> list[Path]:
@@ -120,6 +129,7 @@ async def start_or_attach(
     cfg = get_settings()
     version = params.controldesk_version or cfg.controldesk_version
     try:
+        _validate_attach_only(params)
         if version:
             version = com_bridge.normalize_user_version(version)
 
@@ -137,6 +147,13 @@ async def start_or_attach(
 
             running_version = com_bridge.get_connected_version()
             if running_version and running_version.upper() != version.upper():
+                if params.attach_only:
+                    raise BridgePreconditionError(
+                        f"The MCP server is connected to ControlDesk {running_version}, not {version}. "
+                        "Attach-only cannot quit or switch the connected instance.",
+                        error_code="APP_ATTACH_ONLY_VERSION_CONFLICT",
+                        recovery_hint="Reload only the MCP server to release its connection, then retry attach-only.",
+                    )
                 if not params.force_version_switch:
                     return AppVersionConfirmationRequired(
                         running_version=running_version,
@@ -156,7 +173,7 @@ async def start_or_attach(
                 await com_bridge.dispatch(com_bridge.domains.application_com.quit_application, app)
                 await com_bridge.disconnect_for_switch()
 
-        is_new = await com_bridge.ensure_connected(version)
+        is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
         launched_at: str | None = _now_utc() if is_new else None
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
@@ -222,6 +239,7 @@ async def dry_run_start_or_attach(
     version = params.controldesk_version or cfg.controldesk_version
 
     try:
+        _validate_attach_only(params)
         if version:
             version = com_bridge.normalize_user_version(version)
 
@@ -237,20 +255,50 @@ async def dry_run_start_or_attach(
             )
 
         connected_version = com_bridge.get_connected_version()
-        running_version = connected_version
+        running_version: str | None = connected_version
         if not connected_version:
-            running_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_version)
+            if params.attach_only:
+                running_version = None
+            else:
+                running_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_version)
         version_switch_required = bool(version and connected_version and connected_version.upper() != version.upper())
 
         current_state: dict[str, object] = {
             "requested_version": version or "",
-            "running_version": running_version or "",
+            "running_version": running_version if params.attach_only else running_version or "",
             "connected_version": connected_version or "",
             "version_switch_required": version_switch_required,
+            "attach_only": params.attach_only,
             "force_version_switch": params.force_version_switch,
             "make_visible": params.make_visible,
             "initial_window_state": params.initial_window_state.value,
         }
+
+        if params.attach_only:
+            if version_switch_required:
+                message = (
+                    f"The MCP server is connected to ControlDesk {connected_version}, not {version}. "
+                    "Attach-only cannot quit or switch the connected instance; reload only the MCP server "
+                    "to release its connection before trying the requested version."
+                )
+            elif connected_version:
+                message = f"ControlDesk {connected_version} is already connected; no launch or quit would be attempted."
+            else:
+                target = f"ControlDesk {version}" if version else "the auto-detected installed version"
+                message = (
+                    f"Attach-only would attempt to attach to {target} without launching or quitting ControlDesk. "
+                    "The requested instance's availability will be checked when the operation runs."
+                )
+            if not version_switch_required and params.make_visible:
+                message += " The window may be made visible."
+            return DryRunPreviewResult(
+                tool="controldesk_app_start_or_attach",
+                action="start_or_attach",
+                target=version or running_version or "ControlDesk",
+                would_execute=not version_switch_required,
+                current_state=current_state,
+                message=message,
+            )
 
         if not version_switch_required:
             if connected_version:

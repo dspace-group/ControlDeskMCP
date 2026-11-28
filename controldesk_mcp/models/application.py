@@ -56,6 +56,14 @@ class AppStartOrAttachInput(BaseModel):
         ),
         examples=["2026-A", "2025-B", ""],
     )
+    attach_only: bool = Field(
+        default=False,
+        description=(
+            "If True, only attach to the requested or configured running instance; never launch or quit ControlDesk. "
+            "Cannot be combined with force_version_switch=True. Set make_visible=False to leave the window unchanged."
+        ),
+        examples=[True, False],
+    )
     make_visible: bool = Field(
         default=True,
         description=(
@@ -79,7 +87,7 @@ class AppStartOrAttachInput(BaseModel):
             "quit that connected instance and start the requested or configured version. "
             "Only set to True after the user has explicitly confirmed the switch. "
             "When disconnected, this does not explicitly quit a detected instance; "
-            "starting another version may still affect it."
+            "starting another version may still affect it. Cannot be combined with attach_only=True."
         ),
         examples=[False, True],
     )

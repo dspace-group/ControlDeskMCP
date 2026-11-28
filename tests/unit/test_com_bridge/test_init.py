@@ -74,6 +74,25 @@ class TestStartupShutdown:
         assert newly is False
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("connected", [False, True])
+    async def test_ensure_connected_propagates_attach_only(self, connected: bool) -> None:
+        conn = MagicMock()
+        conn.state = ConnectionState.CONNECTED if connected else ConnectionState.DISCONNECTED
+        bridge._connection = conn
+        future: concurrent.futures.Future[bool | None] = concurrent.futures.Future()
+        future.set_result(None if connected else False)
+        sta = MagicMock()
+        sta.submit.return_value = future
+
+        with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=sta):
+            assert await ensure_connected("2026-B", attach_only=True) is False
+
+        if connected:
+            sta.submit.assert_called_once_with(conn.restrict_to_existing, "2026-B")
+        else:
+            sta.submit.assert_called_once_with(conn.connect, "2026-B", True)
+
+    @pytest.mark.asyncio
     async def test_shutdown_clears_connection(self) -> None:
         bridge._connection = MagicMock()
         future: concurrent.futures.Future[None] = concurrent.futures.Future()

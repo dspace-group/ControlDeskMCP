@@ -148,6 +148,13 @@ instance only when this MCP server is connected to it. When disconnected, the
 tool may attempt to launch another version without explicitly quitting an
 already-running instance. Use its dry run and check unsaved work before
 switching; the preview cannot determine every effect of launching another version.
+To attach without launching or quitting ControlDesk, specify the intended
+`controldesk_version` and set `attach_only=True` and `force_version_switch=False`.
+If the running COM object is unavailable, the tool returns
+`COM_ACTIVE_OBJECT_UNAVAILABLE` instead of launching. Reconnecting an
+attach-only connection also cannot launch an instance. After a server reload,
+first run an attach-only dry run and confirm `current_state.attach_only` is
+`true`; older server processes may ignore the new option.
 Setting `make_visible=False` leaves the window's visibility unchanged. A
 successful start/attach reports the window visibility and state observed after
 the operation; either can be `null` with a warning if it cannot be read.
