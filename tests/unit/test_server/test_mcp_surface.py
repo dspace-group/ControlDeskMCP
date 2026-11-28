@@ -9,6 +9,7 @@ Run without a live ControlDesk installation; no COM connection is made.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 
 import pytest
@@ -149,6 +150,20 @@ def registered_mcp():
     return mcp
 
 
+@pytest.fixture(scope="module")
+def startup_tool_names() -> set[str]:
+    result = subprocess.run(
+        [sys.executable, "-m", "controldesk_mcp.main", "--list-tools"],
+        capture_output=True,
+        check=True,
+        text=True,
+        timeout=30,
+    )
+    lines = result.stdout.splitlines()
+    assert lines and re.fullmatch(r"Tools \(\d+\):", lines[0])
+    return {line.strip() for line in lines[1:]}
+
+
 # ── Tool surface ──────────────────────────────────────────────────────────────
 
 
@@ -157,7 +172,10 @@ class TestToolSurface:
         fresh = MCPServer(name="deferred-tool-validation")
 
         deferred_entries = [
-            (fn, kwargs) for entries in registered_mcp._deferred_addon_tools.values() for fn, kwargs in entries
+            (fn, kwargs)
+            for registry in (registered_mcp._deferred_addon_tools, registered_mcp._activated_tool_registry)
+            for entries in registry.values()
+            for fn, kwargs in entries
         ]
         assert deferred_entries
 
@@ -212,16 +230,16 @@ class TestToolSurface:
         assert len(tool_names) == 93
         assert all(re.fullmatch(r"controldesk_[a-z][a-z0-9_]*_[a-z][a-z0-9_]*", name) for name in tool_names)
 
-    def test_exact_tool_count(self, registered_mcp) -> None:
-        tools = {t.name for t in registered_mcp._tool_manager.list_tools()}
+    def test_exact_tool_count(self, startup_tool_names: set[str]) -> None:
+        tools = startup_tool_names
         assert len(tools) == len(EXPECTED_TOOLS), (
             f"Tool count mismatch: got {len(tools)}, expected {len(EXPECTED_TOOLS)}.\n"
             f"  Added:   {sorted(tools - EXPECTED_TOOLS)}\n"
             f"  Removed: {sorted(EXPECTED_TOOLS - tools)}"
         )
 
-    def test_exact_tool_names(self, registered_mcp) -> None:
-        tools = {t.name for t in registered_mcp._tool_manager.list_tools()}
+    def test_exact_tool_names(self, startup_tool_names: set[str]) -> None:
+        tools = startup_tool_names
         added = tools - EXPECTED_TOOLS
         removed = EXPECTED_TOOLS - tools
         assert not added and not removed, (
