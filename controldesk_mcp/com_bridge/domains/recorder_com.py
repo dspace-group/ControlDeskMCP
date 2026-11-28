@@ -304,6 +304,10 @@ def get_state(app: Any) -> dict[str, Any]:
     """
     try:
         recorder = app.MeasurementDataManagement.MainRecorder
+        if recorder is None:
+            raise BridgeOperationError(
+                "Main recorder is unavailable for the active ControlDesk target.",
+            )
         raw_state = recorder.State
         state_str = _parse_recording_state(raw_state)
         is_running = state_str == "Running"

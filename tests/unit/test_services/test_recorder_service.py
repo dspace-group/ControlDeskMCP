@@ -318,6 +318,18 @@ class TestStopRecorder:
 
 
 class TestGetState:
+    def test_bridge_returns_actionable_error_when_main_recorder_is_unavailable(self) -> None:
+        from types import SimpleNamespace
+
+        from controldesk_mcp.com_bridge.domains.recorder_com import get_state as get_recorder_state
+
+        app = SimpleNamespace(
+            MeasurementDataManagement=SimpleNamespace(MainRecorder=None),
+        )
+
+        with pytest.raises(BridgeOperationError, match="Main recorder is unavailable"):
+            get_recorder_state(app)
+
     @pytest.mark.asyncio
     async def test_returns_state_on_success(self) -> None:
         conn = _make_connected_bridge()
