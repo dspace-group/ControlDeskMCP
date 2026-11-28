@@ -808,12 +808,50 @@ class TestSelectInterfaceManual:
 
 class TestConnectPlatform:
     def test_returns_connected_true(self) -> None:
-        plat = _make_platform(name="XCP", connection_state="Connected")
+        plat = _make_platform(name="XCP", connection_state="Disconnected")
+        connection_state_property = type(plat).__dict__["ConnectionState"]
+
+        def _connect() -> None:
+            connection_state_property.return_value = "Connected"
+
+        plat.Connect.side_effect = _connect
         app = _make_app(platforms=[plat])
         result = connect_platform(app, "XCP")
         assert result["connected"] is True
         assert result["platform_name"] == "XCP"
+        assert result["connection_state"] == "Connected"
         plat.Connect.assert_called_once()
+
+    def test_does_not_connect_when_platform_is_already_connected(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Connected")
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as exc_info:
+            connect_platform(app, "XCP")
+
+        assert exc_info.value.error_code == "PLATFORM_NOT_DISCONNECTED"
+        plat.Connect.assert_not_called()
+
+    def test_does_not_connect_when_connection_state_is_unknown(self) -> None:
+        plat = _make_platform(name="XCP", connection_state="Unknown")
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgePreconditionError) as exc_info:
+            connect_platform(app, "XCP")
+
+        assert exc_info.value.error_code == "PLATFORM_NOT_DISCONNECTED"
+        plat.Connect.assert_not_called()
+
+    def test_maps_connection_state_read_failure_without_connecting(self) -> None:
+        plat = _make_platform(name="XCP")
+        type(plat).__dict__["ConnectionState"].side_effect = Exception("state query failed")
+        app = _make_app(platforms=[plat])
+
+        with pytest.raises(BridgeError) as exc_info:
+            connect_platform(app, "XCP")
+
+        assert getattr(exc_info.value, "com_method", None) == "ConnectionState"
+        plat.Connect.assert_not_called()
 
     def test_raises_bridge_error_on_com_failure(self) -> None:
         plat = _make_platform(name="XCP")

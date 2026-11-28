@@ -1084,6 +1084,20 @@ def connect_platform(app: Any, platform_name: str) -> dict[str, Any]:
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
     try:
+        connection_state = _connection_state_str(plat.ConnectionState)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
+    if connection_state != "Disconnected":
+        raise BridgePreconditionError(
+            f"Cannot connect platform '{platform_name}' while its connection state is '{connection_state}'.",
+            error_code="PLATFORM_NOT_DISCONNECTED",
+            recovery_hint=(
+                "Query platform connection state and connect only when the platform is Disconnected. "
+                "Do not repeat Connect while its state is unknown or already connected."
+            ),
+        )
+
+    try:
         plat.Connect()
         connection_state = _connection_state_str(plat.ConnectionState)
         return {
