@@ -143,8 +143,8 @@ class BridgeUiBlockedError(BridgeError):
         error_code: str = "COM_UI_BLOCKING",
         retryable: bool = True,
         recovery_hint: str = (
-            "Dismiss the open ControlDesk dialog, or set "
-            "Platform.DisplayStatusInformation = False before long operations."
+            "Dismiss the open ControlDesk dialog, verify the current operation state, "
+            "then retry only if the operation is safe to repeat."
         ),
         hresult: int | None = None,
     ) -> None:

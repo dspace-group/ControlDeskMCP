@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
 
 def _utc_now() -> str:
@@ -169,53 +169,119 @@ def add_odx_files_from_directory(
 ) -> dict[str, Any]:
     """Add all ODX files from *directory_path* to the active diagnostics database.
 
-    Also suppresses UI dialogs via GeneralSettings.DisplayStatusInformation = False
-    (required for automation to prevent blocking dialogs).
+    Temporarily suppresses UI dialogs and restores the original setting afterward.
 
-    Returns a dict with keys: platform_name, directory_path, db_name, optimized, timestamp.
+    Returns a dict with keys: platform_name, directory_path, db_name, optimized,
+    timestamp, and warnings.
     """
     plat = _require_diagnostic_platform(app, platform_name)
 
-    # Suppress blocking UI dialogs during automation.
     try:
-        plat.GeneralSettings.DisplayStatusInformation = False
-    except Exception:  # noqa: BLE001
-        pass  # Best-effort; continue if not supported
+        general_settings = plat.GeneralSettings
+        original_display_status_information = general_settings.DisplayStatusInformation
+    except Exception as exc:
+        raise map_com_error(
+            exc,
+            interface="IXaExperimentPlatform.GeneralSettings",
+            method="DisplayStatusInformation",
+        ) from exc
+    if not isinstance(original_display_status_information, bool):
+        raise BridgePreconditionError(
+            "Could not safely preserve GeneralSettings.DisplayStatusInformation; its current value is not Boolean.",
+            error_code="BRIDGE_DIAG_STATUS_SETTING_UNKNOWN",
+            recovery_hint="Verify the Diagnostic2 platform setting manually before retrying ODX setup.",
+        )
 
+    operation_error: BridgeError | None = None
+    restore_error: BridgeError | None = None
+    mutation_started = False
+    result: dict[str, Any] | None = None
     try:
+        general_settings.DisplayStatusInformation = False
         db = _get_active_db(plat, platform_name)
-        db.DatabaseFiles.AddFilesFromDirectory(directory_path)
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsDatabaseFiles", method="AddFilesFromDirectory") from exc
-
-    if db_name:
+        mutation_started = True
         try:
-            db.Name = db_name
+            db.DatabaseFiles.AddFilesFromDirectory(directory_path)
         except Exception as exc:
-            raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Name") from exc
+            raise map_com_error(
+                exc,
+                interface="IXaECUDiagnosticsDatabaseFiles",
+                method="AddFilesFromDirectory",
+            ) from exc
 
-    try:
-        db.OptimizeDatabaseEnabled = optimize
-        db.Update()
+        if db_name:
+            try:
+                db.Name = db_name
+            except Exception as exc:
+                raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Name") from exc
+
+        try:
+            db.OptimizeDatabaseEnabled = optimize
+            db.Update()
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Update") from exc
+
+        try:
+            files_added = int(db.DatabaseFiles.Count)
+        except Exception:  # noqa: BLE001
+            files_added = -1
+
+        result = {
+            "platform_name": platform_name,
+            "directory_path": directory_path,
+            "db_name": db_name or "",
+            "files_added": files_added,
+            "optimized": optimize,
+            "timestamp": _utc_now(),
+            "warnings": [],
+        }
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Update") from exc
+        operation_error = exc if isinstance(exc, BridgeError) else map_com_error(exc)
+    finally:
+        try:
+            general_settings.DisplayStatusInformation = original_display_status_information
+        except Exception as exc:
+            restore_error = map_com_error(
+                exc,
+                interface="IXaExperimentPlatform.GeneralSettings",
+                method="DisplayStatusInformation",
+            )
 
-    # Count files after loading
-    try:
-        files_added = int(db.DatabaseFiles.Count)
-    except Exception:  # noqa: BLE001
-        files_added = -1
+    if operation_error is not None:
+        failure_message = str(operation_error)
+        operation_error.retryable = operation_error.retryable and not mutation_started and restore_error is None
+        if restore_error is not None:
+            failure_message += (
+                f" Restoring the original DisplayStatusInformation setting also failed "
+                f"({restore_error.error_code}): {restore_error}."
+            )
+        operation_error.args = (failure_message,)
+        if mutation_started:
+            operation_error.recovery_hint = (
+                "Check the loaded ODX file list before retrying because the database may have changed."
+            )
+        else:
+            operation_error.recovery_hint = "ODX import was not started; verify the platform setting before retrying."
+        operation_error.recovery_hint += (
+            " Verify GeneralSettings.DisplayStatusInformation is restored to its original value."
+        )
+        if restore_error is not None:
+            operation_error.recovery_hint += " The setting may still be False; restore it manually before continuing."
+        raise operation_error
 
-    return {
-        "platform_name": platform_name,
-        "directory_path": directory_path,
-        "db_name": db_name or "",
-        "files_added": files_added,
-        "optimized": optimize,
-        "timestamp": _utc_now(),
-    }
+    if result is None:
+        raise BridgeError(
+            "ODX setup completed without a result.",
+            error_code="ECU_DIAG_SETUP_RESULT_MISSING",
+            retryable=False,
+            recovery_hint="Query the ODX file list and verify the platform setting before retrying.",
+        )
+    if restore_error is not None:
+        result["warnings"].append(
+            "ODX files were added, but restoring GeneralSettings.DisplayStatusInformation failed "
+            f"({restore_error.error_code}); the setting may remain False. Restore it manually."
+        )
+    return result
 
 
 # ── add_odx_file ──────────────────────────────────────────────────────────────

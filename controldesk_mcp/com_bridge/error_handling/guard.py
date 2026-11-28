@@ -85,8 +85,8 @@ async def com_guard(
             f"'{operation}' timed out after {timeout_ms} ms — ControlDesk may be waiting for user input.",
             error_code="COM_TIMEOUT",
             recovery_hint=(
-                "Dismiss any open ControlDesk dialog, "
-                "or set Platform.DisplayStatusInformation = False before long operations."
+                "Dismiss any open ControlDesk dialog, verify the current operation state, "
+                "then retry only if the operation is safe to repeat."
             ),
         )
         _timeout_exc.correlation_id = corr_id

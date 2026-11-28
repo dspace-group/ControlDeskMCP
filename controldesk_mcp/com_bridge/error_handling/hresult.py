@@ -36,7 +36,7 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         "COM_UI_BLOCKING",
         BridgeUiBlockedError,
         True,
-        "Dismiss the open ControlDesk dialog, or set Platform.DisplayStatusInformation = False before long operations.",
+        "Dismiss the open ControlDesk dialog, verify the operation state, then retry only if safe to repeat.",
     ),
     0x80010108: (
         "COM_DISCONNECTED",

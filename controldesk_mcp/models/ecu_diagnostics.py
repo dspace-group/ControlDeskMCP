@@ -181,6 +181,10 @@ class DiagAddOdxDirectoryResult(DictModelMixin, BaseModel):
     files_added: int
     optimized: bool
     timestamp: str
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Warnings about diagnostic settings that could not be restored after ODX import.",
+    )
 
 
 class DiagAddOdxFileInput(ToolInput):
