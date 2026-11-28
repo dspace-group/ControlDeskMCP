@@ -187,7 +187,7 @@ async def get_configuration(  # noqa: ARG001
 async def start_measurement(
     params: MeasurementStartInput,
 ) -> MeasurementStartResult | ErrorEnvelope:  # noqa: ARG001
-    """Start measurement on all connected platforms."""
+    """Request measurement on all devices."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
@@ -203,7 +203,7 @@ async def start_measurement(
 async def stop_measurement(
     params: MeasurementStopInput,
 ) -> MeasurementStopResult | ErrorEnvelope:  # noqa: ARG001
-    """Stop measurement on all platforms."""
+    """Request measurement stop on all devices."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)

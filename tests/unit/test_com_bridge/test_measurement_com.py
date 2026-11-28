@@ -11,8 +11,138 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     list_recordings,
     list_signals,
     signal_add,
+    start_measurement,
+    stop_measurement,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError
+
+
+def _lifecycle_app(states: list[object], platforms: list[object] | None = None) -> tuple[SimpleNamespace, MagicMock]:
+    mdm = MagicMock()
+    type(mdm).IsMeasuring = PropertyMock(side_effect=states)
+    items = platforms or []
+    collection = SimpleNamespace(Count=len(items), Item=items.__getitem__)
+    app = SimpleNamespace(MeasurementDataManagement=mdm, ActiveExperiment=SimpleNamespace(Platforms=collection))
+    return app, mdm
+
+
+def test_start_reports_only_observed_measuring_platforms() -> None:
+    app, mdm = _lifecycle_app(
+        [False, True],
+        [
+            SimpleNamespace(Name="Running", MeasurementState=1),
+            SimpleNamespace(Name="Stopped", MeasurementState=0),
+        ],
+    )
+
+    result = start_measurement(app)
+
+    mdm.Start.assert_called_once()
+    assert result["started"] is True
+    assert result["platforms_measuring"] == ["Running"]
+    assert "Stopped" in result["warnings"][0]
+
+
+@pytest.mark.parametrize("state", [None, "Unknown", True, 2, 1.0])
+def test_start_does_not_report_unverified_platforms_as_measuring(state: object) -> None:
+    app, mdm = _lifecycle_app([False, True], [SimpleNamespace(Name="Platform", MeasurementState=state)])
+
+    result = start_measurement(app)
+
+    mdm.Start.assert_called_once()
+    assert result["started"] is True
+    assert result["platforms_measuring"] is None
+    assert result["warnings"]
+
+
+def test_start_reports_platform_enumeration_failure() -> None:
+    app, _ = _lifecycle_app([False, True])
+    app.ActiveExperiment = None
+
+    result = start_measurement(app)
+
+    assert result["platforms_measuring"] is None
+    assert result["warnings"]
+
+
+@pytest.mark.parametrize("count", [-1, None, 1.0, True])
+def test_start_reports_invalid_platform_counts_as_unverified(count: object) -> None:
+    app, _ = _lifecycle_app([False, True])
+    app.ActiveExperiment.Platforms.Count = count
+
+    result = start_measurement(app)
+
+    assert result["platforms_measuring"] is None
+    assert result["warnings"]
+
+
+@pytest.mark.parametrize(("method", "initial"), [("start", True), ("stop", False)])
+def test_lifecycle_does_not_repeat_when_already_in_requested_state(method: str, initial: bool) -> None:
+    app, mdm = _lifecycle_app([initial])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == ("MEASUREMENT_ALREADY_RUNNING" if initial else "MEASUREMENT_NOT_RUNNING")
+    assert caught.value.retryable is False
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["start", "stop"])
+@pytest.mark.parametrize("state", [None, "False", 2])
+def test_lifecycle_fails_closed_when_initial_state_is_unknown(method: str, state: object) -> None:
+    app, mdm = _lifecycle_app([state])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == "MEASUREMENT_STATE_UNKNOWN"
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["start", "stop"])
+def test_lifecycle_does_not_mutate_if_initial_state_read_fails(method: str) -> None:
+    error = Exception(-2147417848, "COM disconnected")
+    app, mdm = _lifecycle_app([error])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_method == "IsMeasuring"
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize(("method", "initial"), [("start", False), ("stop", True)])
+@pytest.mark.parametrize("failure", ["mutation", "post_read", "post_unknown", "unconfirmed"])
+def test_lifecycle_unconfirmed_outcome_is_not_retryable(method: str, initial: bool, failure: str) -> None:
+    error = Exception(-2147417848, "COM disconnected")
+    states = [initial, error if failure == "post_read" else None if failure == "post_unknown" else initial]
+    app, mdm = _lifecycle_app(states)
+    if failure == "mutation":
+        getattr(mdm, method.capitalize()).side_effect = error
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == "MEASUREMENT_OPERATION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert "state" in caught.value.recovery_hint.lower()
+    if failure in ("mutation", "post_read"):
+        assert caught.value.hresult == 0x80010108
+    getattr(mdm, method.capitalize()).assert_called_once()
+
+
+def test_stop_confirms_state_on_current_measurement_manager() -> None:
+    start_app, start_mdm = _lifecycle_app([False, True])
+    stop_app, stop_mdm = _lifecycle_app([True, False])
+
+    start_measurement(start_app)
+    result = stop_measurement(stop_app)
+
+    assert result["stopped"] is True
+    stop_mdm.Stop.assert_called_once()
+    start_mdm.Stop.assert_not_called()
 
 
 @pytest.mark.parametrize(

@@ -14,7 +14,6 @@ Provides low-level COM interface wrappers for:
 All functions run on the STA thread via com_bridge.dispatch().
 
 Key considerations:
-- _measurement_data_mgmt is cached from measurement_start to measurement_stop
 - _trigger_rules_cache keyed by rule_name (persistent until removed)
 - _data_loggers_cache keyed by logger_name (persistent until removed)
 """
@@ -24,15 +23,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from controldesk_mcp.com_bridge.domains.platform_com import _MEASUREMENT_STATE_NAME, _known_state
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
 
 # ── Persistent COM references ─────────────────────────────────────────────────
 
-_measurement_data_mgmt: Any = None
 _trigger_rules_cache: dict[str, Any] = {}
 _data_loggers_cache: dict[str, Any] = {}
 
@@ -40,14 +39,6 @@ _data_loggers_cache: dict[str, Any] = {}
 def _timestamp_utc() -> str:
     """Return current UTC timestamp as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _get_mdm(app: Any) -> Any:
-    """Get MeasurementDataManagement from cache or from app."""
-    global _measurement_data_mgmt
-    if _measurement_data_mgmt is None:
-        _measurement_data_mgmt = app.MeasurementDataManagement
-    return _measurement_data_mgmt
 
 
 # ── Tool 1: signal_add ────────────────────────────────────────────────────────
@@ -253,71 +244,7 @@ def get_configuration(app: Any) -> dict[str, Any]:
         raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Buffer") from exc
 
 
-# ── Tool 6: start_measurement ─────────────────────────────────────────────────
-
-
-def start_measurement(app: Any) -> dict[str, Any]:
-    """Start measurement on all connected platforms.
-
-    Caches the MeasurementDataManagement reference for the session.
-
-    Returns: dict with started=True and timestamp
-    Raises: BridgeOperationError on COM error
-    """
-    global _measurement_data_mgmt
-    try:
-        mdm = app.MeasurementDataManagement
-        _measurement_data_mgmt = mdm
-        mdm.Start()
-
-        platforms = []
-        try:
-            for i in range(app.ActiveExperiment.Platforms.Count):
-                p = app.ActiveExperiment.Platforms.Item(i)
-                if p:
-                    platforms.append(str(p.Name))
-        except Exception:
-            pass
-
-        return {
-            "started": True,
-            "platforms_measuring": platforms,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(
-            "Failed to start measurement. Ensure online calibration is running and at least one platform is connected."
-        )
-
-
-# ── Tool 7: stop_measurement ──────────────────────────────────────────────────
-
-
-def stop_measurement(app: Any) -> dict[str, Any]:  # noqa: ARG001
-    """Stop measurement on all platforms.
-
-    Releases the cached MeasurementDataManagement reference.
-
-    Returns: dict with stopped=True and timestamp
-    Raises: BridgeOperationError on COM error
-    """
-    global _measurement_data_mgmt
-    try:
-        mdm = _measurement_data_mgmt
-        if mdm is None:
-            mdm = app.MeasurementDataManagement
-        mdm.Stop()
-        return {
-            "stopped": True,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to stop measurement. Ensure measurement is currently running.")
-    finally:
-        _measurement_data_mgmt = None
-
-
-# ── Tool 8: get_measurement_state ─────────────────────────────────────────────
+# ── Tools 6–8: measurement lifecycle ──────────────────────────────────────────
 
 
 def _measurement_state_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
@@ -328,6 +255,128 @@ def _measurement_state_com_error(exc: Exception, interface: str, method: str) ->
     error.com_interface = interface
     error.com_method = method
     return error
+
+
+def _current_measurement_management(app: Any) -> Any:
+    try:
+        return app.MeasurementDataManagement
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
+
+
+def _is_measuring(mdm: Any) -> bool:
+    try:
+        state_val = mdm.IsMeasuring
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaMeasurementDataManagement", "IsMeasuring") from exc
+
+    if isinstance(state_val, bool):
+        return state_val
+    if type(state_val) is int and state_val in (0, 1, -1):
+        # COM Boolean true can be represented as -1; some wrappers use 1.
+        return state_val != 0
+    raise BridgeOperationError(
+        f"Unrecognized IsMeasuring value: {state_val!r}; expected a Boolean.",
+        error_code="MEASUREMENT_STATE_UNKNOWN",
+        recovery_hint="Verify measurement state in ControlDesk before performing dependent operations.",
+    )
+
+
+def _change_measurement_state(mdm: Any, *, start: bool) -> None:
+    method = "Start" if start else "Stop"
+    if _is_measuring(mdm) == start:
+        raise BridgePreconditionError(
+            f"Measurement is already {'running' if start else 'stopped'}; {method} was not attempted.",
+            error_code="MEASUREMENT_ALREADY_RUNNING" if start else "MEASUREMENT_NOT_RUNNING",
+            recovery_hint="Check measurement, platform, and recorder states before taking further action.",
+        )
+
+    recovery = (
+        "Measurement, calibration, or recording state may have changed or may still change. "
+        "Inspect those states in ControlDesk before retrying."
+    )
+    try:
+        getattr(mdm, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaMeasurementDataManagement", method=method)
+        error = BridgeOperationError(
+            f"Measurement {method} did not return a confirmed result: {mapped}",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
+            hresult=mapped.hresult,
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+
+    try:
+        observed = _is_measuring(mdm)
+    except BridgeError as exc:
+        error = BridgeOperationError(
+            f"Measurement {method} returned, but the resulting state could not be read: {exc}",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
+            hresult=exc.hresult,
+        )
+        error.com_interface, error.com_method = exc.com_interface, exc.com_method
+        raise error from exc
+    if observed != start:
+        raise BridgeOperationError(
+            f"Measurement {method} returned, but the requested state was not confirmed.",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
+        )
+
+
+def _measuring_platforms(app: Any) -> tuple[list[str] | None, list[str]]:
+    measuring: list[str] = []
+    stopped: list[str] = []
+    try:
+        platforms = app.ActiveExperiment.Platforms
+        count = platforms.Count
+        if type(count) is not int or count < 0:
+            raise ValueError(f"Unrecognized platform count: {count!r}.")
+        for index in range(count):
+            platform = platforms.Item(index)
+            name = platform.Name
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"Platform at index {index} has no readable name.")
+            state = _known_state(platform.MeasurementState, _MEASUREMENT_STATE_NAME)
+            if state is None:
+                raise ValueError(f"Measurement state of platform '{name}' is unrecognized.")
+            (measuring if state == "Running" else stopped).append(name)
+    except Exception as exc:
+        _log.warning("Could not verify platform measurement states after Start: %s", exc)
+        return None, [
+            "Measurement was observed running, but individual platform states could not be verified. "
+            "Query platform states; do not retry Start solely because this list is unavailable."
+        ]
+    warnings = []
+    if stopped:
+        warnings.append(
+            f"These platforms were not measuring when checked: {', '.join(stopped)}. "
+            "Query platform states before attempting another start."
+        )
+    return measuring, warnings
+
+
+def start_measurement(app: Any) -> dict[str, Any]:
+    """Request measurement and report observed global and individual platform states."""
+    mdm = _current_measurement_management(app)
+    _change_measurement_state(mdm, start=True)
+    platforms, warnings = _measuring_platforms(app)
+    return {
+        "started": True,
+        "platforms_measuring": platforms,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
+
+
+def stop_measurement(app: Any) -> dict[str, Any]:
+    """Request measurement stop and confirm the observed global state."""
+    mdm = _current_measurement_management(app)
+    _change_measurement_state(mdm, start=False)
+    return {"stopped": True, "timestamp_utc": _timestamp_utc()}
 
 
 def _measurement_configuration_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
@@ -346,28 +395,7 @@ def get_measurement_state(app: Any) -> dict[str, Any]:
     Returns: dict with state, is_measuring, timestamp_utc
     Raises: BridgeError on COM error or an unrecognized state
     """
-    try:
-        mdm = app.MeasurementDataManagement
-    except Exception as exc:
-        raise _measurement_state_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
-
-    try:
-        state_val = mdm.IsMeasuring
-    except Exception as exc:
-        raise _measurement_state_com_error(exc, "IXaMeasurementDataManagement", "IsMeasuring") from exc
-
-    if isinstance(state_val, bool):
-        is_measuring = state_val
-    elif type(state_val) is int and state_val in (0, 1, -1):
-        # COM Boolean true can be represented as -1; some wrappers use 1.
-        is_measuring = state_val != 0
-    else:
-        raise BridgeOperationError(
-            f"Unrecognized IsMeasuring value: {state_val!r}; expected a Boolean.",
-            error_code="MEASUREMENT_STATE_UNKNOWN",
-            recovery_hint="Verify measurement state in ControlDesk before performing dependent operations.",
-        )
-
+    is_measuring = _is_measuring(_current_measurement_management(app))
     return {
         "state": "Measuring" if is_measuring else "NotMeasuring",
         "is_measuring": is_measuring,
@@ -1083,7 +1111,5 @@ def remove_bookmark(app: Any, recording_index: int, bookmark_index: int) -> dict
 
 def clear_cache() -> None:
     """Clear all cached COM references. Called on shutdown."""
-    global _measurement_data_mgmt
-    _measurement_data_mgmt = None
     _trigger_rules_cache.clear()
     _data_loggers_cache.clear()

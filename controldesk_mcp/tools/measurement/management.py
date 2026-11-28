@@ -129,15 +129,13 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_measurement_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts measurement on all connected platforms. The measurement process begins "
-        "sampling all configured signals at their specified raster rates into the measurement "
-        "buffer. Call this first when you need explicit control over measurement timing; "
-        "The ControlDesk UI may also start measurement when recording starts; whether "
-        "recorder_main_start behaves identically is unverified. "
-        "Preconditions: online calibration must be running; at least one platform "
-        "must be connected. "
-        "Do not call if measurement is already running; repeated calls are not guaranteed safe. "
-        "Query measurement_query(action='get_state') before retrying."
+        "Requests measurement on all devices and checks the global state afterward. "
+        "The ControlDesk UI may activate online calibration and prompt for memory synchronization "
+        "when measuring starts; the COM method's behavior is not verified. Check calibration "
+        "and platform states before starting. The measurement signal list should not be empty. "
+        "A running or unknown measurement state prevents a repeat start. The returned platform "
+        "list is an observed snapshot, or null if individual states could not be verified. "
+        "Query measurement and platform states before retrying an unconfirmed operation."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -153,11 +151,11 @@ async def measurement_start(params: MeasurementStartInput) -> MeasurementStartRe
     name="controldesk_measurement_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops measurement on all platforms. All recorders are stopped automatically. "
-        "This should be called AFTER recorder_main_stop to allow final data to be written. "
-        "Preconditions: measurement must be running (started via measurement_start). "
-        "Repeated calls are not guaranteed safe; query measurement_query(action='get_state') "
-        "before retrying."
+        "Requests measurement stop for all devices and checks the global state afterward. "
+        "Stopping measurement in the ControlDesk UI also stops a running recording; "
+        "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
+        "to allow final data to be written. A stopped or unknown measurement state prevents "
+        "a repeat stop. Query measurement and recorder states before retrying an unconfirmed operation."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),

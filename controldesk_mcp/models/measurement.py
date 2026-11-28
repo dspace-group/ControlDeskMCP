@@ -599,14 +599,18 @@ class MeasurementGetConfigurationResult(DictModelMixin, BaseModel):
 
 class MeasurementStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
-    platforms_measuring: list[str] = []
+    started: bool = Field(description="Whether the global measurement state was observed running after the request.")
+    platforms_measuring: list[str] | None = Field(
+        default=None,
+        description="Platforms observed measuring after the start, or null if individual states could not be verified.",
+    )
+    warnings: list[str] = Field(default_factory=list)
     timestamp_utc: str
 
 
 class MeasurementStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
+    stopped: bool = Field(description="Whether the global measurement state was observed stopped after the request.")
     timestamp_utc: str
 
 

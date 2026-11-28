@@ -6,9 +6,13 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
@@ -59,6 +63,68 @@ from controldesk_mcp.models.measurement import (
 
 _TS = "2024-01-01T00:00:00Z"
 _ERROR = ErrorEnvelope(error_code="E001", category="UNKNOWN", message="fail", retryable=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("case", ["partial", "platform_unknown", "start_error", "stop_not_running", "stop_unconfirmed"])
+async def test_measurement_lifecycle_safety_reaches_mcp(mode: str, case: str) -> None:
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.tools.measurement import management  # noqa: F401
+
+    start = case in ("partial", "platform_unknown", "start_error")
+    states = {
+        "partial": [False, True],
+        "platform_unknown": [False, True],
+        "start_error": [False],
+        "stop_not_running": [False],
+        "stop_unconfirmed": [True, True],
+    }[case]
+    mdm = MagicMock()
+    type(mdm).IsMeasuring = PropertyMock(side_effect=states)
+    if case == "start_error":
+        mdm.Start.side_effect = Exception(-2147417848, "COM disconnected")
+    platforms = [
+        SimpleNamespace(Name="Running", MeasurementState=1),
+        SimpleNamespace(Name="Other", MeasurementState=99 if case == "platform_unknown" else 0),
+    ]
+    app = SimpleNamespace(
+        MeasurementDataManagement=mdm,
+        ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Count=2, Item=platforms.__getitem__)),
+    )
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    action = "start" if start else "stop"
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            result = await client.call_tool(f"controldesk_measurement_{action}", {"params": {}})
+
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    if case in ("partial", "platform_unknown"):
+        assert not result.is_error
+        assert result.structured_content is not None
+        payload = result.structured_content["result"]
+        assert payload["started"] is True
+        assert payload["platforms_measuring"] == (["Running"] if case == "partial" else None)
+        assert payload["warnings"]
+    else:
+        assert result.is_error
+        text = result.content[0].text
+        payload = json.loads(text[text.index("{") :])
+        assert payload["error_code"] == (
+            "MEASUREMENT_NOT_RUNNING" if case == "stop_not_running" else "MEASUREMENT_OPERATION_OUTCOME_UNKNOWN"
+        )
+        assert payload["retryable"] is False
+        if case == "stop_not_running":
+            mdm.Stop.assert_not_called()
+        else:
+            getattr(mdm, action.capitalize()).assert_called_once()
 
 
 def _patch_svc(method: str, *, return_value):
