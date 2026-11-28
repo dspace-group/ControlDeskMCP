@@ -112,9 +112,11 @@ async def recorder_main_start(
         "attribution is unavailable. If post-stop metadata cannot be read, stopped remains true "
         "and warnings explain the uncertainty; do not retry blindly. "
         "Dry-run: set dry_run=True to check whether the recorder has started, "
-        "including whether it is waiting for a trigger, without stopping it."
+        "including whether it is waiting for a trigger, without stopping it. "
+        "Repeated calls are not guaranteed safe; query recorder_query(action='get_state') "
+        "before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_main_stop(
@@ -141,7 +143,7 @@ async def recorder_main_stop(
         "Use recorder_discover to get recorder state (recorder_query) and to access "
         "signal management and export/import operations."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_main_manage(

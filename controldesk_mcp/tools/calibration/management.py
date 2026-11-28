@@ -116,10 +116,11 @@ async def calibration_start(
         "After this call, variable read/write operations are no longer possible until "
         "calibration_start is called again. "
         "Call this tool before platform_disconnect and before closing the project. "
-        "It is safe to call even when measurement is still running — ControlDesk stops "
-        "measurement automatically when calibration is stopped."
+        "Stopping calibration also stops measurement; finish any active recording and "
+        "measurement first if their data must be retained. Repeated calls are not "
+        "guaranteed safe; query calibration_query(action='get_state') before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResult | ErrorEnvelope:
@@ -144,7 +145,7 @@ async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResul
         "Use calibration_discover to query calibration state (calibration_query). "
         "Use calibration_start/stop to control online calibration."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_manage(

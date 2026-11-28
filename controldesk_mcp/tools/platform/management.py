@@ -136,9 +136,10 @@ async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResul
         "Releases the communication link between ControlDesk and a specific ECU/platform. "
         "Must be called after calibration_stop — disconnecting while calibration is running "
         "will cause data loss. "
-        "Disconnecting an already-disconnected platform is a safe no-op (idempotent)."
+        "Repeated calls are not guaranteed safe; query "
+        "platform_query(action='get_connection_state') before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
 )
 async def platform_disconnect(
@@ -173,7 +174,7 @@ async def platform_disconnect(
         "For admin operations (remove, rename, set_enabled) use platform_admin_manage. "
         "For hardware registry operations use platform_hardware_manage."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
 )
 async def platform_manage(

@@ -426,7 +426,7 @@ async def variable_list(
         "of factory calibration; use for comparison only; writes are not supported. "
         "Preconditions: online calibration must be running; variable description must be loaded."
     ),
-    annotations=AnnotationInfo(read_only=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PAGE_MANAGEMENT),
 )
 async def data_set_manage(

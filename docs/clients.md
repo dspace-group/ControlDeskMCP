@@ -65,6 +65,12 @@ contracts, not certification against every client release. The complete tool
 list is available at startup and remains stable, so clients do not need to
 process runtime tool-list changes.
 
+Risk annotations are hints to clients, not access controls. Some clients may
+ask for confirmation before state-changing operations. A non-idempotent hint
+means repeated calls are not guaranteed safe; query the relevant state before
+retrying a stop or disconnect. Local HTTP is not authenticated, so other local
+processes can also invoke its tools.
+
 ---
 
 ## Prerequisites

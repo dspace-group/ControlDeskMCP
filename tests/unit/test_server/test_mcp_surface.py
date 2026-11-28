@@ -13,7 +13,7 @@ import subprocess
 import sys
 
 import pytest
-from mcp import ClientSession, StdioServerParameters
+from mcp import Client, ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 # ── Expected inventory (generated from the live server; update intentionally) ──
@@ -241,6 +241,45 @@ class TestToolSurface:
             tool.annotations and tool.annotations.idempotent_hint and tool.output_schema is not None
             for tool in registered_mcp._tool_manager.list_tools()
         )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_reviewed_risky_tools_publish_conservative_hints(self, registered_mcp, mode) -> None:
+        destructive_tools = {
+            "controldesk_calibration_manage",
+            "controldesk_calibration_stop",
+            "controldesk_ecu_diagnostics_link_manage",
+            "controldesk_ecu_diagnostics_link_setup",
+            "controldesk_ecu_diagnostics_setup",
+            "controldesk_ecu_diagnostics_vehicle_manage",
+            "controldesk_measurement_stop",
+            "controldesk_platform_disconnect",
+            "controldesk_platform_manage",
+            "controldesk_recorder_main_manage",
+            "controldesk_recorder_main_stop",
+            "controldesk_variable_data_set_manage",
+        }
+        retry_queries = {
+            "controldesk_calibration_stop": "calibration_query",
+            "controldesk_measurement_stop": "measurement_query",
+            "controldesk_platform_disconnect": "platform_query",
+            "controldesk_recorder_main_stop": "recorder_query",
+        }
+
+        async with Client(registered_mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+        missing_destructive_hints = {
+            name
+            for name in destructive_tools
+            if not tools[name].annotations or not tools[name].annotations.destructive_hint
+        }
+        assert not missing_destructive_hints
+        for name, query in retry_queries.items():
+            assert tools[name].annotations.idempotent_hint is False
+            assert query in tools[name].description
+            assert "retr" in tools[name].description.lower()
+        assert tools["controldesk_variable_data_set_manage"].annotations.idempotent_hint is False
 
     def test_exact_tool_count(self, startup_tool_names: set[str]) -> None:
         tools = startup_tool_names

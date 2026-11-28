@@ -126,9 +126,11 @@ async def measurement_start(params: MeasurementStartInput) -> object:
     description=(
         "Stops measurement on all platforms. All recorders are stopped automatically. "
         "This should be called AFTER recorder_main_stop to allow final data to be written. "
-        "Preconditions: measurement must be running (started via measurement_start)."
+        "Preconditions: measurement must be running (started via measurement_start). "
+        "Repeated calls are not guaranteed safe; query measurement_query(action='get_state') "
+        "before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
 async def measurement_stop(params: MeasurementStopInput) -> object:

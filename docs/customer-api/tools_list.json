@@ -232,7 +232,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -631,7 +631,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -884,7 +884,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -1359,7 +1359,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -1665,7 +1665,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -1933,7 +1933,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -2310,7 +2310,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -2752,7 +2752,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -3149,7 +3149,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -3469,7 +3469,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -3787,7 +3787,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -4124,7 +4124,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -4506,7 +4506,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -4824,7 +4824,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -5184,7 +5184,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -5630,7 +5630,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -5975,7 +5975,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -6281,7 +6281,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -6707,7 +6707,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -7060,7 +7060,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -7380,7 +7380,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -7780,7 +7780,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -8127,7 +8127,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -8455,7 +8455,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -8589,7 +8589,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -8720,7 +8720,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -8929,7 +8929,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -9160,7 +9160,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -9302,7 +9302,7 @@
     },
     {
       "name": "controldesk_calibration_stop",
-      "description": "Stops online calibration on all platforms in the active experiment. After this call, variable read/write operations are no longer possible until calibration_start is called again. Call this tool before platform_disconnect and before closing the project. It is safe to call even when measurement is still running — ControlDesk stops measurement automatically when calibration is stopped.",
+      "description": "Stops online calibration on all platforms in the active experiment. After this call, variable read/write operations are no longer possible until calibration_start is called again. Call this tool before platform_disconnect and before closing the project. Stopping calibration also stops measurement; finish any active recording and measurement first if their data must be retained. Repeated calls are not guaranteed safe; query calibration_query(action='get_state') before retrying.",
       "inputSchema": {
         "$defs": {
           "CalibrationStopInput": {
@@ -9341,7 +9341,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -9469,8 +9469,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -9598,7 +9598,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -10146,7 +10146,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -10348,7 +10348,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -10743,7 +10743,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -10984,7 +10984,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -10995,7 +10995,7 @@
     },
     {
       "name": "controldesk_ecu_diagnostics_setup",
-      "description": "Configures the ODX diagnostic database for a Diagnostic2 platform. Set 'action' to specify what to do: 'add_odx_directory' — add all ODX files from a directory to ActiveDiagnosticsDatabase (requires platform_name, directory_path; optional db_name, optimize). Also suppresses blocking UI dialogs via GeneralSettings.DisplayStatusInformation = False. 'list_odx_files' — list currently loaded ODX file paths (requires platform_name). Prerequisite: platform_manage(action='add', platform_type='Diagnostic2') must have been called first to create the platform.",
+      "description": "Configures the ODX diagnostic database for a Diagnostic2 platform. Set 'action' to specify what to do: 'add_odx_directory' — add all ODX files from a directory to ActiveDiagnosticsDatabase (requires platform_name, directory_path; optional db_name, optimize). Attempts to suppress blocking UI dialogs via GeneralSettings.DisplayStatusInformation = False; this setting is not restored and may remain changed even if the operation fails. The database name and optimization setting may also be updated. 'list_odx_files' — list currently loaded ODX file paths (requires platform_name). Prerequisite: platform_manage(action='add', platform_type='Diagnostic2') must have been called first to create the platform.",
       "inputSchema": {
         "$defs": {
           "DiagSetupAction": {
@@ -11153,7 +11153,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -11284,7 +11284,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -11413,7 +11413,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -11577,7 +11577,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -11711,7 +11711,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -12265,7 +12265,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -12703,7 +12703,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -13048,7 +13048,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -13424,7 +13424,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -13719,7 +13719,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -14020,7 +14020,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -14444,7 +14444,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -15410,7 +15410,7 @@
     },
     {
       "name": "controldesk_measurement_stop",
-      "description": "Stops measurement on all platforms. All recorders are stopped automatically. This should be called AFTER recorder_main_stop to allow final data to be written. Preconditions: measurement must be running (started via measurement_start).",
+      "description": "Stops measurement on all platforms. All recorders are stopped automatically. This should be called AFTER recorder_main_stop to allow final data to be written. Preconditions: measurement must be running (started via measurement_start). Repeated calls are not guaranteed safe; query measurement_query(action='get_state') before retrying.",
       "inputSchema": {
         "$defs": {
           "MeasurementStopInput": {
@@ -15434,8 +15434,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -15726,7 +15726,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -15981,7 +15981,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -16149,7 +16149,7 @@
     },
     {
       "name": "controldesk_platform_disconnect",
-      "description": "Releases the communication link between ControlDesk and a specific ECU/platform. Must be called after calibration_stop — disconnecting while calibration is running will cause data loss. Disconnecting an already-disconnected platform is a safe no-op (idempotent).",
+      "description": "Releases the communication link between ControlDesk and a specific ECU/platform. Must be called after calibration_stop — disconnecting while calibration is running will cause data loss. Repeated calls are not guaranteed safe; query platform_query(action='get_connection_state') before retrying.",
       "inputSchema": {
         "$defs": {
           "PlatformDisconnectInput": {
@@ -16187,7 +16187,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -16344,8 +16344,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -16569,7 +16569,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -17224,7 +17224,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -17560,7 +17560,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -17641,7 +17641,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -18019,7 +18019,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -18230,7 +18230,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -18533,7 +18533,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -18904,7 +18904,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -19256,7 +19256,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -19565,7 +19565,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -20010,7 +20010,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -20259,7 +20259,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -20580,7 +20580,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -20867,7 +20867,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -21232,7 +21232,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -21441,7 +21441,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -21550,7 +21550,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -21750,7 +21750,7 @@
     },
     {
       "name": "controldesk_recorder_main_stop",
-      "description": "Stops the main recorder. Call this BEFORE measurement_stop to ensure all buffered data is written to disk. Preconditions: recording must be active (recorder_main_start was called). The most recently recorded files may predate this stop; output_files is null when attribution is unavailable. If post-stop metadata cannot be read, stopped remains true and warnings explain the uncertainty; do not retry blindly. Dry-run: set dry_run=True to check whether the recorder has started, including whether it is waiting for a trigger, without stopping it.",
+      "description": "Stops the main recorder. Call this BEFORE measurement_stop to ensure all buffered data is written to disk. Preconditions: recording must be active (recorder_main_start was called). The most recently recorded files may predate this stop; output_files is null when attribution is unavailable. If post-stop metadata cannot be read, stopped remains true and warnings explain the uncertainty; do not retry blindly. Dry-run: set dry_run=True to check whether the recorder has started, including whether it is waiting for a trigger, without stopping it. Repeated calls are not guaranteed safe; query recorder_query(action='get_state') before retrying.",
       "inputSchema": {
         "$defs": {
           "RecorderMainStopInput": {
@@ -21828,7 +21828,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -22018,8 +22018,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -22067,7 +22067,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -22306,7 +22306,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -22645,7 +22645,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -22928,7 +22928,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -23204,7 +23204,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -23490,7 +23490,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -23748,7 +23748,7 @@
             "type": "object"
           },
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -23879,8 +23879,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -23971,7 +23971,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -24338,7 +24338,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -24612,7 +24612,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -24925,7 +24925,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
@@ -25432,7 +25432,7 @@
       "outputSchema": {
         "$defs": {
           "ErrorEnvelope": {
-            "description": "Structured error payload for failed tool calls. Rendered as Markdown for the LLM.",
+            "description": "Structured error payload; also supports Markdown rendering for human display.",
             "properties": {
               "error_code": {
                 "description": "Machine-readable error code, e.g. 'COM_DISCONNECTED'.",

@@ -87,13 +87,15 @@ from controldesk_mcp.services import ecu_diagnostics_service
         "Set 'action' to specify what to do: "
         "'add_odx_directory' — add all ODX files from a directory to "
         "ActiveDiagnosticsDatabase (requires platform_name, directory_path; "
-        "optional db_name, optimize). Also suppresses blocking UI dialogs "
-        "via GeneralSettings.DisplayStatusInformation = False. "
+        "optional db_name, optimize). Attempts to suppress blocking UI dialogs "
+        "via GeneralSettings.DisplayStatusInformation = False; this setting is not "
+        "restored and may remain changed even if the operation fails. The database "
+        "name and optimization setting may also be updated. "
         "'list_odx_files' — list currently loaded ODX file paths (requires platform_name). "
         "Prerequisite: platform_manage(action='add', platform_type='Diagnostic2') must have "
         "been called first to create the platform."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
 )
 async def ecu_diagnostics_setup(
@@ -144,7 +146,7 @@ async def ecu_diagnostics_setup(
         "link_name, vendor_name, interface_name; optional channel_index). "
         "Prerequisite: an ODX database must be loaded via ecu_diagnostics_setup first."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
 )
 async def ecu_diagnostics_link_setup(
@@ -315,7 +317,7 @@ async def ecu_diagnostics_db_manage(
         "vehicle_name). "
         "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.VEHICLE_MANAGEMENT),
 )
 async def ecu_diagnostics_vehicle_manage(
@@ -359,7 +361,7 @@ async def ecu_diagnostics_vehicle_manage(
         "link_name, vendor_name, interface_name; optional channel_index). "
         "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
 )
 async def ecu_diagnostics_link_manage(
