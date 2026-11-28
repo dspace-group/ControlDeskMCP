@@ -99,7 +99,7 @@ class MCPServer(_MCPServer):
         name=None,
         title=None,
         description=None,
-        annotations=AnnotationInfo,
+        annotations=AnnotationInfo(),
         icons=None,
         meta=None,
         structured_output=None,

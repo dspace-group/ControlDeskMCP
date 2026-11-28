@@ -15,6 +15,8 @@ import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
+from controldesk_mcp.server.server import MCPServer
+
 # ── Expected inventory (generated from the live server; update intentionally) ──
 
 EXPECTED_TOOLS: frozenset[str] = frozenset(
@@ -151,6 +153,26 @@ def registered_mcp():
 
 
 class TestToolSurface:
+    def test_every_deferred_tool_can_be_registered(self, registered_mcp) -> None:
+        fresh = MCPServer(name="deferred-tool-validation")
+
+        deferred_entries = [
+            (fn, kwargs) for entries in registered_mcp._deferred_addon_tools.values() for fn, kwargs in entries
+        ]
+        assert deferred_entries
+
+        for fn, kwargs in deferred_entries:
+            annotations = kwargs["annotations"]
+            assert isinstance(annotations, dict)
+            assert not isinstance(annotations, type)
+            assert {
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            }.issubset(annotations)
+            fresh.tool(**kwargs)(fn)
+
     @pytest.mark.asyncio
     async def test_state_queries_available_before_and_after_discovery(self) -> None:
         params = StdioServerParameters(command=sys.executable, args=["-m", "controldesk_mcp.main"])
