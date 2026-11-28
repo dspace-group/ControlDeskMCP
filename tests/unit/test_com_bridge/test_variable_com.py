@@ -29,7 +29,7 @@ from controldesk_mcp.com_bridge.domains.variable_com import (
     write_scalar_variable,
     write_string_variable,
 )
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -45,6 +45,7 @@ def _make_identifier(
     type(ident).Path = PropertyMock(return_value=path)
     type(ident).URI = PropertyMock(return_value=f"dspace://XCP/{path}")
     type(ident).RasterName = PropertyMock(return_value="")
+    type(ident).PlatformName = PropertyMock(return_value="XCP")
     plat = MagicMock()
     type(plat).Name = PropertyMock(return_value="XCP")
     type(ident).Platform = PropertyMock(return_value=plat)
@@ -396,8 +397,11 @@ def _make_curve_variable(name: str = "FuelCurve") -> MagicMock:
     ident = _make_identifier(unique_name=name)
     type(var).Identifier = PropertyMock(return_value=ident)
     type(var).Type = PropertyMock(return_value="Curve")
+    type(var).IsWritable = PropertyMock(return_value=True)
+    type(var).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=False)
 
     axis = MagicMock()
+    type(axis).AxisType = PropertyMock(return_value=0)
     type(axis).ValueConverted = PropertyMock(return_value=(0.0, 1.0, 2.0))
     type(axis).ValueSource = PropertyMock(return_value=(0, 1, 2))
     type(axis).Unit = PropertyMock(return_value="rpm")
@@ -470,14 +474,18 @@ def _make_map_variable(name: str = "FuelMap") -> MagicMock:
     ident = _make_identifier(unique_name=name)
     type(var).Identifier = PropertyMock(return_value=ident)
     type(var).Type = PropertyMock(return_value="Map")
+    type(var).IsWritable = PropertyMock(return_value=True)
+    type(var).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=False)
 
     x_axis = MagicMock()
+    type(x_axis).AxisType = PropertyMock(return_value=0)
     type(x_axis).ValueConverted = PropertyMock(return_value=(0.0, 50.0, 100.0))
     type(x_axis).ValueSource = PropertyMock(return_value=(0, 50, 100))
     type(x_axis).Unit = PropertyMock(return_value="percent")
     var.XAxis = x_axis
 
     y_axis = MagicMock()
+    type(y_axis).AxisType = PropertyMock(return_value=0)
     type(y_axis).ValueConverted = PropertyMock(return_value=(0, 3000))
     type(y_axis).ValueSource = PropertyMock(return_value=(0, 3000))
     type(y_axis).Unit = PropertyMock(return_value="rpm")
@@ -673,30 +681,7 @@ class TestReadArrayElement:
 
 class TestWriteArrayElement:
     def test_writes_element_by_path(self) -> None:
-        elem = MagicMock()
-        elem_ident = _make_identifier(
-            unique_name="ParamVector[0]",
-            connection_path="XCP()://ParamVector[0]",
-        )
-        type(elem).Identifier = PropertyMock(return_value=elem_ident)
-        type(elem).Type = PropertyMock(return_value="Parameter")
-        type(elem).Unit = PropertyMock(return_value="V")
-
-        col = _make_variables_collection([])
-        col.ItemByPath.side_effect = None
-        col.ItemByPath.return_value = elem
-
-        app = MagicMock()
-        exp = MagicMock()
-        plats = MagicMock()
-        type(plats).Count = PropertyMock(return_value=1)
-        plat = MagicMock()
-        var_desc = MagicMock()
-        var_desc.Variables = col
-        plat.ActiveVariableDescription = var_desc
-        plats.Item.return_value = plat
-        exp.Platforms = plats
-        app.ActiveExperiment = exp
+        app, _, _ = _make_writable_array()
 
         result = write_array_element(app, "XCP()://ParamVector[0]", 15.0)
         assert result["written"] is True
@@ -836,6 +821,8 @@ def _make_string_variable(name: str = "ECU_Label", value: str = "Calibration_v1"
     ident = _make_identifier(unique_name=name)
     type(var).Identifier = PropertyMock(return_value=ident)
     type(var).Type = PropertyMock(return_value="String")
+    type(var).IsWritable = PropertyMock(return_value=True)
+    type(var).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=False)
     type(var).Value = PropertyMock(return_value=value)
     type(var).MaxLength = PropertyMock(return_value=64)
     return var
@@ -895,3 +882,269 @@ class TestWriteStringVariable:
         app = _make_app_with_variables([])
         with pytest.raises(BridgePreconditionError):
             write_string_variable(app, "nonexistent", "value")
+
+
+def _make_writable_array() -> tuple[MagicMock, MagicMock, MagicMock]:
+    parent = _make_array_variable()
+    type(parent.Identifier).ConnectionPath = PropertyMock(return_value="XCP()://ParamVector")
+    type(parent).IsWritable = PropertyMock(return_value=True)
+    type(parent).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=False)
+    elem = parent.SubElements.Item(0)
+    type(elem).IsWritable = PropertyMock(return_value=True)
+    type(elem).ValueConverted = PropertyMock(return_value=1.0)
+    app = _make_app_with_variables([parent])
+    collection = app.ActiveExperiment.Platforms.Item(0).ActiveVariableDescription.Variables
+    collection.ItemByPath.side_effect = lambda path: {
+        "XCP()://ParamVector": parent,
+        "XCP()://ParamVector[0]": elem,
+    }[path]
+    return app, parent, elem
+
+
+class TestWriteSafety:
+    @pytest.mark.parametrize("kind", ["scalar", "curve", "map", "string"])
+    def test_running_application_blocks_initialization_only_writes(self, kind: str) -> None:
+        if kind == "scalar":
+            variable = _make_variable()
+            setter = type(variable).__dict__["ValueConverted"]
+            write = lambda app: write_scalar_variable(app, "f_Kp_1", 1.0)  # noqa: E731
+        elif kind == "curve":
+            variable = _make_curve_variable()
+            setter = type(variable.FunctionValues).__dict__["ValueConverted"]
+            write = lambda app: write_curve_variable(app, "FuelCurve", [1.0])  # noqa: E731
+        elif kind == "map":
+            variable = _make_map_variable()
+            setter = type(variable.FunctionValues).__dict__["ValueConverted"]
+            write = lambda app: write_map_variable(app, "FuelMap", [[1.0]])  # noqa: E731
+        else:
+            variable = _make_string_variable()
+            setter = type(variable).__dict__["Value"]
+            write = lambda app: write_string_variable(app, "ECU_Label", "new")  # noqa: E731
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        app = _make_app_with_variables([variable])
+        app.ActiveExperiment.Platforms.Item(0).RealTimeApplication.State = 1
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write(app)
+
+        assert caught.value.error_code == "VARIABLE_INIT_ONLY_LOCKED"
+        setter.assert_not_called()
+
+    @pytest.mark.parametrize("state", [2, 7])
+    def test_stopped_application_allows_initialization_only_write(self, state: int) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        app = _make_app_with_variables([variable])
+        app.ActiveExperiment.Platforms.Item(0).RealTimeApplication.State = state
+
+        result = write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert result["written"] is True
+        type(variable).__dict__["ValueConverted"].assert_called_once_with(1.0)
+
+    @pytest.mark.parametrize("state", [0, 3, 4, 5, 6, 8, 99, None, True, 2.0])
+    def test_unconfirmed_application_state_blocks_initialization_only_write(self, state: object) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        app = _make_app_with_variables([variable])
+        app.ActiveExperiment.Platforms.Item(0).RealTimeApplication.State = state
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.retryable is False
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    @pytest.mark.parametrize("flag", [None, "False", 0.0])
+    def test_unknown_initialization_flag_fails_closed(self, flag: object) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=flag)
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.error_code == "VARIABLE_WRITE_SAFETY_UNKNOWN"
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    def test_failed_initialization_flag_is_exposed_as_unknown(self) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(side_effect=RuntimeError("unavailable"))
+        app = _make_app_with_variables([variable])
+
+        metadata = find_variable(app, "f_Kp_1")
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert metadata["is_changeable_only_during_initialization"] is None
+        assert metadata["identifier"]["platform_name"] == "XCP"
+        assert caught.value.error_code == "VARIABLE_WRITE_SAFETY_UNKNOWN"
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    def test_unavailable_runtime_state_blocks_write(self) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        app = _make_app_with_variables([variable])
+        platform = app.ActiveExperiment.Platforms.Item(0)
+        type(platform).RealTimeApplication = PropertyMock(side_effect=RuntimeError("state unavailable"))
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.error_code == "VARIABLE_APPLICATION_STATE_UNKNOWN"
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    def test_missing_platform_name_blocks_write(self) -> None:
+        variable = _make_variable()
+        type(variable).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        type(variable.Identifier).PlatformName = PropertyMock(return_value="")
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.error_code == "VARIABLE_APPLICATION_STATE_UNKNOWN"
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    @pytest.mark.parametrize("writable", [False, None, "True"])
+    def test_unwritable_or_unknown_variable_is_not_written(self, writable: object) -> None:
+        variable = _make_variable()
+        type(variable).IsWritable = PropertyMock(return_value=writable)
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.error_code == (
+            "VARIABLE_NOT_WRITABLE" if writable is False else "VARIABLE_WRITE_SAFETY_UNKNOWN"
+        )
+        type(variable).__dict__["ValueConverted"].assert_not_called()
+
+    def test_array_element_uses_parent_initialization_flag(self) -> None:
+        app, parent, elem = _make_writable_array()
+        type(parent).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        app.ActiveExperiment.Platforms.Item(0).RealTimeApplication.State = 1
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_array_element(app, "XCP()://ParamVector[0]", 2.0)
+
+        assert caught.value.error_code == "VARIABLE_INIT_ONLY_LOCKED"
+        type(elem).__dict__["ValueConverted"].assert_not_called()
+
+    def test_array_element_rejects_unknown_parent_restriction(self) -> None:
+        app, parent, elem = _make_writable_array()
+        type(parent).IsChangeableOnlyDuringInitialization = PropertyMock(side_effect=RuntimeError("unavailable"))
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_array_element(app, "XCP()://ParamVector[0]", 2.0)
+
+        assert caught.value.error_code == "VARIABLE_WRITE_SAFETY_UNKNOWN"
+        type(elem).__dict__["ValueConverted"].assert_not_called()
+
+    def test_array_element_rejects_unverified_parent(self) -> None:
+        app, parent, elem = _make_writable_array()
+        other = _make_array_variable("Different")
+        parent.SubElements.Item.side_effect = None
+        parent.SubElements.Item.return_value = other.SubElements.Item(0)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_array_element(app, "XCP()://ParamVector[0]", 2.0)
+
+        assert caught.value.error_code == "VARIABLE_PARENT_UNVERIFIED"
+        type(elem).__dict__["ValueConverted"].assert_not_called()
+
+    def test_array_element_requires_writable_child(self) -> None:
+        app, _, elem = _make_writable_array()
+        type(elem).IsWritable = PropertyMock(return_value=False)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_array_element(app, "XCP()://ParamVector[0]", 2.0)
+
+        assert caught.value.error_code == "VARIABLE_NOT_WRITABLE"
+        type(elem).__dict__["ValueConverted"].assert_not_called()
+
+    def test_common_axis_is_checked_before_curve_function_write(self) -> None:
+        variable = _make_curve_variable()
+        axis = variable.Axis
+        type(axis).AxisType = PropertyMock(return_value=2)
+        type(axis).IsWritable = PropertyMock(return_value=True)
+        type(axis).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        type(axis).Identifier = PropertyMock(return_value=_make_identifier(unique_name="SharedAxis"))
+        app = _make_app_with_variables([variable])
+        app.ActiveExperiment.Platforms.Item(0).RealTimeApplication.State = 1
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_curve_variable(app, "FuelCurve", [1.0], axis_values=[0.0])
+
+        assert caught.value.error_code == "VARIABLE_INIT_ONLY_LOCKED"
+        type(variable.FunctionValues).__dict__["ValueConverted"].assert_not_called()
+        type(axis).__dict__["ValueConverted"].assert_not_called()
+
+    def test_common_axis_checks_its_own_platform(self) -> None:
+        variable = _make_curve_variable()
+        axis = variable.Axis
+        axis_identifier = _make_identifier(unique_name="SharedAxis")
+        type(axis_identifier).PlatformName = PropertyMock(return_value="OtherPlatform")
+        type(axis).AxisType = PropertyMock(return_value=2)
+        type(axis).IsWritable = PropertyMock(return_value=True)
+        type(axis).IsChangeableOnlyDuringInitialization = PropertyMock(return_value=True)
+        type(axis).Identifier = PropertyMock(return_value=axis_identifier)
+        app = _make_app_with_variables([variable])
+        platforms = app.ActiveExperiment.Platforms
+        parent_platform = platforms.Item(0)
+        parent_platform.RealTimeApplication.State = 2
+        axis_platform = SimpleNamespace(RealTimeApplication=SimpleNamespace(State=1))
+        platforms.Item.side_effect = lambda key: axis_platform if key == "OtherPlatform" else parent_platform
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_curve_variable(app, "FuelCurve", [1.0], axis_values=[0.0])
+
+        assert caught.value.error_code == "VARIABLE_INIT_ONLY_LOCKED"
+        type(variable.FunctionValues).__dict__["ValueConverted"].assert_not_called()
+
+    def test_map_checks_both_axes_before_first_write(self) -> None:
+        variable = _make_map_variable()
+        type(variable.YAxis).AxisType = PropertyMock(return_value=1)
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_map_variable(app, "FuelMap", [[1.0]], x_axis_values=[0.0], y_axis_values=[0.0])
+
+        assert caught.value.error_code == "VARIABLE_NOT_WRITABLE"
+        type(variable.XAxis).__dict__["ValueConverted"].assert_not_called()
+        type(variable.FunctionValues).__dict__["ValueConverted"].assert_not_called()
+
+    def test_missing_axis_does_not_report_success(self) -> None:
+        variable = _make_curve_variable()
+        variable.Axis = None
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            write_curve_variable(app, "FuelCurve", [1.0], axis_values=[0.0])
+
+        assert caught.value.error_code == "VARIABLE_WRITE_SAFETY_UNKNOWN"
+        type(variable.FunctionValues).__dict__["ValueConverted"].assert_not_called()
+
+    def test_failed_setter_is_non_retryable_and_reports_unknown_outcome(self) -> None:
+        variable = _make_variable()
+        type(variable).ValueConverted = PropertyMock(side_effect=RuntimeError("connection lost"))
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgeOperationError) as caught:
+            write_scalar_variable(app, "f_Kp_1", 1.0)
+
+        assert caught.value.error_code == "VARIABLE_WRITE_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert "before retry" in caught.value.recovery_hint.lower()
+
+    def test_partial_curve_write_is_non_retryable(self) -> None:
+        variable = _make_curve_variable()
+        type(variable.Axis).ValueConverted = PropertyMock(side_effect=RuntimeError("connection lost"))
+        app = _make_app_with_variables([variable])
+
+        with pytest.raises(BridgeOperationError) as caught:
+            write_curve_variable(app, "FuelCurve", [1.0], axis_values=[0.0])
+
+        type(variable.FunctionValues).__dict__["ValueConverted"].assert_called_once_with((1.0,))
+        assert caught.value.error_code == "VARIABLE_WRITE_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False

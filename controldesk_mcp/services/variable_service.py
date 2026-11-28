@@ -224,7 +224,16 @@ async def _resolve_variable_name_for_write(variable_name: str) -> str | ErrorEnv
             recovery_hint="Call controldesk_variable_find or controldesk_variable_list(action='list_all') and retry.",
         )
 
-    if not bool(metadata.get("is_writable")):
+    if metadata.get("is_writable") is None:
+        return ErrorEnvelope(
+            error_code="VARIABLE_WRITE_SAFETY_UNKNOWN",
+            category="PRECONDITION",
+            message=f"Writability of '{resolved_or_error}' could not be established.",
+            retryable=False,
+            recovery_hint="Verify the variable's write permissions in ControlDesk.",
+        )
+
+    if metadata["is_writable"] is not True:
         return ErrorEnvelope(
             error_code="VARIABLE_NOT_WRITABLE",
             category="PRECONDITION",
@@ -232,31 +241,6 @@ async def _resolve_variable_name_for_write(variable_name: str) -> str | ErrorEnv
             retryable=False,
             recovery_hint="Choose a writable parameter or verify the active variable description and calibration mode.",
         )
-
-    if bool(metadata.get("is_changeable_only_during_initialization")):
-        try:
-            app = await com_bridge.dispatch(_get_app_lambda())
-            state = await com_bridge.dispatch(com_bridge.domains.calibration_com.calibration_get_state, app)
-        except BridgeError as exc:
-            _log.warning("write safety calibration state probe failed: %s", exc)
-            return build_envelope(exc)
-        except Exception as exc:
-            _log.exception("write safety calibration state probe unexpected error")
-            return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
-
-        if str(state.get("calibration_state", "")).lower() == "started":
-            return ErrorEnvelope(
-                error_code="VARIABLE_INIT_ONLY_LOCKED",
-                category="PRECONDITION",
-                message=(
-                    f"Variable '{metadata.get('name', resolved_or_error)}' can only be changed during initialization "
-                    "and is currently runtime-locked."
-                ),
-                retryable=False,
-                recovery_hint=(
-                    "Stop online calibration or switch to an initialization context before writing this variable."
-                ),
-            )
 
     return resolved_or_error
 

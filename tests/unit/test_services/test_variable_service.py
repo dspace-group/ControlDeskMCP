@@ -415,10 +415,7 @@ class TestPhase2Resolution:
         assert result["error_code"] == "VARIABLE_NOT_WRITABLE"
 
     @pytest.mark.asyncio
-    async def test_resolve_for_write_blocks_init_only_when_calibration_started(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-
+    async def test_resolve_for_write_defers_runtime_check_to_com_write(self) -> None:
         with (
             patch(
                 "controldesk_mcp.services.variable_service._resolve_variable_name_for_read",
@@ -435,10 +432,31 @@ class TestPhase2Resolution:
                     "is_changeable_only_during_initialization": True,
                 },
             ),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock) as dispatch,
+        ):
+            from controldesk_mcp.services.variable_service import _resolve_variable_name_for_write
+
+            result = await _resolve_variable_name_for_write("f_InitOnly")
+
+        assert result == "XCP()://f_InitOnly"
+        dispatch.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_resolve_for_write_rejects_unknown_writability(self) -> None:
+        with (
             patch(
-                "controldesk_mcp.com_bridge.dispatch",
+                "controldesk_mcp.services.variable_service._resolve_variable_name_for_read",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, {"calibration_state": "Started"}],
+                return_value="XCP()://f_InitOnly",
+            ),
+            patch(
+                "controldesk_mcp.services.variable_service._resolver_find_variable",
+                new_callable=AsyncMock,
+                return_value={
+                    "found": True,
+                    "name": "f_InitOnly",
+                    "is_writable": None,
+                },
             ),
         ):
             from controldesk_mcp.services.variable_service import _resolve_variable_name_for_write
@@ -446,4 +464,4 @@ class TestPhase2Resolution:
             result = await _resolve_variable_name_for_write("f_InitOnly")
 
         assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "VARIABLE_INIT_ONLY_LOCKED"
+        assert result["error_code"] == "VARIABLE_WRITE_SAFETY_UNKNOWN"

@@ -17,6 +17,7 @@ Prerequisites for variable read/write tools:
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -176,6 +177,110 @@ def _variable_type_str(var: Any) -> str:
         return "Unknown"
 
 
+def _com_bool(value: Any) -> bool | None:
+    """Convert a COM Boolean without treating unexpected values as false."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and value in (-1, 0, 1):
+        return value != 0
+    return None
+
+
+def _require_boolean_property(obj: Any, property_name: str, target: str) -> bool:
+    try:
+        value = _com_bool(getattr(obj, property_name))
+    except Exception as exc:
+        raise BridgePreconditionError(
+            f"Cannot read {property_name} for '{target}'; the write was not attempted.",
+            error_code="VARIABLE_WRITE_SAFETY_UNKNOWN",
+            recovery_hint="Verify the variable's write permissions and initialization restriction in ControlDesk.",
+        ) from exc
+    if value is None:
+        raise BridgePreconditionError(
+            f"Cannot determine {property_name} for '{target}'; the write was not attempted.",
+            error_code="VARIABLE_WRITE_SAFETY_UNKNOWN",
+            recovery_hint="Verify the variable's write permissions and initialization restriction in ControlDesk.",
+        )
+    return value
+
+
+def _require_writable(obj: Any, target: str) -> None:
+    if not _require_boolean_property(obj, "IsWritable", target):
+        raise BridgePreconditionError(
+            f"Variable '{target}' is not writable.",
+            error_code="VARIABLE_NOT_WRITABLE",
+            recovery_hint="Choose a writable variable or verify the active variable description.",
+        )
+
+
+def _require_writable_variable(app: Any, var: Any, target: str) -> None:
+    """Check write restrictions immediately before mutation on the STA thread."""
+    _require_writable(var, target)
+    if not _require_boolean_property(var, "IsChangeableOnlyDuringInitialization", target):
+        return
+
+    try:
+        platform_name = var.Identifier.PlatformName
+        if not isinstance(platform_name, str) or not platform_name.strip():
+            raise ValueError("variable has no platform name")
+        platform = _get_platform(app, platform_name)
+        state = platform.RealTimeApplication.State
+    except Exception as exc:
+        raise BridgePreconditionError(
+            f"Cannot establish the real-time application state for '{target}'; the write was not attempted.",
+            error_code="VARIABLE_APPLICATION_STATE_UNKNOWN",
+            recovery_hint="Verify the variable's platform and its real-time application state in ControlDesk.",
+        ) from exc
+
+    if not isinstance(state, int) or isinstance(state, bool) or state not in (2, 7):
+        raise BridgePreconditionError(
+            f"Variable '{target}' is initialization-only and its real-time application is not confirmed stopped.",
+            error_code="VARIABLE_INIT_ONLY_LOCKED",
+            recovery_hint=(
+                "Check the real-time application state. Only documented Stopped or StoppedFromFlash states "
+                "are accepted; a stopped calibration session is not sufficient."
+            ),
+        )
+
+
+def _require_writable_axis(app: Any, axis: Any, target: str) -> None:
+    try:
+        axis_type = axis.AxisType
+    except Exception as exc:
+        raise BridgePreconditionError(
+            f"Cannot determine the axis type for '{target}'; the write was not attempted.",
+            error_code="VARIABLE_WRITE_SAFETY_UNKNOWN",
+            recovery_hint="Inspect the axis type and write permissions in ControlDesk.",
+        ) from exc
+    if not isinstance(axis_type, int) or isinstance(axis_type, bool) or axis_type not in (0, 1, 2):
+        raise BridgePreconditionError(
+            f"Unrecognized axis type for '{target}'; the write was not attempted.",
+            error_code="VARIABLE_WRITE_SAFETY_UNKNOWN",
+            recovery_hint="Inspect the axis type and write permissions in ControlDesk.",
+        )
+    if axis_type == 1:
+        raise BridgePreconditionError(
+            f"Axis for '{target}' is fixed and cannot be written.",
+            error_code="VARIABLE_NOT_WRITABLE",
+            recovery_hint="Omit the fixed axis values or choose a writable axis.",
+        )
+    if axis_type == 2:
+        _require_writable_variable(app, axis, f"{target} common axis")
+
+
+def _unknown_write_outcome(exc: Exception, target: str, interface: str, method: str) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface=interface, method=method)
+    error = BridgeOperationError(
+        f"Write to '{target}' did not return a confirmed result and may have changed values: {mapped}",
+        error_code="VARIABLE_WRITE_OUTCOME_UNKNOWN",
+        hresult=mapped.hresult,
+        recovery_hint="Read the target values and check ControlDesk state before retrying.",
+    )
+    error.com_interface = mapped.com_interface
+    error.com_method = mapped.com_method
+    return error
+
+
 def _variable_metadata(var: Any) -> dict[str, Any]:
     """Build the full metadata dict for a variable COM object."""
     meta: dict[str, Any] = {"variable_type": _variable_type_str(var)}
@@ -201,7 +306,9 @@ def _variable_metadata(var: Any) -> dict[str, Any]:
         except Exception:  # noqa: BLE001
             pass
         try:
-            identifier["platform_name"] = str(ident.Platform.Name)
+            platform_name = ident.PlatformName
+            if isinstance(platform_name, str) and platform_name:
+                identifier["platform_name"] = platform_name
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -221,13 +328,13 @@ def _variable_metadata(var: Any) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         meta["is_readable"] = True
     try:
-        meta["is_writable"] = bool(var.IsWritable)
+        meta["is_writable"] = _com_bool(var.IsWritable)
     except Exception:  # noqa: BLE001
-        meta["is_writable"] = False
+        meta["is_writable"] = None
     try:
-        meta["is_changeable_only_during_initialization"] = bool(var.IsChangeableOnlyDuringInitialization)
+        meta["is_changeable_only_during_initialization"] = _com_bool(var.IsChangeableOnlyDuringInitialization)
     except Exception:  # noqa: BLE001
-        meta["is_changeable_only_during_initialization"] = False
+        meta["is_changeable_only_during_initialization"] = None
 
     # Limits
     try:
@@ -380,12 +487,16 @@ def write_scalar_variable(
     """Write a new value to a scalar parameter variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_writable_variable(app, var, variable_name)
     try:
         if value_format == "Source":
             var.ValueSource = value
         else:
             var.ValueConverted = value
+    except Exception as exc:
+        raise _unknown_write_outcome(exc, variable_name, "IXaParameterVariable", "Value(set)") from exc
 
+    try:
         unit = ""
         try:
             unit = str(var.Unit)
@@ -471,20 +582,27 @@ def write_curve_variable(
     """Write function values (and optionally axis) to a 1-D curve variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_writable_variable(app, var, variable_name)
     try:
         func_vals = var.FunctionValues
+        axis = var.Axis if axis_values is not None else None
+        if axis_values is not None:
+            _require_writable_axis(app, axis, variable_name)
         axis_written = 0
 
-        if value_format == "Source":
-            func_vals.ValueSource = tuple(function_values)
-            if axis_values is not None:
-                var.Axis.ValueSource = tuple(axis_values)
-                axis_written = len(axis_values)
-        else:
-            func_vals.ValueConverted = tuple(function_values)
-            if axis_values is not None:
-                var.Axis.ValueConverted = tuple(axis_values)
-                axis_written = len(axis_values)
+        try:
+            if value_format == "Source":
+                func_vals.ValueSource = tuple(function_values)
+                if axis is not None and axis_values is not None:
+                    axis.ValueSource = tuple(axis_values)
+                    axis_written = len(axis_values)
+            else:
+                func_vals.ValueConverted = tuple(function_values)
+                if axis is not None and axis_values is not None:
+                    axis.ValueConverted = tuple(axis_values)
+                    axis_written = len(axis_values)
+        except Exception as exc:
+            raise _unknown_write_outcome(exc, variable_name, "IXaCurveVariable", "Value(set)") from exc
 
         return {
             "written": True,
@@ -593,8 +711,15 @@ def write_map_variable(
     """Write function matrix (and optionally axes) to a 2-D map variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_writable_variable(app, var, variable_name)
     try:
         func_vals = var.FunctionValues
+        x_axis = var.XAxis if x_axis_values is not None else None
+        y_axis = var.YAxis if y_axis_values is not None else None
+        if x_axis_values is not None:
+            _require_writable_axis(app, x_axis, variable_name)
+        if y_axis_values is not None:
+            _require_writable_axis(app, y_axis, variable_name)
 
         # User provides function_values in y-major [y_count][x_count] format.
         # COM FunctionValues.ValueConverted expects x-major [x_count][y_count].
@@ -606,24 +731,26 @@ def write_map_variable(
         x_axis_written = False
         y_axis_written = False
 
-        if value_format == "Source":
-            # Write axes first (axes must be monotonic before function values)
-            if x_axis_values is not None:
-                var.XAxis.ValueSource = tuple(x_axis_values)
-                x_axis_written = True
-            if y_axis_values is not None:
-                var.YAxis.ValueSource = tuple(y_axis_values)
-                y_axis_written = True
-            func_vals.ValueSource = nested
-        else:
-            # Write axes first (axes must be monotonic before function values)
-            if x_axis_values is not None:
-                var.XAxis.ValueConverted = tuple(x_axis_values)
-                x_axis_written = True
-            if y_axis_values is not None:
-                var.YAxis.ValueConverted = tuple(y_axis_values)
-                y_axis_written = True
-            func_vals.ValueConverted = nested
+        try:
+            if value_format == "Source":
+                # Axes must be monotonic before function values.
+                if x_axis is not None and x_axis_values is not None:
+                    x_axis.ValueSource = tuple(x_axis_values)
+                    x_axis_written = True
+                if y_axis is not None and y_axis_values is not None:
+                    y_axis.ValueSource = tuple(y_axis_values)
+                    y_axis_written = True
+                func_vals.ValueSource = nested
+            else:
+                if x_axis is not None and x_axis_values is not None:
+                    x_axis.ValueConverted = tuple(x_axis_values)
+                    x_axis_written = True
+                if y_axis is not None and y_axis_values is not None:
+                    y_axis.ValueConverted = tuple(y_axis_values)
+                    y_axis_written = True
+                func_vals.ValueConverted = nested
+        except Exception as exc:
+            raise _unknown_write_outcome(exc, variable_name, "IXaMapVariable", "Value(set)") from exc
 
         return {
             "written": True,
@@ -721,8 +848,6 @@ def read_array_element(app: Any, element_path: str, value_format: str = "Convert
         # Extract index from path (e.g., "XCP()://ParamVector[3]" → 3)
         index = None
         try:
-            import re  # noqa: PLC0415
-
             m = re.search(r"\[(\d+)\]$", element_path)
             if m:
                 index = int(m.group(1))
@@ -756,25 +881,48 @@ def write_array_element(
     """Write a new value to a specific array element by its path."""
     variables = _get_active_variables(app)
     elem = _lookup_variable(variables, element_path, "path")
+    match = re.fullmatch(r"(.+)\[(\d+)\]", element_path)
+    if match is None:
+        raise BridgePreconditionError(
+            f"Cannot identify the parent array of '{element_path}'; the write was not attempted.",
+            error_code="VARIABLE_PARENT_UNVERIFIED",
+            recovery_hint="Use a fully qualified array element path ending in a single index, e.g. 'XCP()://A[0]'.",
+        )
+    parent_path, index = match.group(1), int(match.group(2))
+    parent = _lookup_variable(variables, parent_path, "path")
+    try:
+        parent_element_path = parent.SubElements.Item(index).Identifier.Path
+        actual_element_path = elem.Identifier.Path
+    except Exception as exc:
+        raise BridgePreconditionError(
+            f"Cannot verify the parent array of '{element_path}'; the write was not attempted.",
+            error_code="VARIABLE_PARENT_UNVERIFIED",
+            recovery_hint="Use variable_list(action='list_array_elements') to verify the parent and element path.",
+        ) from exc
+    if (
+        not isinstance(actual_element_path, str)
+        or not actual_element_path
+        or parent_element_path != actual_element_path
+    ):
+        raise BridgePreconditionError(
+            f"Array element '{element_path}' does not match the identified parent; the write was not attempted.",
+            error_code="VARIABLE_PARENT_UNVERIFIED",
+            recovery_hint="Use variable_list(action='list_array_elements') to verify the parent and element path.",
+        )
+    _require_writable_variable(app, parent, parent_path)
+    _require_writable(elem, element_path)
     try:
         if value_format == "Source":
             elem.ValueSource = value
         else:
             elem.ValueConverted = value
+    except Exception as exc:
+        raise _unknown_write_outcome(exc, element_path, "IXaVariableBase", "Value(set)") from exc
 
+    try:
         unit = ""
         try:
             unit = str(elem.Unit)
-        except Exception:  # noqa: BLE001
-            pass
-
-        import re  # noqa: PLC0415
-
-        index = None
-        try:
-            m = re.search(r"\[(\d+)\]$", element_path)
-            if m:
-                index = int(m.group(1))
         except Exception:  # noqa: BLE001
             pass
 
@@ -1098,8 +1246,13 @@ def write_string_variable(app: Any, variable_name: str, value: str) -> dict[str,
     """Write a new string value to a string-type variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_writable_variable(app, var, variable_name)
     try:
         var.Value = value
+    except Exception as exc:
+        raise _unknown_write_outcome(exc, variable_name, "IXaStringVariable", "Value(set)") from exc
+
+    try:
         return {
             "written": True,
             "variable_name": variable_name,

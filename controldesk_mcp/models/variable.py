@@ -461,8 +461,10 @@ class VariableFindResult(DictModelMixin, BaseModel):
     identifier: dict = {}
     name: str = ""
     is_readable: bool = False
-    is_writable: bool = False
-    is_changeable_only_during_initialization: bool = False
+    is_writable: bool | None = Field(default=None, description="Whether writable; null if the property is unavailable.")
+    is_changeable_only_during_initialization: bool | None = Field(
+        default=None, description="Whether initialization-only; null if the property is unavailable."
+    )
     unit: str = ""
     description: str = ""
     resolution_details: dict = {}
@@ -475,8 +477,10 @@ class VariableGetInfoResult(DictModelMixin, BaseModel):
     identifier: dict = {}
     name: str = ""
     is_readable: bool = False
-    is_writable: bool = False
-    is_changeable_only_during_initialization: bool = False
+    is_writable: bool | None = Field(default=None, description="Whether writable; null if the property is unavailable.")
+    is_changeable_only_during_initialization: bool | None = Field(
+        default=None, description="Whether initialization-only; null if the property is unavailable."
+    )
     unit: str = ""
     description: str = ""
 
@@ -700,9 +704,8 @@ class VariableWriteInput(ToolInput):
     dry_run: bool = Field(
         default=False,
         description=(
-            "When True, validates the target variable and returns the current value "
-            "together with the proposed value without writing to the ECU. "
-            "Use this to preview a change before committing it."
+            "When True, reads the scalar value path without writing. This may fail for curves or maps "
+            "and does not preview axis changes, validate permissions, or verify runtime safety."
         ),
     )
 

@@ -224,10 +224,13 @@ async def variable_read(
         "Preconditions: online calibration running; working data set activated "
         "(use data_set_manage(action='activate_working_page'); "
         "variable_discover provides an optional catalog overview); "
-        "variable must be writable. "
+        "Variable and any common axis must be writable. Initialization-only variables require the "
+        "real-time application to be confirmed stopped; stopped online calibration alone is insufficient. "
+        "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
+        "Array element writes require a verifiable parent and a single trailing index. "
         "Dry-run: set dry_run=True to preview the change without writing to the ECU — the tool "
-        "reads the current value and returns a diff (current_value, proposed_value, would_change) "
-        "without modifying any ECU state. Use this before committing high-impact changes."
+        "uses the scalar value path and returns a diff without modifying ECU state. It may fail for "
+        "curves or maps and does not preview axis changes, validate permissions, or verify runtime safety."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.WRITE),

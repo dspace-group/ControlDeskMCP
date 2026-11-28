@@ -6,9 +6,13 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.variable import (
@@ -48,6 +52,56 @@ from controldesk_mcp.models.variable import (
 
 _TS = "2024-01-01T00:00:00Z"
 _ERROR = ErrorEnvelope(error_code="E001", category="UNKNOWN", message="fail", retryable=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("action", ["scalar", "array_element"])
+async def test_runtime_lock_reaches_mcp_without_writing(mode: str, action: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    parent = MagicMock()
+    parent.Identifier = SimpleNamespace(UniqueName="Fixed", Path="VEOS()://Fixed", PlatformName="VEOS")
+    parent.IsWritable = True
+    parent.IsChangeableOnlyDuringInitialization = True
+    parent.Type = "Parameter"
+    type(parent).ValueConverted = PropertyMock(return_value=1.0)
+    element = MagicMock()
+    element.Identifier = SimpleNamespace(Path="VEOS()://Fixed[0]")
+    element.IsWritable = True
+    type(element).ValueConverted = PropertyMock(return_value=1.0)
+    parent.SubElements.Item.return_value = element
+    variables = SimpleNamespace(ItemByPath=lambda path: {"VEOS()://Fixed": parent, "VEOS()://Fixed[0]": element}[path])
+    platform = SimpleNamespace(
+        ActiveVariableDescription=SimpleNamespace(Variables=variables),
+        RealTimeApplication=SimpleNamespace(State=1),
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda _: platform)))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    params = (
+        {"action": action, "variable_name": "VEOS()://Fixed", "value": 2.0}
+        if action == "scalar"
+        else {"action": action, "element_path": "VEOS()://Fixed[0]", "value": 2.0}
+    )
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            result = await client.call_tool("controldesk_variable_write", {"params": params})
+
+    assert result.is_error
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    text = result.content[0].text
+    payload = json.loads(text[text.index("{") :])
+    assert payload["error_code"] == "VARIABLE_INIT_ONLY_LOCKED"
+    assert payload["retryable"] is False
+    type(parent).__dict__["ValueConverted"].assert_not_called()
+    type(element).__dict__["ValueConverted"].assert_not_called()
 
 
 def _patch_svc(method: str, *, return_value):
