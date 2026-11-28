@@ -135,7 +135,7 @@ from controldesk_mcp.utils.pagination import paginate
         "and platform states before starting. The measurement signal list should not be empty. "
         "A running or unknown measurement state prevents a repeat start. The returned platform "
         "list is an observed snapshot, or null if individual states could not be verified. "
-        "Query measurement and platform states before retrying an unconfirmed operation."
+        "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -155,7 +155,8 @@ async def measurement_start(params: MeasurementStartInput) -> MeasurementStartRe
         "Stopping measurement in the ControlDesk UI also stops a running recording; "
         "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
         "to allow final data to be written. A stopped or unknown measurement state prevents "
-        "a repeat stop. Query measurement and recorder states before retrying an unconfirmed operation."
+        "a repeat stop. Query measurement_query(action='get_state') and recorder states "
+        "before retrying an unconfirmed operation."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
