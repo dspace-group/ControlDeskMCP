@@ -26,7 +26,8 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -194,40 +195,56 @@ def list_signals(app: Any) -> dict[str, Any]:
 
     Transient: always re-obtains the recorder reference from the app.
     Returns: dict with total_count and signals list
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or unavailable collection items
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
-        recorder = app.MeasurementDataManagement.MainRecorder
+        mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "MainRecorder"
+        recorder = mdm.MainRecorder
+        if recorder is None:
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+        interface, member = "IXaMainRecorder", "Signals"
         signals_col = recorder.Signals
+        interface, member = "IXaRecordingSignals", "Count"
+        count = int(signals_col.Count)
         signals = []
-        count = signals_col.Count
         for i in range(count):
+            interface, member = "IXaRecordingSignals", "Item"
             sig = signals_col.Item(i)
-            try:
-                platform_name = str(sig.PlatformName) if hasattr(sig, "PlatformName") else ""
-                raster_name = str(sig.RasterName) if hasattr(sig, "RasterName") else ""
-                variable_name = str(sig.VariableName) if hasattr(sig, "VariableName") else ""
-            except Exception:
-                platform_name = raster_name = variable_name = ""
-            if platform_name and raster_name and variable_name:
-                cp = f"{platform_name}({raster_name})://{variable_name}"
-            elif variable_name:
-                cp = variable_name
-            else:
-                cp = str(sig)
+            if sig is None:
+                raise BridgeOperationError(f"Signal at index {i} is unavailable.")
+            interface, member = "IXaMeasurementSignal", "Identifier"
+            identifier = sig.Identifier
+            if identifier is None:
+                raise BridgeOperationError(f"Signal identifier at index {i} is unavailable.")
+            interface, member = "IXaVariableIdentifier", "Path"
+            connection_path = str(identifier.Path)
+            interface, member = "IXaMeasurementSignal", "VariableName"
+            variable_name = str(sig.VariableName)
+            interface, member = "IXaMeasurementSignal", "PlatformName"
+            platform_name = str(sig.PlatformName)
+            interface, member = "IXaMeasurementSignal", "RasterName"
+            raster_name = str(sig.RasterName)
+            interface, member = "IXaMeasurementSignal", "Active"
+            active = bool(sig.Active)
+            interface, member = "IXaMeasurementSignal", "RecordingEnabled"
+            recording_enabled = bool(sig.RecordingEnabled)
             signals.append(
                 {
-                    "connection_path": cp,
+                    "connection_path": connection_path,
                     "variable_name": variable_name,
                     "platform_name": platform_name,
                     "raster_name": raster_name,
-                    "active": bool(getattr(sig, "Active", True)),
-                    "recording_enabled": bool(getattr(sig, "RecordingEnabled", True)),
+                    "active": active,
+                    "recording_enabled": recording_enabled,
                 }
             )
         return {"total_count": count, "signals": signals}
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to list recorder signals: {exc}") from exc
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Tool 5: start_recorder ────────────────────────────────────────────────────
