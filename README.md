@@ -153,6 +153,13 @@ switching; the preview cannot determine every effect of launching another versio
 measurements currently opened in the data pool; it is not an inventory of every
 recording file.
 
+The measurement configuration's legacy `platforms_connected` field lists
+measurement-platform names, not connection states. A measurement signal's
+`is_connected` indicates whether an instrument on a layout uses it, not
+whether its platform is online. For platform connectivity, use
+`controldesk_platform_discover()` followed by
+`controldesk_platform_query(action="get_connection_state", platform_name=...)`.
+
 > **ControlDesk VEOS platform:** When a VEOS platform is configured in the
 > experiment, `controldesk_platform_connect(...)` starts the VEOS process via
 > its command-line interface rather than COM. All subsequent measurement,

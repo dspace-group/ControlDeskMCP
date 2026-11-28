@@ -149,7 +149,8 @@ async def measurement_stop(params: MeasurementStopInput) -> object:
         "'configure_settings' — set data pool path and auto-save behavior; "
         "'signal_add' — add a variable signal (requires connection_path; replay risk: "
         "calling 'signal_add' again with the same connection_path may fail with a duplicate-signal "
-        "error, so check measurement_query(action='list_signals') first); "
+        "error, so check measurement_query(action='list_signals') first). The returned is_connected "
+        "means the signal is used by an instrument on a layout, not that its platform is connected; "
         "'signal_remove' — remove a signal (requires connection_path). "
         "Use measurement_discover to query state/configuration/signals (measurement_query) and for "
         "raster management, trigger rules, recordings, bookmarks, and data loggers."
@@ -227,8 +228,11 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
         "Read-only queries for measurement state and signals (readOnlyHint=true). "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Measuring/NotMeasuring); "
-        "'get_configuration' — get buffer size, signal count, and platform connectivity; "
-        "'list_signals' — enumerate configured signals with metadata (paginated)."
+        "'get_configuration' — get buffer size, signal count, and measurement-platform names "
+        "in the legacy platforms_connected field, which does not report platform connection state; "
+        "'list_signals' — enumerate configured signals with metadata (paginated); is_connected "
+        "indicates use by an instrument on a layout, not platform connection state. "
+        "Use platform_discover and platform_query(action='get_connection_state') for platform connectivity."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),

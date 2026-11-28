@@ -550,7 +550,9 @@ class MeasurementSignalAddResult(DictModelMixin, BaseModel):
     variable_name: str
     platform_name: str
     raster_name: str
-    is_connected: bool
+    is_connected: bool = Field(
+        description="Whether the signal is used in an instrument on a layout, not whether its platform is connected."
+    )
     active: bool
     recording_enabled: bool
     timestamp_utc: str
@@ -566,7 +568,10 @@ class MeasurementSignalRemoveResult(DictModelMixin, BaseModel):
 class MeasurementListSignalsResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     total_count: int
-    signals: list[dict] = []
+    signals: list[dict] = Field(
+        default_factory=list,
+        description="Configured signals; is_connected means used by an instrument on a layout.",
+    )
 
 
 class MeasurementConfigureBufferResult(DictModelMixin, BaseModel):
@@ -583,7 +588,12 @@ class MeasurementGetConfigurationResult(DictModelMixin, BaseModel):
     buffer: dict = {}
     signal_count: int
     signals: list[dict] = []
-    platforms_connected: list[str] = []
+    platforms_connected: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Legacy name for measurement-platform names. This list does not indicate platform connection state."
+        ),
+    )
     timestamp_utc: str
 
 
