@@ -140,6 +140,33 @@ class TestConfigureLogger:
         assert result["configured"] is True
         assert result["file_rolling_enabled"] is True
 
+    def test_raises_on_invalid_file_rolling_type(self) -> None:
+        lgr = _make_logger("L1")
+        app = _make_app(loggers=[lgr])
+        with pytest.raises(BridgePreconditionError, match="Invalid file_rolling_type"):
+            configure_logger(
+                app,
+                "L1",
+                0,
+                "CAN",
+                "C:\\Logs\\out.asc",
+                file_rolling_enabled=True,
+                file_rolling_type="BadType",
+            )
+
+    def test_raises_on_invalid_time_axis(self) -> None:
+        lgr = _make_logger("L1")
+        app = _make_app(loggers=[lgr])
+        with pytest.raises(BridgePreconditionError, match="Invalid time_axis_mode"):
+            configure_logger(
+                app,
+                "L1",
+                0,
+                "CAN",
+                "C:\\Logs\\out.asc",
+                time_axis_mode="BadAxis",
+            )
+
 
 # ── start_logger ──────────────────────────────────────────────────────────────
 

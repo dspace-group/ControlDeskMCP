@@ -211,11 +211,18 @@ def configure_monitor(
     monitor = _get_monitor_by_name(
         app, monitor_name, system_index, bus_type, bus_platform_index, physical_bus_access_index
     )
+    if buffer_mode not in _BUFFER_MODE_TO_INT:
+        choices = ", ".join(sorted(_BUFFER_MODE_TO_INT))
+        raise BridgePreconditionError(
+            f"Invalid buffer_mode '{buffer_mode}'. Use one of: {choices}.",
+            error_code="BRIDGE_BAD_INPUT",
+            recovery_hint=f"Pass buffer_mode as one of: {choices}.",
+        )
     try:
         config = monitor.Configuration
         config.UpdateRate = update_rate_ms
         config.BufferSize = buffer_size_frames
-        config.BufferMode = _BUFFER_MODE_TO_INT.get(buffer_mode, 1)
+        config.BufferMode = _BUFFER_MODE_TO_INT[buffer_mode]
         config.J1939PGNResolving = enable_j1939_pgn_resolving
         return {
             "monitor_name": monitor_name,

@@ -169,6 +169,12 @@ class TestConfigureMonitor:
         with pytest.raises(BridgePreconditionError, match="not found"):
             configure_monitor(app, "NonExistent", 0, "CAN")
 
+    def test_raises_on_invalid_buffer_mode(self) -> None:
+        mon = _make_monitor(name="CANMonitor")
+        app = _make_app(monitors_col=_make_monitors_collection([mon]))
+        with pytest.raises(BridgePreconditionError, match="Invalid buffer_mode"):
+            configure_monitor(app, "CANMonitor", 0, "CAN", buffer_mode="BadMode")
+
 
 # ── start_monitor ─────────────────────────────────────────────────────────────
 

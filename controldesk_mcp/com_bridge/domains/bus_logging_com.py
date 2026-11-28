@@ -34,6 +34,19 @@ _ROLLING_TYPE_MAP: dict[str, int] = {
 }
 
 
+def _require_enum(value: str, allowed: dict[str, int], parameter: str) -> int:
+    """Reject unknown COM enum names instead of silently substituting a default."""
+    mapped = allowed.get(value)
+    if mapped is None:
+        choices = ", ".join(sorted(allowed))
+        raise BridgePreconditionError(
+            f"Invalid {parameter} '{value}'. Use one of: {choices}.",
+            error_code="BRIDGE_BAD_INPUT",
+            recovery_hint=f"Pass {parameter} as one of: {choices}.",
+        )
+    return mapped
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
@@ -146,6 +159,10 @@ def configure_logger(
 ) -> dict[str, Any]:
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
+    rolling_int = (
+        _require_enum(file_rolling_type, _ROLLING_TYPE_MAP, "file_rolling_type") if file_rolling_enabled else None
+    )
+    axis_int = _require_enum(time_axis_mode, _TIME_AXIS_MAP, "time_axis_mode")
     try:
         cfg = lgr.Configuration
         cfg.LogFileFullPath = log_file_full_path
@@ -155,13 +172,11 @@ def configure_logger(
         cfg.Continuous = continuous_ring_mode
         cfg.FileRollingEnabled = file_rolling_enabled
         if file_rolling_enabled:
-            rolling_int = _ROLLING_TYPE_MAP.get(file_rolling_type, 0)
             cfg.FileRollingType = rolling_int
             if file_rolling_type == "Size":
                 cfg.FileRollingSize = file_rolling_interval_seconds
             else:
                 cfg.FileRollingTime = file_rolling_interval_seconds
-        axis_int = _TIME_AXIS_MAP.get(time_axis_mode, 1)
         cfg.TimeAxis = axis_int
     except Exception as exc:
         raise map_com_error(exc, interface="IBnLogger", method="Configuration") from exc
