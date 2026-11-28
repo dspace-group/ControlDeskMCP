@@ -4,9 +4,8 @@ Provides low-level COM interface wrappers for calibration lifecycle management.
 All functions run on the STA thread via com_bridge.dispatch().
 
 Key considerations:
-- Persistent refs: IXaCalibrationManagement cached from calibration_start through
-  calibration_stop; IXaProposedCalibration cached from proposed_calibration_start
-  through apply/cancel/stop.
+- Persistent ref: IXaCalibrationManagement cached from calibration_start through
+  calibration_stop.
 - Transient refs: calibration_refresh_parameters re-uses cached management ref.
 - Error handling: Raise exceptions for all error conditions; dispatch handles wrapping.
 """
@@ -18,7 +17,7 @@ from typing import Any
 
 from controldesk_mcp.com_bridge.domains.platform_com import _get_platform
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -26,7 +25,6 @@ _log = get_logger(__name__)
 # ── Persistent COM references ────────────────────────────────────────────────────
 
 _calibration_mgmt: Any = None
-_proposed_calibration: Any = None
 
 
 def _timestamp_utc() -> str:
@@ -172,101 +170,149 @@ def calibration_refresh_parameters(app: Any) -> dict[str, Any]:
         ) from exc
 
 
-# ── Tool 6: proposed_calibration_start ───────────────────────────────────────────
+# ── Tools 6–9: proposed calibration ────────────────────────────────────────────
+
+
+def _current_proposed_calibration(app: Any) -> tuple[Any, Any]:
+    interface, member = "IXaApplication", "CalibrationManagement"
+    try:
+        mgmt = app.CalibrationManagement
+        interface, member = "IXaCalibrationManagement", "ProposedCalibration"
+        return mgmt, mgmt.ProposedCalibration
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=member) from exc
+
+
+def _validated_online_state(raw: Any) -> int:
+    if not isinstance(raw, int) or isinstance(raw, bool) or raw not in (0, 1):
+        raise BridgeOperationError(
+            f"Unrecognized online calibration state: {raw!r}.",
+            error_code="CALIBRATION_STATE_UNKNOWN",
+            recovery_hint="Verify online calibration state in ControlDesk before performing dependent operations.",
+        )
+    return raw
+
+
+def _validated_proposed_state(raw: Any) -> int:
+    if not isinstance(raw, int) or isinstance(raw, bool) or raw not in (0, 1):
+        raise BridgeOperationError(
+            f"Unrecognized proposed calibration state: {raw!r}.",
+            error_code="PROPOSED_CALIBRATION_STATE_UNKNOWN",
+            recovery_hint="Verify proposed calibration state in ControlDesk before performing dependent operations.",
+        )
+    return raw
+
+
+def _proposed_active(proposed: Any) -> bool:
+    try:
+        raw = proposed.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaProposedCalibration", method="State") from exc
+    return _validated_proposed_state(raw) == 0
+
+
+def _call_proposed(proposed: Any, method: str) -> None:
+    try:
+        getattr(proposed, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaProposedCalibration", method=method)
+        error = BridgeOperationError(
+            f"Proposed calibration {method} did not return a confirmed result: {mapped}",
+            error_code="PROPOSED_CALIBRATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint=(
+                "The proposed state or parameter values may have changed. Check both in ControlDesk before retrying."
+            ),
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+
+
+def _observe_proposed(proposed: Any, method: str, *, expected_active: bool) -> tuple[bool | None, list[str]]:
+    try:
+        active = _proposed_active(proposed)
+    except BridgeError as exc:
+        _log.warning("Proposed calibration %s returned, but state could not be verified: %s", method, exc)
+        return None, [
+            f"{method} returned, but the proposed calibration state could not be verified ({exc.error_code}). "
+            "Check state and parameter values before retrying."
+        ]
+    if active != expected_active:
+        return active, [
+            f"{method} returned, but proposed calibration was observed "
+            f"{'active' if active else 'inactive'}. Check state and parameter values before further action."
+        ]
+    return active, []
 
 
 def proposed_calibration_start(app: Any) -> dict[str, Any]:
-    """Start a proposed calibration session (staged-write mode).
-
-    Acquires and caches IXaProposedCalibration via CalibrationManagement.
-
-    Returns: dict with started=True, proposed_calibration_active=True
-    Raises: BridgeOperationError on COM error
-    """
-    global _proposed_calibration
+    """Start proposed calibration, or report its documented already-active no-op."""
+    mgmt, proposed = _current_proposed_calibration(app)
+    if _proposed_active(proposed):
+        return {"started": True, "already_active": True, "proposed_calibration_active": True, "warnings": []}
     try:
-        _proposed_calibration = app.CalibrationManagement.ProposedCalibration
-        _proposed_calibration.Start()
-        return {"started": True, "proposed_calibration_active": True}
+        online_state = mgmt.State
     except Exception as exc:
-        _proposed_calibration = None
-        raise BridgeOperationError(
-            "Failed to start proposed calibration. Ensure online calibration is running "
-            "and no proposed session is already active.",
-        ) from exc
-
-
-# ── Tool 7: proposed_calibration_stop ────────────────────────────────────────────
+        raise map_com_error(exc, interface="IXaCalibrationManagement", method="State") from exc
+    if _validated_online_state(online_state) == 0:
+        raise BridgePreconditionError(
+            "Online calibration is stopped; proposed calibration was not started.",
+            error_code="CALIBRATION_NOT_RUNNING",
+            recovery_hint="Start online calibration and verify the working page before starting proposed calibration.",
+        )
+    _call_proposed(proposed, "Start")
+    active, warnings = _observe_proposed(proposed, "Start", expected_active=True)
+    return {"started": active, "already_active": False, "proposed_calibration_active": active, "warnings": warnings}
 
 
 def proposed_calibration_stop(app: Any) -> dict[str, Any]:
-    """Stop proposed calibration session without applying staged changes.
+    """Stop proposed calibration; pending changes may be applied."""
+    _, proposed = _current_proposed_calibration(app)
+    if not _proposed_active(proposed):
+        return {
+            "stopped": True,
+            "already_stopped": True,
+            "changes_applied": False,
+            "proposed_calibration_active": False,
+            "warnings": [],
+        }
+    _call_proposed(proposed, "Stop")
+    active, warnings = _observe_proposed(proposed, "Stop", expected_active=False)
+    warnings.insert(
+        0,
+        "Pending changes may have been applied by the Stop request. "
+        "The applied values cannot be determined from this result; verify the platform values.",
+    )
+    return {
+        "stopped": None if active is None else not active,
+        "already_stopped": False,
+        "changes_applied": None,
+        "proposed_calibration_active": active,
+        "warnings": warnings,
+    }
 
-    Uses cached IXaProposedCalibration and releases it after the call.
 
-    Returns: dict with stopped=True, changes_applied=False, proposed_calibration_active=False
-    Raises: BridgeOperationError on COM error
-    """
-    global _proposed_calibration
-    try:
-        pc = _proposed_calibration or app.CalibrationManagement.ProposedCalibration
-        pc.Stop()
-        return {"stopped": True, "changes_applied": False, "proposed_calibration_active": False}
-    except Exception as exc:
-        raise BridgeOperationError(
-            "Failed to stop proposed calibration. Ensure a proposed session is currently active.",
-        ) from exc
-    finally:
-        _proposed_calibration = None
-
-
-# ── Tool 8: proposed_calibration_apply ───────────────────────────────────────────
+def _change_proposed_values(app: Any, method: str, result_name: str) -> dict[str, Any]:
+    _, proposed = _current_proposed_calibration(app)
+    if not _proposed_active(proposed):
+        raise BridgePreconditionError(
+            f"Proposed calibration is stopped; {method} was not attempted.",
+            error_code="PROPOSED_CALIBRATION_NOT_ACTIVE",
+            recovery_hint="Check proposed calibration state before applying or cancelling changes.",
+        )
+    _call_proposed(proposed, method)
+    active, warnings = _observe_proposed(proposed, method, expected_active=True)
+    return {result_name: True, "proposed_calibration_active": active, "warnings": warnings}
 
 
 def proposed_calibration_apply(app: Any) -> dict[str, Any]:
-    """Commit staged proposed calibration changes to the ECU working page.
-
-    Uses cached IXaProposedCalibration and releases it after the call.
-
-    Returns: dict with applied=True, proposed_calibration_active=False
-    Raises: BridgeOperationError on COM error
-    """
-    global _proposed_calibration
-    try:
-        pc = _proposed_calibration or app.CalibrationManagement.ProposedCalibration
-        pc.Apply()
-        return {"applied": True, "proposed_calibration_active": False}
-    except Exception as exc:
-        raise BridgeOperationError(
-            "Failed to apply proposed calibration. Ensure a proposed session is active "
-            "and online calibration is running.",
-        ) from exc
-    finally:
-        _proposed_calibration = None
-
-
-# ── Tool 9: proposed_calibration_cancel ──────────────────────────────────────────
+    """Apply pending changes while leaving proposed calibration active."""
+    return _change_proposed_values(app, "Apply", "applied")
 
 
 def proposed_calibration_cancel(app: Any) -> dict[str, Any]:
-    """Cancel proposed calibration and revert ECU to pre-session values.
-
-    Uses cached IXaProposedCalibration and releases it after the call.
-
-    Returns: dict with cancelled=True, proposed_calibration_active=False
-    Raises: BridgeOperationError on COM error
-    """
-    global _proposed_calibration
-    try:
-        pc = _proposed_calibration or app.CalibrationManagement.ProposedCalibration
-        pc.Cancel()
-        return {"cancelled": True, "proposed_calibration_active": False}
-    except Exception as exc:
-        raise BridgeOperationError(
-            "Failed to cancel proposed calibration. Ensure a proposed session is currently active.",
-        ) from exc
-    finally:
-        _proposed_calibration = None
+    """Discard pending changes without undoing previously applied values."""
+    return _change_proposed_values(app, "Cancel", "cancelled")
 
 
 # ── Cache management ─────────────────────────────────────────────────────────────
@@ -274,9 +320,8 @@ def proposed_calibration_cancel(app: Any) -> dict[str, Any]:
 
 def clear_cache() -> None:
     """Clear all cached COM references. Called on shutdown."""
-    global _calibration_mgmt, _proposed_calibration
+    global _calibration_mgmt
     _calibration_mgmt = None
-    _proposed_calibration = None
 
 
 # ── Tool 10: calibration_get_state ───────────────────────────────────────────────
@@ -303,18 +348,8 @@ def calibration_get_state(app: Any) -> dict[str, Any]:
     except Exception as exc:
         raise map_com_error(exc, interface=interface, method=member) from exc
 
-    if not isinstance(cal_state, int) or isinstance(cal_state, bool) or cal_state not in (0, 1):
-        raise BridgeOperationError(
-            f"Unrecognized online calibration state: {cal_state!r}.",
-            error_code="CALIBRATION_STATE_UNKNOWN",
-            recovery_hint="Verify online calibration state in ControlDesk before performing dependent operations.",
-        )
-    if not isinstance(proposed_state, int) or isinstance(proposed_state, bool) or proposed_state not in (0, 1):
-        raise BridgeOperationError(
-            f"Unrecognized proposed calibration state: {proposed_state!r}.",
-            error_code="PROPOSED_CALIBRATION_STATE_UNKNOWN",
-            recovery_hint="Verify proposed calibration state in ControlDesk before performing dependent operations.",
-        )
+    cal_state = _validated_online_state(cal_state)
+    proposed_state = _validated_proposed_state(proposed_state)
     return {
         "calibration_state": "Started" if cal_state == 1 else "Stopped",
         "calibration_state_raw": cal_state,

@@ -170,27 +170,35 @@ class CalibrationRefreshParametersResult(DictModelMixin, BaseModel):
 
 class ProposedCalibrationStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
-    proposed_calibration_active: bool
+    started: bool | None = Field(description="Observed active state after the request, or null if unverified.")
+    already_active: bool = False
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
-    changes_applied: bool
-    proposed_calibration_active: bool
+    stopped: bool | None = Field(description="Observed stopped state after the request, or null if unverified.")
+    already_stopped: bool = False
+    changes_applied: bool | None = Field(
+        description="False for a no-op; null when Stop was called because pending changes cannot be verified."
+    )
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationApplyResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    applied: bool
-    proposed_calibration_active: bool
+    applied: bool = Field(description="Whether Apply returned; this does not prove any changes were pending.")
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationCancelResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     cancelled: bool
-    proposed_calibration_active: bool
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class CalibrationGetStateResult(DictModelMixin, BaseModel):

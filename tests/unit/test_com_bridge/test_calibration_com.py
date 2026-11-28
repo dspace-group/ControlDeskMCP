@@ -5,12 +5,12 @@ All tests mock the COM app object — no ControlDesk required.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
 import controldesk_mcp.com_bridge.domains.calibration_com as cal_com
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -21,6 +21,11 @@ def _make_app() -> MagicMock:
     # CalibrationManagement (and ProposedCalibration hangs off it)
     mgmt = MagicMock()
     mgmt.StartOnlineCalibration.return_value = 0
+    mgmt.State = 1
+    proposed = mgmt.ProposedCalibration
+    proposed.State = 0
+    proposed.Start.side_effect = lambda: setattr(proposed, "State", 0)
+    proposed.Stop.side_effect = lambda: setattr(proposed, "State", 1)
     app.CalibrationManagement = mgmt
     return app
 
@@ -29,10 +34,8 @@ def _make_app() -> MagicMock:
 def _reset_cache():
     """Reset calibration_com module-level cache before and after each test."""
     cal_com._calibration_mgmt = None
-    cal_com._proposed_calibration = None
     yield
     cal_com._calibration_mgmt = None
-    cal_com._proposed_calibration = None
 
 
 # ── calibration_start ─────────────────────────────────────────────────────────
@@ -204,32 +207,40 @@ class TestCalibrationRefreshParameters:
 class TestProposedCalibrationStart:
     def test_returns_started_true(self) -> None:
         app = _make_app()
+        app.CalibrationManagement.ProposedCalibration.State = 1
         result = cal_com.proposed_calibration_start(app)
         assert result["started"] is True
         assert result["proposed_calibration_active"] is True
 
     def test_calls_start_on_proposed_calibration(self) -> None:
         app = _make_app()
+        app.CalibrationManagement.ProposedCalibration.State = 1
         cal_com.proposed_calibration_start(app)
         app.CalibrationManagement.ProposedCalibration.Start.assert_called_once()
 
-    def test_caches_proposed_calibration_ref(self) -> None:
+    def test_already_started_is_a_no_op(self) -> None:
         app = _make_app()
-        cal_com.proposed_calibration_start(app)
-        assert cal_com._proposed_calibration is app.CalibrationManagement.ProposedCalibration
+        result = cal_com.proposed_calibration_start(app)
+        assert result["already_active"] is True
+        app.CalibrationManagement.ProposedCalibration.Start.assert_not_called()
 
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
+        app.CalibrationManagement.ProposedCalibration.State = 1
         app.CalibrationManagement.ProposedCalibration.Start.side_effect = Exception("COM error")
-        with pytest.raises(BridgeOperationError):
+        with pytest.raises(BridgeOperationError) as caught:
             cal_com.proposed_calibration_start(app)
+        assert caught.value.error_code == "PROPOSED_CALIBRATION_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
 
-    def test_clears_cache_on_error(self) -> None:
+    def test_does_not_start_while_online_calibration_is_stopped(self) -> None:
         app = _make_app()
-        app.CalibrationManagement.ProposedCalibration.Start.side_effect = Exception("COM error")
-        with pytest.raises(BridgeOperationError):
+        app.CalibrationManagement.State = 0
+        app.CalibrationManagement.ProposedCalibration.State = 1
+        with pytest.raises(BridgePreconditionError) as caught:
             cal_com.proposed_calibration_start(app)
-        assert cal_com._proposed_calibration is None
+        assert caught.value.error_code == "CALIBRATION_NOT_RUNNING"
+        app.CalibrationManagement.ProposedCalibration.Start.assert_not_called()
 
 
 # ── proposed_calibration_stop ─────────────────────────────────────────────────
@@ -240,26 +251,31 @@ class TestProposedCalibrationStop:
         app = _make_app()
         result = cal_com.proposed_calibration_stop(app)
         assert result["stopped"] is True
-        assert result["changes_applied"] is False
+        assert result["changes_applied"] is None
         assert result["proposed_calibration_active"] is False
+        assert "appl" in " ".join(result["warnings"]).lower()
 
     def test_calls_stop_on_proposed_calibration(self) -> None:
         app = _make_app()
         cal_com.proposed_calibration_stop(app)
         app.CalibrationManagement.ProposedCalibration.Stop.assert_called_once()
 
-    def test_uses_cached_proposed_ref(self) -> None:
-        cached = MagicMock()
-        cal_com._proposed_calibration = cached
-        app = _make_app()
-        cal_com.proposed_calibration_stop(app)
-        cached.Stop.assert_called_once()
-        app.CalibrationManagement.ProposedCalibration.Stop.assert_not_called()
+    def test_uses_current_proposed_ref(self) -> None:
+        old_app = _make_app()
+        old_app.CalibrationManagement.ProposedCalibration.State = 1
+        cal_com.proposed_calibration_start(old_app)
+        current_app = _make_app()
+        cal_com.proposed_calibration_stop(current_app)
+        old_app.CalibrationManagement.ProposedCalibration.Stop.assert_not_called()
+        current_app.CalibrationManagement.ProposedCalibration.Stop.assert_called_once()
 
-    def test_clears_cache_after_stop(self) -> None:
+    def test_already_stopped_is_a_no_op(self) -> None:
         app = _make_app()
-        cal_com.proposed_calibration_stop(app)
-        assert cal_com._proposed_calibration is None
+        app.CalibrationManagement.ProposedCalibration.State = 1
+        result = cal_com.proposed_calibration_stop(app)
+        assert result["already_stopped"] is True
+        assert result["changes_applied"] is False
+        app.CalibrationManagement.ProposedCalibration.Stop.assert_not_called()
 
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
@@ -276,17 +292,12 @@ class TestProposedCalibrationApply:
         app = _make_app()
         result = cal_com.proposed_calibration_apply(app)
         assert result["applied"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     def test_calls_apply_on_proposed_calibration(self) -> None:
         app = _make_app()
         cal_com.proposed_calibration_apply(app)
         app.CalibrationManagement.ProposedCalibration.Apply.assert_called_once()
-
-    def test_clears_cache_after_apply(self) -> None:
-        app = _make_app()
-        cal_com.proposed_calibration_apply(app)
-        assert cal_com._proposed_calibration is None
 
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
@@ -303,17 +314,12 @@ class TestProposedCalibrationCancel:
         app = _make_app()
         result = cal_com.proposed_calibration_cancel(app)
         assert result["cancelled"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     def test_calls_cancel_on_proposed_calibration(self) -> None:
         app = _make_app()
         cal_com.proposed_calibration_cancel(app)
         app.CalibrationManagement.ProposedCalibration.Cancel.assert_called_once()
-
-    def test_clears_cache_after_cancel(self) -> None:
-        app = _make_app()
-        cal_com.proposed_calibration_cancel(app)
-        assert cal_com._proposed_calibration is None
 
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
@@ -326,12 +332,78 @@ class TestProposedCalibrationCancel:
 
 
 class TestClearCache:
-    def test_clears_both_caches(self) -> None:
+    def test_clears_calibration_cache(self) -> None:
         cal_com._calibration_mgmt = MagicMock()
-        cal_com._proposed_calibration = MagicMock()
         cal_com.clear_cache()
         assert cal_com._calibration_mgmt is None
-        assert cal_com._proposed_calibration is None
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "apply", "cancel"])
+@pytest.mark.parametrize("state", [None, "0", True, 2, 0.0])
+def test_proposed_calibration_does_not_mutate_when_state_is_unknown(action: str, state: object) -> None:
+    app = _make_app()
+    proposed = app.CalibrationManagement.ProposedCalibration
+    proposed.State = state
+
+    with pytest.raises(BridgeOperationError) as caught:
+        getattr(cal_com, f"proposed_calibration_{action}")(app)
+
+    assert caught.value.error_code == "PROPOSED_CALIBRATION_STATE_UNKNOWN"
+    getattr(proposed, action.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["apply", "cancel"])
+def test_proposed_calibration_requires_active_state(action: str) -> None:
+    app = _make_app()
+    proposed = app.CalibrationManagement.ProposedCalibration
+    proposed.State = 1
+
+    with pytest.raises(BridgePreconditionError) as caught:
+        getattr(cal_com, f"proposed_calibration_{action}")(app)
+
+    assert caught.value.error_code == "PROPOSED_CALIBRATION_NOT_ACTIVE"
+    getattr(proposed, action.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "apply", "cancel"])
+def test_proposed_calibration_reports_unreadable_state_after_success(action: str) -> None:
+    app = _make_app()
+    proposed = app.CalibrationManagement.ProposedCalibration
+    getattr(proposed, action.capitalize()).side_effect = None
+    type(proposed).State = PropertyMock(side_effect=[1 if action == "start" else 0, Exception("state read failed")])
+
+    result = getattr(cal_com, f"proposed_calibration_{action}")(app)
+
+    assert result["proposed_calibration_active"] is None
+    assert result["warnings"]
+    getattr(proposed, action.capitalize()).assert_called_once()
+
+
+def test_proposed_stop_reports_an_observed_still_active_state() -> None:
+    app = _make_app()
+    app.CalibrationManagement.ProposedCalibration.Stop.side_effect = None
+
+    result = cal_com.proposed_calibration_stop(app)
+
+    assert result["stopped"] is False
+    assert result["proposed_calibration_active"] is True
+    assert result["changes_applied"] is None
+    assert len(result["warnings"]) == 2
+
+
+@pytest.mark.parametrize("action", ["start", "stop", "apply", "cancel"])
+def test_proposed_calibration_mutation_failure_is_non_retryable(action: str) -> None:
+    app = _make_app()
+    proposed = app.CalibrationManagement.ProposedCalibration
+    proposed.State = 1 if action == "start" else 0
+    getattr(proposed, action.capitalize()).side_effect = Exception(-2147417848, "COM disconnected")
+
+    with pytest.raises(BridgeOperationError) as caught:
+        getattr(cal_com, f"proposed_calibration_{action}")(app)
+
+    assert caught.value.error_code == "PROPOSED_CALIBRATION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
 
 
 # ── calibration_get_state ─────────────────────────────────────────────────────

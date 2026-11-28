@@ -6,11 +6,13 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageResult,
@@ -136,6 +138,75 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     assert result["warnings"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("case", ["stop", "apply", "cancel", "post_unknown", "inactive_apply", "stop_failure"])
+async def test_proposed_calibration_contract_reaches_mcp(mode: str, case: str) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    action = (
+        "apply" if case in ("apply", "post_unknown", "inactive_apply") else "stop" if case == "stop_failure" else case
+    )
+    proposed = MagicMock()
+    proposed.State = 1 if case == "inactive_apply" else 0
+    platform = {"value": 0}
+    if case == "stop":
+
+        def stop_with_pending_change() -> None:
+            platform["value"] = 42
+            proposed.State = 1
+
+        proposed.Stop.side_effect = stop_with_pending_change
+    elif case == "post_unknown":
+        type(proposed).State = PropertyMock(side_effect=[0, Exception("unreadable")])
+    elif case == "stop_failure":
+        proposed.Stop.side_effect = Exception(-2147417848, "COM disconnected")
+    app = SimpleNamespace(CalibrationManagement=SimpleNamespace(State=1, ProposedCalibration=proposed))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            if case == "stop":
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                description = tools["controldesk_proposed_calibration_manage"].description
+                assert description is not None
+                assert "NOT rollback" in description
+                assert "applies any pending changes" in description
+            response = await client.call_tool("controldesk_proposed_calibration_manage", {"params": {"action": action}})
+
+    assert len(response.content) == 1 and isinstance(response.content[0], TextContent)
+    if case in ("inactive_apply", "stop_failure"):
+        assert response.is_error
+        text = response.content[0].text
+        payload = json.loads(text[text.index("{") :])
+        assert payload["error_code"] == (
+            "PROPOSED_CALIBRATION_NOT_ACTIVE" if case == "inactive_apply" else "PROPOSED_CALIBRATION_OUTCOME_UNKNOWN"
+        )
+        assert payload["retryable"] is False
+    else:
+        assert not response.is_error
+        assert response.structured_content is not None
+        payload = response.structured_content["result"]
+        if case == "stop":
+            assert platform["value"] == 42
+            assert payload["changes_applied"] is None
+            assert payload["proposed_calibration_active"] is False
+            assert payload["warnings"]
+        elif case == "post_unknown":
+            assert payload["applied"] is True
+            assert payload["proposed_calibration_active"] is None
+            assert payload["warnings"]
+        else:
+            assert payload["proposed_calibration_active"] is True
+
+
 class TestCalibrationStop:
     @pytest.mark.asyncio
     async def test_calls_service(self) -> None:
@@ -235,7 +306,7 @@ class TestProposedCalibrationManage:
 
     @pytest.mark.asyncio
     async def test_stop(self) -> None:
-        expected = ProposedCalibrationStopResult(stopped=True, changes_applied=False, proposed_calibration_active=False)
+        expected = ProposedCalibrationStopResult(stopped=True, changes_applied=None, proposed_calibration_active=False)
         with _patch_svc("stop_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -245,11 +316,11 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationStopResult)
         assert result["stopped"] is True
-        assert result["changes_applied"] is False
+        assert result["changes_applied"] is None
 
     @pytest.mark.asyncio
     async def test_apply(self) -> None:
-        expected = ProposedCalibrationApplyResult(applied=True, proposed_calibration_active=False)
+        expected = ProposedCalibrationApplyResult(applied=True, proposed_calibration_active=True)
         with _patch_svc("apply_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -259,11 +330,11 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationApplyResult)
         assert result["applied"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_cancel(self) -> None:
-        expected = ProposedCalibrationCancelResult(cancelled=True, proposed_calibration_active=False)
+        expected = ProposedCalibrationCancelResult(cancelled=True, proposed_calibration_active=True)
         with _patch_svc("cancel_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -273,7 +344,7 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationCancelResult)
         assert result["cancelled"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
 
 class TestCalibrationPageManage:

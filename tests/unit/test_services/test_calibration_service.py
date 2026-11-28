@@ -277,7 +277,7 @@ class TestStopProposedCalibration:
         app_mock = conn.get_app.return_value
         expected = {
             "stopped": True,
-            "changes_applied": False,
+            "changes_applied": None,
             "proposed_calibration_active": False,
         }
 
@@ -291,7 +291,7 @@ class TestStopProposedCalibration:
             result = await stop_proposed_calibration(ProposedCalibrationStopInput())
 
         assert result["stopped"] is True
-        assert result["changes_applied"] is False
+        assert result["changes_applied"] is None
         assert result["proposed_calibration_active"] is False
 
 
@@ -303,7 +303,7 @@ class TestApplyProposedCalibration:
     async def test_returns_dict_on_success(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {"applied": True, "proposed_calibration_active": False}
+        expected = {"applied": True, "proposed_calibration_active": True}
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -315,7 +315,7 @@ class TestApplyProposedCalibration:
             result = await apply_proposed_calibration(ProposedCalibrationApplyInput())
 
         assert result["applied"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
@@ -344,7 +344,7 @@ class TestCancelProposedCalibration:
     async def test_returns_dict_on_success(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {"cancelled": True, "proposed_calibration_active": False}
+        expected = {"cancelled": True, "proposed_calibration_active": True}
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -356,7 +356,7 @@ class TestCancelProposedCalibration:
             result = await cancel_proposed_calibration(ProposedCalibrationCancelInput())
 
         assert result["cancelled"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
