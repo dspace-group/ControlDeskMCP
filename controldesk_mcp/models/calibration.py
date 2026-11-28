@@ -135,7 +135,14 @@ class CalibrationCopyReferencePageToWorkingInput(ToolInput):
 
 class CalibrationStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
+    started: bool | None = Field(
+        description="Whether at least one platform started; null when the COM outcome is unknown."
+    )
+    start_result: Literal["All", "AtLeastOne", "NoChange"] | None = Field(
+        default=None,
+        description="The COM start outcome, or null if unrecognized.",
+    )
+    warnings: list[str] = Field(default_factory=list, description="Partial or uncertain outcome guidance.")
 
 
 class CalibrationStopResult(DictModelMixin, BaseModel):

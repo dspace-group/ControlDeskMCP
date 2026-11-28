@@ -6,9 +6,11 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from mcp import Client
 
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageResult,
@@ -95,6 +97,43 @@ class TestCalibrationStart:
         assert result["would_execute"] is True
         mock_dry_run.assert_awaited_once()
         mock_start.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("raw_result", "started", "start_result"),
+    [(1, True, "AtLeastOne"), (2, False, "NoChange"), (99, None, None)],
+)
+async def test_calibration_start_outcome_survives_mcp_serialization(
+    mode: str, raw_result: int, started: bool | None, start_result: str | None
+) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    mgmt = MagicMock()
+    mgmt.StartOnlineCalibration.return_value = raw_result
+    app = SimpleNamespace(CalibrationManagement=mgmt)
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        patch("controldesk_mcp.com_bridge.domains.calibration_com._calibration_mgmt", None),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            response = await client.call_tool("controldesk_calibration_start", {"params": {}})
+
+    mgmt.StartOnlineCalibration.assert_called_once()
+    assert not response.is_error
+    assert response.structured_content is not None
+    result = response.structured_content["result"]
+    assert result["started"] is started
+    assert result["start_result"] == start_result
+    assert result["warnings"]
 
 
 class TestCalibrationStop:

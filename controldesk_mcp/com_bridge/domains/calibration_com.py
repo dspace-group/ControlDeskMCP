@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.domains.platform_com import _get_platform
+from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError
 from controldesk_mcp.utils.logger import get_logger
 
@@ -41,20 +42,41 @@ def calibration_start(app: Any) -> dict[str, Any]:
 
     Acquires and caches IXaCalibrationManagement for subsequent calls.
 
-    Returns: dict with started=True
+    Returns: dict with the reported start outcome and any warnings
     Raises: BridgeOperationError on COM error
     """
     global _calibration_mgmt
     try:
         _calibration_mgmt = app.CalibrationManagement
-        _calibration_mgmt.StartOnlineCalibration()
-        return {"started": True}
+        raw_result = _calibration_mgmt.StartOnlineCalibration()
     except Exception as exc:
         _calibration_mgmt = None
         raise BridgeOperationError(
-            "Failed to start online calibration. Ensure at least one platform is connected "
-            "and a variable description is loaded.",
+            f"Online calibration start did not return a result: {exc}",
+            recovery_hint=("The start may have changed state. Query calibration and platform states before retrying."),
         ) from exc
+
+    results = {0: "All", 1: "AtLeastOne", 2: "NoChange"}
+    start_result = results.get(raw_result) if isinstance(raw_result, int) and not isinstance(raw_result, bool) else None
+    warnings = []
+    if start_result == "AtLeastOne":
+        warnings.append(
+            "At least one platform started; other platforms may not have. "
+            "Check platform states before attempting another start."
+        )
+    elif start_result == "NoChange":
+        warnings.append("No platform state was changed. Check calibration and platform states before another start.")
+    elif start_result is None:
+        warnings.append(
+            f"Start returned an unrecognized result ({raw_result!r}); calibration state may have changed. "
+            "Check calibration and platform states before retrying."
+        )
+
+    return {
+        "started": None if start_result is None else start_result != "NoChange",
+        "start_result": start_result,
+        "warnings": warnings,
+    }
 
 
 # ── Tool 2: calibration_stop ─────────────────────────────────────────────────────
@@ -269,20 +291,36 @@ def calibration_get_state(app: Any) -> dict[str, Any]:
     Returns: dict with calibration_state, proposed_calibration_state, raw integer values
     Raises: BridgeOperationError on COM error
     """
+    interface, member = "IXaApplication", "CalibrationManagement"
     try:
         mgmt = app.CalibrationManagement
-        cal_state_int = int(mgmt.State)
-        pc_state_int = int(mgmt.ProposedCalibration.State)
-        return {
-            "calibration_state": "Started" if cal_state_int == 1 else "Stopped",
-            "calibration_state_raw": cal_state_int,
-            "proposed_calibration_state": "Active" if pc_state_int == 0 else "Inactive",
-            "proposed_calibration_state_raw": pc_state_int,
-        }
+        interface, member = "IXaCalibrationManagement", "State"
+        cal_state = mgmt.State
+        interface, member = "IXaCalibrationManagement", "ProposedCalibration"
+        proposed = mgmt.ProposedCalibration
+        interface, member = "IXaProposedCalibration", "State"
+        proposed_state = proposed.State
     except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=member) from exc
+
+    if not isinstance(cal_state, int) or isinstance(cal_state, bool) or cal_state not in (0, 1):
         raise BridgeOperationError(
-            "Failed to query calibration state. Ensure an active experiment is open.",
-        ) from exc
+            f"Unrecognized online calibration state: {cal_state!r}.",
+            error_code="CALIBRATION_STATE_UNKNOWN",
+            recovery_hint="Verify online calibration state in ControlDesk before performing dependent operations.",
+        )
+    if not isinstance(proposed_state, int) or isinstance(proposed_state, bool) or proposed_state not in (0, 1):
+        raise BridgeOperationError(
+            f"Unrecognized proposed calibration state: {proposed_state!r}.",
+            error_code="PROPOSED_CALIBRATION_STATE_UNKNOWN",
+            recovery_hint="Verify proposed calibration state in ControlDesk before performing dependent operations.",
+        )
+    return {
+        "calibration_state": "Started" if cal_state == 1 else "Stopped",
+        "calibration_state_raw": cal_state,
+        "proposed_calibration_state": "Active" if proposed_state == 0 else "Inactive",
+        "proposed_calibration_state_raw": proposed_state,
+    }
 
 
 # ── Tool 11: calibration_copy_working_page_to_reference ──────────────────────────

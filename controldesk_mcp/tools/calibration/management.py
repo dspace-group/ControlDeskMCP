@@ -91,8 +91,10 @@ from controldesk_mcp.services import calibration_service
         "Call platform_connect first to confirm at least one platform has connection state "
         "Connected. Do not call this tool if online calibration is already running; "
         "query calibration_query(action='get_state') before retrying. "
-        "Dry-run: set dry_run=True to preview the start — the tool checks whether online "
-        "calibration is already running without starting it."
+        "A start can affect all platforms, at least one platform, or none; inspect start_result "
+        "and warnings, and query platform states before retrying. "
+        "Dry-run checks only the global online calibration state; it does not verify platform "
+        "readiness or guarantee a successful start."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),

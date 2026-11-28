@@ -402,6 +402,8 @@ class TestDryRunStartCalibration:
             result = await dry_run_start_calibration(CalibrationStartInput(dry_run=True))
 
         assert result["would_execute"] is True
+        assert "does not" in result["message"].lower()
+        assert "would succeed" not in result["message"].lower()
 
     @pytest.mark.asyncio
     async def test_reports_would_not_execute_when_already_started(self) -> None:

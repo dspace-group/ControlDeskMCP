@@ -20,6 +20,7 @@ def _make_app() -> MagicMock:
     app = MagicMock()
     # CalibrationManagement (and ProposedCalibration hangs off it)
     mgmt = MagicMock()
+    mgmt.StartOnlineCalibration.return_value = 0
     app.CalibrationManagement = mgmt
     return app
 
@@ -38,6 +39,30 @@ def _reset_cache():
 
 
 class TestCalibrationStart:
+    @pytest.mark.parametrize(
+        ("raw_result", "started", "start_result", "has_warning"),
+        [
+            (0, True, "All", False),
+            (1, True, "AtLeastOne", True),
+            (2, False, "NoChange", True),
+            (99, None, None, True),
+            (None, None, None, True),
+        ],
+    )
+    def test_reports_documented_start_result(
+        self, raw_result: int | None, started: bool | None, start_result: str | None, has_warning: bool
+    ) -> None:
+        app = _make_app()
+        app.CalibrationManagement.StartOnlineCalibration.return_value = raw_result
+
+        result = cal_com.calibration_start(app)
+
+        assert result["started"] is started
+        assert result["start_result"] == start_result
+        assert bool(result["warnings"]) is has_warning
+        if has_warning:
+            assert "state" in " ".join(result["warnings"]).lower()
+
     def test_returns_started_true(self) -> None:
         app = _make_app()
         result = cal_com.calibration_start(app)
@@ -56,8 +81,10 @@ class TestCalibrationStart:
     def test_raises_on_com_error(self) -> None:
         app = _make_app()
         app.CalibrationManagement.StartOnlineCalibration.side_effect = Exception("COM error")
-        with pytest.raises(BridgeOperationError):
+        with pytest.raises(BridgeOperationError) as caught:
             cal_com.calibration_start(app)
+        assert caught.value.retryable is False
+        assert "state" in caught.value.recovery_hint.lower()
 
     def test_clears_cache_on_error(self) -> None:
         app = _make_app()
@@ -350,6 +377,30 @@ class TestCalibrationGetState:
         app.CalibrationManagement.State = state_mock
         with pytest.raises(BridgeOperationError):
             cal_com.calibration_get_state(app)
+
+    @pytest.mark.parametrize("raw_state", [2, -1, None, "1", True, 0.0])
+    def test_unknown_online_state_does_not_report_stopped(self, raw_state: object) -> None:
+        app = _make_app()
+        app.CalibrationManagement.State = raw_state
+        app.CalibrationManagement.ProposedCalibration.State = 1
+
+        with pytest.raises(BridgeOperationError) as caught:
+            cal_com.calibration_get_state(app)
+
+        assert caught.value.error_code == "CALIBRATION_STATE_UNKNOWN"
+        assert caught.value.retryable is False
+
+    @pytest.mark.parametrize("raw_state", [2, -1, None, "1", True, 0.0])
+    def test_unknown_proposed_state_does_not_report_inactive(self, raw_state: object) -> None:
+        app = _make_app()
+        app.CalibrationManagement.State = 0
+        app.CalibrationManagement.ProposedCalibration.State = raw_state
+
+        with pytest.raises(BridgeOperationError) as caught:
+            cal_com.calibration_get_state(app)
+
+        assert caught.value.error_code == "PROPOSED_CALIBRATION_STATE_UNKNOWN"
+        assert caught.value.retryable is False
 
 
 # ── calibration_copy_working_page_to_reference ────────────────────────────────

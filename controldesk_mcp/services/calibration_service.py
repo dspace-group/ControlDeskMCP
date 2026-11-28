@@ -65,7 +65,7 @@ async def dry_run_start_calibration(
     """Preview calibration_start without starting anything.
 
     Checks whether online calibration is already running (a safe, read-only
-    COM call) and reports whether the start would succeed.
+    COM call). It does not validate all start prerequisites.
     """
     state_result = await get_calibration_state(CalibrationGetStateInput())
     if isinstance(state_result, ErrorEnvelope):
@@ -78,9 +78,12 @@ async def dry_run_start_calibration(
         would_execute=not is_running,
         current_state={"calibration_state": state_result.calibration_state},
         message=(
-            "Online calibration is already running — start would fail; call calibration_stop first."
+            "Online calibration is already marked as started; this preview would not attempt a start."
             if is_running
-            else "Online calibration is not running — start would succeed."
+            else (
+                "Online calibration is stopped; a start would be attempted. This preview does not validate "
+                "platform readiness or guarantee that all platforms will start."
+            )
         ),
     )
 
