@@ -310,7 +310,7 @@ async def configure_trigger_based_condition(
 async def list_recordings(
     params: MeasurementListRecordingsInput,
 ) -> MeasurementListRecordingsResult | ErrorEnvelope:  # noqa: ARG001
-    """List all recordings in the measurement data pool."""
+    """List opened measurements in the measurement data pool."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)

@@ -149,6 +149,10 @@ tool may attempt to launch another version without explicitly quitting an
 already-running instance. Use its dry run and check unsaved work before
 switching; the preview cannot determine every effect of launching another version.
 
+`controldesk_measurement_recording_manage(action="list_recordings")` lists
+measurements currently opened in the data pool; it is not an inventory of every
+recording file.
+
 > **ControlDesk VEOS platform:** When a VEOS platform is configured in the
 > experiment, `controldesk_platform_connect(...)` starts the VEOS process via
 > its command-line interface rather than COM. All subsequent measurement,

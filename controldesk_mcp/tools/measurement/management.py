@@ -451,7 +451,7 @@ async def trigger_manage(params: TriggerManageInput) -> object:
     description=(
         "Manages recordings in the data pool and measurement bookmarks. "
         "Set 'action' to specify what to do: "
-        "'list_recordings' — list all completed recordings with metadata; "
+        "'list_recordings' — list opened measurements in the data pool with metadata and signal paths; "
         "'export_recording' — export a recording to an MF4 file "
         "(requires recording_index, export_path); "
         "'import_recording' — import an MF4 file into the data pool (requires import_path); "

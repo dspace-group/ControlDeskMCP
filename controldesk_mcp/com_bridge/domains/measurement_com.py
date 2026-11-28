@@ -539,45 +539,64 @@ def configure_trigger_based_condition(
 
 
 def list_recordings(app: Any) -> dict[str, Any]:
-    """List all recordings in the measurement data pool.
+    """List opened recordings in the measurement data pool.
 
     Returns: dict with total_count and recordings array
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or unavailable collection items
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "Measurements"
         measurements = mdm.Measurements
+        interface, member = "IXaMeasurements", "Count"
+        count = int(measurements.Count)
 
         recordings_list = []
-        for i in range(measurements.Count):
+        for i in range(count):
+            interface, member = "IXaMeasurements", "Item"
             m = measurements.Item(i)
-            if m:
-                sig_paths = []
-                try:
-                    for j in range(m.Signals.Count):
-                        s = m.Signals.Item(j)
-                        if s:
-                            sig_paths.append(str(s.ConnectionPath))
-                except Exception:
-                    pass
+            if m is None:
+                raise BridgeOperationError(f"Measurement at index {i} is unavailable.")
 
-                recordings_list.append(
-                    {
-                        "index": i,
-                        "filename": str(m.FileName),
-                        "recording_date_time": str(m.RecordingDateTime),
-                        "length_seconds": float(m.Length),
-                        "signal_count": len(sig_paths),
-                        "signals": sig_paths,
-                    }
-                )
+            interface, member = "IXaMeasurement", "Signals"
+            identifiers = m.Signals
+            interface, member = "IXaMeasurementSignalIdentifiers", "Count"
+            signal_count = int(identifiers.Count)
+            sig_paths = []
+            for j in range(signal_count):
+                interface, member = "IXaMeasurementSignalIdentifiers", "Item"
+                identifier = identifiers.Item(j)
+                if identifier is None:
+                    raise BridgeOperationError(f"Signal identifier at index {j} in measurement {i} is unavailable.")
+                interface, member = "IXaVariableIdentifier", "Path"
+                sig_paths.append(str(identifier.Path))
+
+            interface, member = "IXaMeasurement", "FileName"
+            filename = str(m.FileName)
+            interface, member = "IXaMeasurement", "RecordingDateTime"
+            recording_date_time = str(m.RecordingDateTime)
+            interface, member = "IXaMeasurement", "Length"
+            length = float(m.Length)
+            recordings_list.append(
+                {
+                    "index": i,
+                    "filename": filename,
+                    "recording_date_time": recording_date_time,
+                    "length_seconds": length,
+                    "signal_count": len(sig_paths),
+                    "signals": sig_paths,
+                }
+            )
 
         return {
             "total_count": len(recordings_list),
             "recordings": recordings_list,
         }
-    except Exception:
-        raise BridgeOperationError("Failed to list recordings.")
+    except BridgeError:
+        raise
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Tool 14: export_recording ─────────────────────────────────────────────────
