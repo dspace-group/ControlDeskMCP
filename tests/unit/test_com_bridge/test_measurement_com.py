@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
-from controldesk_mcp.com_bridge.domains.measurement_com import get_measurement_state
+from controldesk_mcp.com_bridge.domains.measurement_com import get_configuration, get_measurement_state
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
@@ -60,3 +60,39 @@ def test_com_failure_preserves_cause_and_location(attribute: str, interface: str
     assert "Type library cannot be loaded" in str(caught.value)
     assert caught.value.com_interface == interface
     assert caught.value.com_method == method
+
+
+def test_configuration_com_failure_preserves_hresult_and_member() -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    config = MagicMock()
+    setattr(type(config), "Buffer", PropertyMock(side_effect=error))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config),
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        get_configuration(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == "IXaMeasurementConfiguration"
+    assert caught.value.com_method == "Buffer"
+
+
+def test_configuration_platform_failure_is_not_silently_ignored() -> None:
+    error = Exception(-2147467259, "Platform collection unavailable")
+    config = MagicMock()
+    config.Buffer = SimpleNamespace(Size=1.0, WarningEnabled=False, WarningTime=3.0)
+    config.Signals = SimpleNamespace(Count=0)
+    setattr(type(config), "Platforms", PropertyMock(side_effect=error))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config),
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        get_configuration(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_interface == "IXaMeasurementConfiguration"
+    assert caught.value.com_method == "Platforms"

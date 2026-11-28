@@ -192,12 +192,29 @@ def get_configuration(app: Any) -> dict[str, Any]:
     """
     try:
         mdm = app.MeasurementDataManagement
-        config = mdm.MeasurementConfiguration
-        buffer = config.Buffer
-        signals = config.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
 
+    try:
+        config = mdm.MeasurementConfiguration
+    except Exception as exc:
+        raise _measurement_configuration_com_error(
+            exc, "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        ) from exc
+
+    try:
+        buffer = config.Buffer
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Buffer") from exc
+
+    try:
+        signals = config.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Signals") from exc
+
+    try:
         signals_summary = []
-        for i in range(signals.Count):
+        for i in range(int(signals.Count)):
             sig = signals.Item(i)
             if sig:
                 signals_summary.append(
@@ -207,16 +224,20 @@ def get_configuration(app: Any) -> dict[str, Any]:
                         "raster_name": str(sig.RasterName),
                     }
                 )
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementSignals", "Enumerate") from exc
 
+    try:
+        platforms_collection = config.Platforms
         platforms = []
-        try:
-            for i in range(config.Platforms.Count):
-                p = config.Platforms.Item(i)
-                if p:
-                    platforms.append(str(p.Name))
-        except Exception:
-            pass
+        for i in range(int(platforms_collection.Count)):
+            p = platforms_collection.Item(i)
+            if p:
+                platforms.append(str(p.Name))
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Platforms") from exc
 
+    try:
         return {
             "buffer": {
                 "size_seconds": float(buffer.Size),
@@ -228,8 +249,8 @@ def get_configuration(app: Any) -> dict[str, Any]:
             "platforms_connected": platforms,
             "timestamp_utc": _timestamp_utc(),
         }
-    except Exception:
-        raise BridgeOperationError("Failed to get measurement configuration. Ensure online calibration is running.")
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Buffer") from exc
 
 
 # ── Tool 6: start_measurement ─────────────────────────────────────────────────
@@ -301,6 +322,16 @@ def stop_measurement(app: Any) -> dict[str, Any]:  # noqa: ARG001
 
 def _measurement_state_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
     _log.warning("Measurement state query failed on %s.%s: %s", interface, method, exc)
+    error = map_com_error(exc, interface=interface, method=method)
+    if error.error_code == "BRIDGE_UNKNOWN":
+        error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
+    error.com_interface = interface
+    error.com_method = method
+    return error
+
+
+def _measurement_configuration_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
+    _log.warning("Measurement configuration query failed on %s.%s: %s", interface, method, exc)
     error = map_com_error(exc, interface=interface, method=method)
     if error.error_code == "BRIDGE_UNKNOWN":
         error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
