@@ -129,8 +129,8 @@ async def instrument_query(
         "'add' — add a new instrument (requires instrument_type and instrument_name; "
         "optional x, y, width, height; "
         "use instrument_list(list_types=True) for valid type strings; "
-        "replay risk: calling 'add' again with the same instrument_name returns an error "
-        "and does not create a second instrument); "
+        "replay risk: repeating 'add' with the same instrument_name is not guaranteed safe; "
+        "check instrument_list before retrying); "
         "'remove' — remove an instrument from the layout (requires instrument_name); "
         "'move' — reposition or resize an instrument "
         "(requires instrument_name; optional x, y, width, height); "
@@ -142,7 +142,7 @@ async def instrument_query(
         "center_horizontally, center_vertically, "
         "space_evenly_horizontal, space_evenly_vertical, group, ungroup). "
         "Use instrument_query to retrieve instrument metadata. "
-        "Use instrument_discover to access signal connect/disconnect operations. "
+        "Use instrument_signal_manage for signal connect/disconnect operations. "
         "Prerequisite: a layout must be active (layout_manage(action='activate'))."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

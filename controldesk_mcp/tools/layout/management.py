@@ -113,8 +113,8 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
     description=(
         "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). "
         "Set 'action' to specify what to do: "
-        "'create' — create a new empty layout (requires name; replay risk: calling "
-        "'create' again with the same name returns an error and does not create a second layout); "
+        "'create' — create a new empty layout (requires name; replay risk: repeating "
+        "'create' with the same name is not guaranteed safe; check layout_list before retrying); "
         "'open' — open an existing layout and make it visible (requires name); "
         "'save' — save a layout to its .cdl file (requires name); "
         "'close' — close an open layout; save_before_close defaults to True (requires name); "
@@ -123,7 +123,7 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
         "(requires name and editing_mode: Design, Runtime, Hybrid). "
         "Use layout_query to get layout metadata. "
         "Use layout_list to discover available layout names. "
-        "Use layout_discover to access export/import operations. "
+        "Use layout_io_manage for export/import operations. "
         "Prerequisite: controldesk_app_start_or_attach must have been called."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

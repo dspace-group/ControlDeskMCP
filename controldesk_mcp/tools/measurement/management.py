@@ -135,8 +135,8 @@ from controldesk_mcp.utils.pagination import paginate
         "buffered. "
         "Preconditions: online calibration must be running; at least one platform "
         "must be connected. "
-        "Do not call if measurement is already running — calling again while active returns "
-        "an error and does not restart or reset measurement."
+        "Do not call if measurement is already running; repeated calls are not guaranteed safe. "
+        "Query measurement_query(action='get_state') before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -181,8 +181,8 @@ async def measurement_stop(params: MeasurementStopInput) -> MeasurementStopResul
         "error, so check measurement_query(action='list_signals') first). The returned is_connected "
         "means the signal is used by an instrument on a layout, not that its platform is connected; "
         "'signal_remove' — remove a signal (requires connection_path). "
-        "Use measurement_discover to query state/configuration/signals (measurement_query) and for "
-        "raster management, trigger rules, recordings, bookmarks, and data loggers."
+        "Use measurement_query for state, configuration, and signals. measurement_discover "
+        "provides an optional catalog of rasters, triggers, recordings, bookmarks, and data loggers."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -269,7 +269,7 @@ async def measurement_manage(
         "in the legacy platforms_connected field, which does not report platform connection state; "
         "'list_signals' — enumerate configured signals with metadata (paginated); is_connected "
         "indicates use by an instrument on a layout, not platform connection state. "
-        "Use platform_discover and platform_query(action='get_connection_state') for platform connectivity."
+        "Use platform_query(action='get_connection_state') for platform connectivity."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -306,7 +306,7 @@ async def measurement_query(
         "'raster_list' — list all configured rasters; "
         "'raster_remove' — remove a raster "
         "(requires platform_name, raster_name; measurement must NOT be running). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -508,7 +508,7 @@ async def trigger_manage(
         "measurement must be running); "
         "'bookmark_list' — list bookmarks from a recording (requires recording_index); "
         "'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
@@ -653,7 +653,7 @@ async def recording_manage(
         "'stop' — stop writing and finalize the output file (requires logger_name); "
         "'list' — list all data loggers with state and file configuration; "
         "'remove' — remove a logger registration (requires logger_name; stop first). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),

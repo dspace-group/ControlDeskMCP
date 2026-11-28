@@ -2903,7 +2903,7 @@
     },
     {
       "name": "controldesk_bus_logger_configure",
-      "description": "Configures all logger settings including output file path, logging duration, format options, and file rolling behavior. Must be called BEFORE bus_logger_start. The logger will write frames to the specified output file in either ASC (ASCII) or BLF (Binary Log Format). Configuration options include file path and overwrite, duration, format options (time axis, bus statistics, continuous ring logging), and file rolling (automatic rollover by time or size).",
+      "description": "Configures all logger settings including output file path, logging duration, format options, and file rolling behavior. Must be called BEFORE bus_logger_manage(action='start'). The logger will write frames to the specified output file in either ASC (ASCII) or BLF (Binary Log Format). Configuration options include file path and overwrite, duration, format options (time axis, bus statistics, continuous ring logging), and file rolling (automatic rollover by time or size).",
       "inputSchema": {
         "$defs": {
           "BusLoggerConfigureInput": {
@@ -3611,7 +3611,7 @@
     },
     {
       "name": "controldesk_bus_logger_manage",
-      "description": "Manages bus logger lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start logging (requires logger_name). Do not call 'start' if the logger is already running — a repeated call returns an error and does not restart it; call 'stop' first. 'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). Use bus_logging_discover to query state or list loggers (bus_logger_query) and for admin operations (remove, clear_all, set_activated, rename).",
+      "description": "Manages bus logger lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start logging (requires logger_name). Do not call 'start' if the logger is already running. Repeated calls are not guaranteed safe; query bus_logger_query(action='get_state') before retrying. 'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). Use bus_logger_query to query state or list loggers and bus_logger_admin_manage for admin operations (remove, clear_all, set_activated, rename).",
       "inputSchema": {
         "$defs": {
           "BusLoggerManageAction": {
@@ -4348,7 +4348,7 @@
     },
     {
       "name": "controldesk_bus_monitor_configure",
-      "description": "Configures monitor display and buffering behavior. Settings control how frames are captured, buffered, and refreshed in the BusNavigator UI. Must be called BEFORE bus_monitor_start. Configuration options include update rate (ms), buffer size (frames), buffer mode (FixedBuffer or RingBuffer), and J1939 PGN resolving (CAN only).",
+      "description": "Configures monitor display and buffering behavior. Settings control how frames are captured, buffered, and refreshed in the BusNavigator UI. Must be called BEFORE bus_monitor_manage(action='start'). Configuration options include update rate (ms), buffer size (frames), buffer mode (FixedBuffer or RingBuffer), and J1939 PGN resolving (CAN only).",
       "inputSchema": {
         "$defs": {
           "BufferMode": {
@@ -5323,7 +5323,7 @@
     },
     {
       "name": "controldesk_bus_monitor_manage",
-      "description": "Manages bus monitor lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start monitoring (requires monitor_name). Do not call 'start' if the monitor is already running — a repeated call returns an error and does not restart it; call 'stop' first. 'stop' — stop monitoring, frames remain in buffer (requires monitor_name); 'remove' — remove a specific monitor (requires monitor_name; stop first); 'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); 'rename' — rename an existing monitor (requires monitor_name and new_name). Use bus_monitor_discover to query state or list monitors (bus_monitor_query).",
+      "description": "Manages bus monitor lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start monitoring (requires monitor_name). Do not call 'start' if the monitor is already running. Repeated calls are not guaranteed safe; query bus_monitor_query(action='get_state') before retrying. 'stop' — stop monitoring, frames remain in buffer (requires monitor_name); 'remove' — remove a specific monitor (requires monitor_name; stop first); 'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); 'rename' — rename an existing monitor (requires monitor_name and new_name). Use bus_monitor_query to query state or list monitors.",
       "inputSchema": {
         "$defs": {
           "BusMonitorManageAction": {
@@ -6858,7 +6858,7 @@
     },
     {
       "name": "controldesk_bus_replay_configure",
-      "description": "Configures all replay settings including source log file path, replay mode (Infinite/NumberOfPasses/Duration), and mode-specific parameters. Must be called BEFORE bus_replay_start. The replay will read frames from the specified log file (ASC or BLF format) and transmit them onto the bus according to the selected mode.",
+      "description": "Configures all replay settings including source log file path, replay mode (Infinite/NumberOfPasses/Duration), and mode-specific parameters. Must be called BEFORE bus_replay_manage(action='start'). The replay will read frames from the specified log file (ASC or BLF format) and transmit them onto the bus according to the selected mode.",
       "inputSchema": {
         "$defs": {
           "BusReplayConfigureInput": {
@@ -7604,7 +7604,7 @@
     },
     {
       "name": "controldesk_bus_replay_manage",
-      "description": "Manages bus replay lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start replay (requires replay_name). Do not call 'start' if the replay is already running — a repeated call returns an error and does not restart it; call 'stop' first. 'stop' — stop and deactivate replay, ceasing frame transmission (requires replay_name). Use bus_replay_discover to query state or list replays (bus_replay_query) and for admin operations (remove, clear_all, set_activated, rename).",
+      "description": "Manages bus replay lifecycle operations (mutating only). Set 'action' to specify what to do: 'start' — activate and start replay (requires replay_name). Do not call 'start' if the replay is already running. Repeated calls are not guaranteed safe; query bus_replay_query(action='get_state') before retrying. 'stop' — stop and deactivate replay, ceasing frame transmission (requires replay_name). Use bus_replay_query to query state or list replays and bus_replay_admin_manage for admin operations (remove, clear_all, set_activated, rename).",
       "inputSchema": {
         "$defs": {
           "BusReplayManageAction": {
@@ -7911,7 +7911,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -8351,7 +8351,7 @@
     },
     {
       "name": "controldesk_calibration_manage",
-      "description": "Manages calibration page operations (mutating only). Set 'action' to specify what to do: 'activate_reference_page' — switch all platforms to the ECU reference (flash) page (read-only baseline; calibration must be running); 'activate_working_page' — switch all platforms back to the ECU working (RAM) page to re-enable parameter writes (calibration must be running); 'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk (calibration must be running; does not write to ECU). Use calibration_discover to query calibration state (calibration_query). Use calibration_start/stop to control online calibration.",
+      "description": "Manages calibration page operations (mutating only). Set 'action' to specify what to do: 'activate_reference_page' — switch all platforms to the ECU reference (flash) page (read-only baseline; calibration must be running); 'activate_working_page' — switch all platforms back to the ECU working (RAM) page to re-enable parameter writes (calibration must be running); 'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk (calibration must be running; does not write to ECU). Use calibration_query to query calibration state. Use calibration_start/stop to control online calibration.",
       "inputSchema": {
         "$defs": {
           "CalibrationManageAction": {
@@ -9068,7 +9068,7 @@
     },
     {
       "name": "controldesk_calibration_start",
-      "description": "Starts online calibration on all platforms in the active experiment simultaneously. Online calibration is the mode in which ControlDesk actively communicates with connected ECUs and enables live reading and writing of calibration parameters on the working page. This is a mandatory prerequisite before any variable read/write operation can be performed. Call platform_connect first to confirm at least one platform has connection state Connected. Do not call this tool if online calibration is already running — call calibration_stop first. Dry-run: set dry_run=True to preview the start — the tool checks whether online calibration is already running without starting it.",
+      "description": "Starts online calibration on all platforms in the active experiment simultaneously. Online calibration is the mode in which ControlDesk actively communicates with connected ECUs and enables live reading and writing of calibration parameters on the working page. This is a mandatory prerequisite before any variable read/write operation can be performed. Call platform_connect first to confirm at least one platform has connection state Connected. Do not call this tool if online calibration is already running; query calibration_query(action='get_state') before retrying. Dry-run: set dry_run=True to preview the start — the tool checks whether online calibration is already running without starting it.",
       "inputSchema": {
         "$defs": {
           "CalibrationStartInput": {
@@ -12008,7 +12008,7 @@
     },
     {
       "name": "controldesk_instrument_manage",
-      "description": "Manages instruments on the active ControlDesk layout (mutating operations only). Set 'action' to specify what to do: 'add' — add a new instrument (requires instrument_type and instrument_name; optional x, y, width, height; use instrument_list(list_types=True) for valid type strings; replay risk: calling 'add' again with the same instrument_name returns an error and does not create a second instrument); 'remove' — remove an instrument from the layout (requires instrument_name); 'move' — reposition or resize an instrument (requires instrument_name; optional x, y, width, height); 'configure' — set display properties such as caption, back_color, fore_color, show_border (requires instrument_name; all properties are optional); 'arrange' — align, distribute, group or ungroup instruments (requires instrument_names list and arrange_action: align_top, align_bottom, align_left, align_right, center_horizontally, center_vertically, space_evenly_horizontal, space_evenly_vertical, group, ungroup). Use instrument_query to retrieve instrument metadata. Use instrument_discover to access signal connect/disconnect operations. Prerequisite: a layout must be active (layout_manage(action='activate')).",
+      "description": "Manages instruments on the active ControlDesk layout (mutating operations only). Set 'action' to specify what to do: 'add' — add a new instrument (requires instrument_type and instrument_name; optional x, y, width, height; use instrument_list(list_types=True) for valid type strings; replay risk: repeating 'add' with the same instrument_name is not guaranteed safe; check instrument_list before retrying); 'remove' — remove an instrument from the layout (requires instrument_name); 'move' — reposition or resize an instrument (requires instrument_name; optional x, y, width, height); 'configure' — set display properties such as caption, back_color, fore_color, show_border (requires instrument_name; all properties are optional); 'arrange' — align, distribute, group or ungroup instruments (requires instrument_names list and arrange_action: align_top, align_bottom, align_left, align_right, center_horizontally, center_vertically, space_evenly_horizontal, space_evenly_vertical, group, ungroup). Use instrument_query to retrieve instrument metadata. Use instrument_signal_manage for signal connect/disconnect operations. Prerequisite: a layout must be active (layout_manage(action='activate')).",
       "inputSchema": {
         "$defs": {
           "ArrangeAction": {
@@ -13914,7 +13914,7 @@
     },
     {
       "name": "controldesk_layout_manage",
-      "description": "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). Set 'action' to specify what to do: 'create' — create a new empty layout (requires name; replay risk: calling 'create' again with the same name returns an error and does not create a second layout); 'open' — open an existing layout and make it visible (requires name); 'save' — save a layout to its .cdl file (requires name); 'close' — close an open layout; save_before_close defaults to True (requires name); 'activate' — bring a layout to the foreground (requires name); 'configure' — set the editing mode of a layout (requires name and editing_mode: Design, Runtime, Hybrid). Use layout_query to get layout metadata. Use layout_list to discover available layout names. Use layout_discover to access export/import operations. Prerequisite: controldesk_app_start_or_attach must have been called.",
+      "description": "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). Set 'action' to specify what to do: 'create' — create a new empty layout (requires name; replay risk: repeating 'create' with the same name is not guaranteed safe; check layout_list before retrying); 'open' — open an existing layout and make it visible (requires name); 'save' — save a layout to its .cdl file (requires name); 'close' — close an open layout; save_before_close defaults to True (requires name); 'activate' — bring a layout to the foreground (requires name); 'configure' — set the editing mode of a layout (requires name and editing_mode: Design, Runtime, Hybrid). Use layout_query to get layout metadata. Use layout_list to discover available layout names. Use layout_io_manage for export/import operations. Prerequisite: controldesk_app_start_or_attach must have been called.",
       "inputSchema": {
         "$defs": {
           "LayoutEditingMode": {
@@ -14622,7 +14622,7 @@
     },
     {
       "name": "controldesk_measurement_data_logger_manage",
-      "description": "Manages data logger lifecycle within measurement data management. Set 'action' to specify what to do: 'create' — create a named data logger (requires logger_name); 'configure' — set output file path and format (requires logger_name, output_file_path; logger must NOT be running); 'start' — start writing to the output file (requires logger_name; measurement must be running); 'stop' — stop writing and finalize the output file (requires logger_name); 'list' — list all data loggers with state and file configuration; 'remove' — remove a logger registration (requires logger_name; stop first). Use measurement_discover to access this tool.",
+      "description": "Manages data logger lifecycle within measurement data management. Set 'action' to specify what to do: 'create' — create a named data logger (requires logger_name); 'configure' — set output file path and format (requires logger_name, output_file_path; logger must NOT be running); 'start' — start writing to the output file (requires logger_name; measurement must be running); 'stop' — stop writing and finalize the output file (requires logger_name); 'list' — list all data loggers with state and file configuration; 'remove' — remove a logger registration (requires logger_name; stop first). measurement_discover provides an optional catalog; this tool is available directly.",
       "inputSchema": {
         "$defs": {
           "DataLoggerFileFormat": {
@@ -15135,7 +15135,7 @@
     },
     {
       "name": "controldesk_measurement_manage",
-      "description": "Manages core measurement configuration and signal operations (mutating only). Set 'action' to specify what to do: 'configure_buffer' — set buffer size and overflow warning (requires buffer_size_seconds); 'configure_settings' — set data pool path and auto-save behavior; 'signal_add' — add a variable signal (requires connection_path; replay risk: calling 'signal_add' again with the same connection_path may fail with a duplicate-signal error, so check measurement_query(action='list_signals') first). The returned is_connected means the signal is used by an instrument on a layout, not that its platform is connected; 'signal_remove' — remove a signal (requires connection_path). Use measurement_discover to query state/configuration/signals (measurement_query) and for raster management, trigger rules, recordings, bookmarks, and data loggers.",
+      "description": "Manages core measurement configuration and signal operations (mutating only). Set 'action' to specify what to do: 'configure_buffer' — set buffer size and overflow warning (requires buffer_size_seconds); 'configure_settings' — set data pool path and auto-save behavior; 'signal_add' — add a variable signal (requires connection_path; replay risk: calling 'signal_add' again with the same connection_path may fail with a duplicate-signal error, so check measurement_query(action='list_signals') first). The returned is_connected means the signal is used by an instrument on a layout, not that its platform is connected; 'signal_remove' — remove a signal (requires connection_path). Use measurement_query for state, configuration, and signals. measurement_discover provides an optional catalog of rasters, triggers, recordings, bookmarks, and data loggers.",
       "inputSchema": {
         "$defs": {
           "AutoSaveFormat": {
@@ -15592,7 +15592,7 @@
     },
     {
       "name": "controldesk_measurement_query",
-      "description": "Read-only queries for measurement state and signals (readOnlyHint=true). Set 'action' to specify what to do: 'get_state' — query current state (Measuring/NotMeasuring); 'get_configuration' — get buffer size, signal count, and measurement-platform names in the legacy platforms_connected field, which does not report platform connection state; 'list_signals' — enumerate configured signals with metadata (paginated); is_connected indicates use by an instrument on a layout, not platform connection state. Use platform_discover and platform_query(action='get_connection_state') for platform connectivity.",
+      "description": "Read-only queries for measurement state and signals (readOnlyHint=true). Set 'action' to specify what to do: 'get_state' — query current state (Measuring/NotMeasuring); 'get_configuration' — get buffer size, signal count, and measurement-platform names in the legacy platforms_connected field, which does not report platform connection state; 'list_signals' — enumerate configured signals with metadata (paginated); is_connected indicates use by an instrument on a layout, not platform connection state. Use platform_query(action='get_connection_state') for platform connectivity.",
       "inputSchema": {
         "$defs": {
           "MeasurementQueryAction": {
@@ -15889,7 +15889,7 @@
     },
     {
       "name": "controldesk_measurement_raster_manage",
-      "description": "Manages measurement rasters (sampling intervals). Set 'action' to specify what to do: 'raster_add' — add a sampling raster for a platform (requires platform_name, raster_interval_ms; measurement must NOT be running); 'raster_list' — list all configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name; measurement must NOT be running). Use measurement_discover to access this tool.",
+      "description": "Manages measurement rasters (sampling intervals). Set 'action' to specify what to do: 'raster_add' — add a sampling raster for a platform (requires platform_name, raster_interval_ms; measurement must NOT be running); 'raster_list' — list all configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name; measurement must NOT be running). measurement_discover provides an optional catalog; this tool is available directly.",
       "inputSchema": {
         "$defs": {
           "MeasurementRasterManageAction": {
@@ -16230,7 +16230,7 @@
     },
     {
       "name": "controldesk_measurement_recording_manage",
-      "description": "Manages recordings in the data pool and measurement bookmarks. Set 'action' to specify what to do: 'list_recordings' — list opened measurements in the data pool with metadata and signal paths; 'export_recording' — export a recording to an MF4 file (requires recording_index, export_path); 'import_recording' — import an MF4 file into the data pool (requires import_path); 'bookmark_add' — add a bookmark to the current measurement (requires title; measurement must be running); 'bookmark_list' — list bookmarks from a recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). Use measurement_discover to access this tool.",
+      "description": "Manages recordings in the data pool and measurement bookmarks. Set 'action' to specify what to do: 'list_recordings' — list opened measurements in the data pool with metadata and signal paths; 'export_recording' — export a recording to an MF4 file (requires recording_index, export_path); 'import_recording' — import an MF4 file into the data pool (requires import_path); 'bookmark_add' — add a bookmark to the current measurement (requires title; measurement must be running); 'bookmark_list' — list bookmarks from a recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). measurement_discover provides an optional catalog; this tool is available directly.",
       "inputSchema": {
         "$defs": {
           "RecordingManageAction": {
@@ -16720,7 +16720,7 @@
     },
     {
       "name": "controldesk_measurement_start",
-      "description": "Starts measurement on all connected platforms. The measurement process begins sampling all configured signals at their specified raster rates into the measurement buffer. This must be called BEFORE recorder_main_start to ensure data is being buffered. Preconditions: online calibration must be running; at least one platform must be connected. Do not call if measurement is already running — calling again while active returns an error and does not restart or reset measurement.",
+      "description": "Starts measurement on all connected platforms. The measurement process begins sampling all configured signals at their specified raster rates into the measurement buffer. This must be called BEFORE recorder_main_start to ensure data is being buffered. Preconditions: online calibration must be running; at least one platform must be connected. Do not call if measurement is already running; repeated calls are not guaranteed safe. Query measurement_query(action='get_state') before retrying.",
       "inputSchema": {
         "$defs": {
           "MeasurementStartInput": {
@@ -17872,7 +17872,7 @@
     },
     {
       "name": "controldesk_platform_connect",
-      "description": "Establishes the physical or virtual communication link between ControlDesk and a specific ECU/platform in the active experiment. This is the final setup step before online calibration can begin. Prerequisites by platform type: CAN platforms (XCPonCAN, CCP): platform_manage(action='select_interface_manual') or platform_manage(action='configure', can_interface=...) MUST be called first. CANMonitoring/LINMonitoring/FlexRayMonitoring: AutomaticAssignment=True by default (physical CAN only); for virtual CAN call platform_manage(action='configure', can_interface='Virtual') BEFORE connecting. Hardware platforms (SCALEXIO, DS1202, DS1203, DS1403, MABX): variable description must be loaded and hardware powered; VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. After connect, call platform_manage(action='get_connection_state') to verify.",
+      "description": "Establishes the physical or virtual communication link between ControlDesk and a specific ECU/platform in the active experiment. This is the final setup step before online calibration can begin. Prerequisites by platform type: CAN platforms (XCPonCAN, CCP): platform_manage(action='select_interface_manual') or platform_manage(action='configure', can_interface=...) MUST be called first. CANMonitoring/LINMonitoring/FlexRayMonitoring: AutomaticAssignment=True by default (physical CAN only); for virtual CAN call platform_manage(action='configure', can_interface='Virtual') BEFORE connecting. Hardware platforms (SCALEXIO, DS1202, DS1203, DS1403, MABX): variable description must be loaded and hardware powered; VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. After connect, call platform_query(action='get_connection_state') to verify.",
       "inputSchema": {
         "$defs": {
           "PlatformConnectInput": {
@@ -18815,7 +18815,7 @@
     },
     {
       "name": "controldesk_platform_manage",
-      "description": "Manages all platform configuration operations (mutating only). Set 'action' to specify what to do: 'add' — add a new platform (requires platform_type; replay risk: repeating 'add' with the same platform_type is not guaranteed safe and can create a duplicate platform entry or fail, so check platform_query(action='list') first); 'activate_registered' — attach registered hardware to experiment (requires unique_name); 'configure' — set CAN interface or hardware assignment (requires platform_name + fields); 'configure_calibration_behavior' — set startup page behavior (requires platform_name + calibration_behavior + initial_page); 'configure_transport' — CAN baud rate or Ethernet adapter settings (requires platform_name); 'set_api_version' — set automation API version (requires version); 'select_interface_manual' — select CAN vendor/interface/channel (requires platform_name + vendor_name + interface_name + channel_index); 'add_variable_description' — load A2L/SDF/DBC/LDF variable description (requires platform_name + file_path). Use platform_discover to query platforms, list types, and list interfaces (platform_query). For admin operations (remove, rename, set_enabled) use platform_admin_manage. For hardware registry operations use platform_hardware_manage.",
+      "description": "Manages all platform configuration operations (mutating only). Set 'action' to specify what to do: 'add' — add a new platform (requires platform_type; replay risk: repeating 'add' with the same platform_type is not guaranteed safe and can create a duplicate platform entry or fail, so check platform_query(action='list') first); 'activate_registered' — attach registered hardware to experiment (requires unique_name); 'configure' — set CAN interface or hardware assignment (requires platform_name + fields); 'configure_calibration_behavior' — set startup page behavior (requires platform_name + calibration_behavior + initial_page); 'configure_transport' — CAN baud rate or Ethernet adapter settings (requires platform_name); 'set_api_version' — set automation API version (requires version); 'select_interface_manual' — select CAN vendor/interface/channel (requires platform_name + vendor_name + interface_name + channel_index); 'add_variable_description' — load A2L/SDF/DBC/LDF variable description (requires platform_name + file_path). Use platform_query to query platforms, list types, and list interfaces. For admin operations (remove, rename, set_enabled) use platform_admin_manage. For hardware registry operations use platform_hardware_manage.",
       "inputSchema": {
         "$defs": {
           "AutomationAPIVersion": {
@@ -22975,8 +22975,8 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
+        "destructiveHint": true,
+        "idempotentHint": false,
         "openWorldHint": false
       },
       "_meta": {
@@ -23068,7 +23068,7 @@
     },
     {
       "name": "controldesk_recorder_main_manage",
-      "description": "Manages recorder configuration and trigger (mutating only). Set 'action' to specify what to do: 'configure' — configure the recorder output filename, sequential naming, and integration settings (requires base_filename; must be called before start); 'invoke_trigger' — bypass the start trigger and begin recording immediately (recorder must be in WaitingForTrigger state). Use recorder_discover to get recorder state (recorder_query) and to access signal management and export/import operations.",
+      "description": "Manages recorder configuration and trigger (mutating only). Set 'action' to specify what to do: 'configure' — configure the recorder output filename, sequential naming, and integration settings (requires base_filename; must be called before start); 'invoke_trigger' — bypass the start trigger and begin recording immediately (recorder must be in WaitingForTrigger state). Use recorder_query for recorder state, recorder_signal_manage for signal management, and recorder_config_manage for export/import operations.",
       "inputSchema": {
         "$defs": {
           "RecorderMainManageAction": {
@@ -23381,7 +23381,7 @@
     },
     {
       "name": "controldesk_recorder_main_start",
-      "description": "Starts the main recorder to record sampled signals according to its configuration. Use with_trigger=True if trigger-based start/stop conditions are configured — recording will wait for the start trigger to fire. Call AFTER measurement_start to ensure buffers are populated and AFTER recorder_main_manage(action='configure') to set the output filename. Preconditions: measurement must be running; recorder must be configured. Do not call if recording is already active — a repeated call returns an error; call recorder_main_stop first to end the current recording before starting a new one. The returned state is observed after starting and may be null if unavailable. If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. Dry-run: set dry_run=True to check recorder state without starting it. Waiting for a trigger counts as already started. Other preconditions are not checked.",
+      "description": "Starts the main recorder to record sampled signals according to its configuration. Use with_trigger=True if trigger-based start/stop conditions are configured — recording will wait for the start trigger to fire. Call AFTER measurement_start to ensure buffers are populated and AFTER recorder_main_manage(action='configure') to set the output filename. Preconditions: measurement must be running; recorder must be configured. Do not call if recording is already active. Repeated calls are not guaranteed safe; query recorder_query(action='get_state') before retrying. The returned state is observed after starting and may be null if unavailable. If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. Dry-run: set dry_run=True to check recorder state without starting it. Waiting for a trigger counts as already started. Other preconditions are not checked.",
       "inputSchema": {
         "$defs": {
           "RecorderMainStartInput": {
@@ -24440,7 +24440,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": false,
         "openWorldHint": false
       },
@@ -24776,7 +24776,7 @@
     },
     {
       "name": "controldesk_tool_window_manage",
-      "description": "Manages tool window state and docking (mutating operations only). Set 'action' to specify what to do: 'close' — close (hide) a panel; the underlying domain is not affected; save_layout=True (default) preserves dock position for next show (requires window_name); 'set_dock_state' — change the docking mode of a panel (requires window_name and dock_state; dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). Use tool_window_discover for get_state, check_exists, and get_geometry operations.",
+      "description": "Manages tool window state and docking (mutating operations only). Set 'action' to specify what to do: 'close' — close (hide) a panel; the underlying domain is not affected; save_layout=True (default) preserves dock position for next show (requires window_name); 'set_dock_state' — change the docking mode of a panel (requires window_name and dock_state; dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). Use tool_window_query for get_state, check_exists, and get_geometry operations.",
       "inputSchema": {
         "$defs": {
           "ToolWindowManageAction": {
@@ -25380,7 +25380,7 @@
     },
     {
       "name": "controldesk_tool_window_show",
-      "description": "Shows and activates a specific named tool window (panel). If previously closed, it reopens in its last docked position. If already visible, brings it to foreground. Window name must exactly match the Caption from tool_window_list(). Common panels: 'Project', 'Variables', 'Measurement Data Pool', 'Measurement Configuration', 'Platforms/Devices', 'Interpreter', 'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. Prerequisite: ControlDesk running; main window visible (app_set_window_visible(True)). Use tool_window_query(action='check_exists') first if panel availability is uncertain.",
+      "description": "Shows and activates a specific named tool window (panel). If previously closed, it reopens in its last docked position. If already visible, brings it to foreground. Window name must exactly match the Caption from tool_window_list(). Common panels: 'Project', 'Variables', 'Measurement Data Pool', 'Measurement Configuration', 'Platforms/Devices', 'Interpreter', 'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. Prerequisite: ControlDesk running; main window visible (app_window_manage(action='set_visible') with visible=True). Use tool_window_query(action='check_exists') first if panel availability is uncertain.",
       "inputSchema": {
         "$defs": {
           "ToolWindowShowInput": {

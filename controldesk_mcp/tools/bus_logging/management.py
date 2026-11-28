@@ -118,7 +118,7 @@ async def bus_logger_create(
     description=(
         "Configures all logger settings including output file path, logging duration, "
         + "format options, and file rolling behavior. "
-        + "Must be called BEFORE bus_logger_start. "
+        + "Must be called BEFORE bus_logger_manage(action='start'). "
         + "The logger will write frames to the specified output file "
         + "in either ASC (ASCII) or BLF (Binary Log Format). "
         + "Configuration options include file path and overwrite, duration, "
@@ -144,11 +144,11 @@ async def bus_logger_configure(
         "Manages bus logger lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start logging (requires logger_name). "
-        "Do not call 'start' if the logger is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the logger is already running. Repeated calls are not "
+        "guaranteed safe; query bus_logger_query(action='get_state') before retrying. "
         "'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). "
-        "Use bus_logging_discover to query state or list loggers (bus_logger_query) "
-        "and for admin operations (remove, clear_all, set_activated, rename)."
+        "Use bus_logger_query to query state or list loggers and bus_logger_admin_manage "
+        "for admin operations (remove, clear_all, set_activated, rename)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),

@@ -107,7 +107,7 @@ async def bus_monitor_create(
         "Configures monitor display and buffering behavior. "
         + "Settings control how frames are captured, buffered, and refreshed "
         + "in the BusNavigator UI. "
-        + "Must be called BEFORE bus_monitor_start. "
+        + "Must be called BEFORE bus_monitor_manage(action='start'). "
         + "Configuration options include update rate (ms), buffer size (frames), "
         + "buffer mode (FixedBuffer or RingBuffer), "
         + "and J1939 PGN resolving (CAN only)."
@@ -131,13 +131,13 @@ async def bus_monitor_configure(
         "Manages bus monitor lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start monitoring (requires monitor_name). "
-        "Do not call 'start' if the monitor is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the monitor is already running. Repeated calls are not "
+        "guaranteed safe; query bus_monitor_query(action='get_state') before retrying. "
         "'stop' — stop monitoring, frames remain in buffer (requires monitor_name); "
         "'remove' — remove a specific monitor (requires monitor_name; stop first); "
         "'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); "
         "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-        "Use bus_monitor_discover to query state or list monitors (bus_monitor_query)."
+        "Use bus_monitor_query to query state or list monitors."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),

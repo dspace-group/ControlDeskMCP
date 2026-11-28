@@ -98,7 +98,7 @@ async def bus_replay_create(
     description=(
         "Configures all replay settings including source log file path, replay mode "
         + "(Infinite/NumberOfPasses/Duration), and mode-specific parameters. "
-        + "Must be called BEFORE bus_replay_start. "
+        + "Must be called BEFORE bus_replay_manage(action='start'). "
         + "The replay will read frames from the specified log file (ASC or BLF format) "
         + "and transmit them onto the bus according to the selected mode."
     ),
@@ -121,13 +121,13 @@ async def bus_replay_configure(
         "Manages bus replay lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start replay (requires replay_name). "
-        "Do not call 'start' if the replay is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the replay is already running. Repeated calls are not "
+        "guaranteed safe; query bus_replay_query(action='get_state') before retrying. "
         "'stop' — stop and deactivate replay, ceasing frame transmission (requires replay_name). "
-        "Use bus_replay_discover to query state or list replays (bus_replay_query) and for "
-        "admin operations (remove, clear_all, set_activated, rename)."
+        "Use bus_replay_query to query state or list replays and bus_replay_admin_manage "
+        "for admin operations (remove, clear_all, set_activated, rename)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_manage(

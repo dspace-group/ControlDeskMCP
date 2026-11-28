@@ -80,8 +80,8 @@ from controldesk_mcp.utils.pagination import paginate
         "Call AFTER measurement_start to ensure buffers are populated and AFTER "
         "recorder_main_manage(action='configure') to set the output filename. "
         "Preconditions: measurement must be running; recorder must be configured. "
-        "Do not call if recording is already active — a repeated call returns an error; "
-        "call recorder_main_stop first to end the current recording before starting a new one. "
+        "Do not call if recording is already active. Repeated calls are not guaranteed safe; "
+        "query recorder_query(action='get_state') before retrying. "
         "The returned state is observed after starting and may be null if unavailable. "
         "If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. "
         "Dry-run: set dry_run=True to check recorder state without starting it. "
@@ -140,8 +140,8 @@ async def recorder_main_stop(
         "integration settings (requires base_filename; must be called before start); "
         "'invoke_trigger' — bypass the start trigger and begin recording immediately "
         "(recorder must be in WaitingForTrigger state). "
-        "Use recorder_discover to get recorder state (recorder_query) and to access "
-        "signal management and export/import operations."
+        "Use recorder_query for recorder state, recorder_signal_manage for signal management, "
+        "and recorder_config_manage for export/import operations."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -219,7 +219,7 @@ async def recorder_query(params: RecorderQueryInput) -> RecorderMainGetStateResu
         "(paginated; use offset/limit). "
         "Use recorder_main_manage(action='configure') to configure the recorder."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_signal_manage(
@@ -278,7 +278,7 @@ async def recorder_signal_manage(
         "(requires full_path; recorder must NOT be recording). "
         "Use recorder_main_manage(action='configure') to configure the recorder for recording."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_config_manage(

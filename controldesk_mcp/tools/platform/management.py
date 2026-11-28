@@ -117,7 +117,7 @@ from controldesk_mcp.utils.pagination import paginate
         "be loaded and hardware powered; "
         "VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; "
         "XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. "
-        "After connect, call platform_manage(action='get_connection_state') to verify."
+        "After connect, call platform_query(action='get_connection_state') to verify."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -170,7 +170,7 @@ async def platform_disconnect(
         "(requires platform_name + vendor_name + interface_name + channel_index); "
         "'add_variable_description' — load A2L/SDF/DBC/LDF variable description "
         "(requires platform_name + file_path). "
-        "Use platform_discover to query platforms, list types, and list interfaces (platform_query). "
+        "Use platform_query to query platforms, list types, and list interfaces. "
         "For admin operations (remove, rename, set_enabled) use platform_admin_manage. "
         "For hardware registry operations use platform_hardware_manage."
     ),

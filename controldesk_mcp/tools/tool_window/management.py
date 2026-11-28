@@ -99,7 +99,8 @@ async def tool_window_list(params: ToolWindowListInput) -> ToolWindowListResult 
         "Common panels: 'Project', 'Variables', 'Measurement Data Pool', "
         "'Measurement Configuration', 'Platforms/Devices', 'Interpreter', "
         "'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. "
-        "Prerequisite: ControlDesk running; main window visible (app_set_window_visible(True)). "
+        "Prerequisite: ControlDesk running; main window visible "
+        "(app_window_manage(action='set_visible') with visible=True). "
         "Use tool_window_query(action='check_exists') first if panel availability is uncertain."
     ),
     annotations=AnnotationInfo(read_only=False),
@@ -123,7 +124,7 @@ async def tool_window_show(params: ToolWindowShowInput) -> ToolWindowShowResult 
         "'set_dock_state' — change the docking mode of a panel "
         "(requires window_name and dock_state; "
         "dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). "
-        "Use tool_window_discover for get_state, check_exists, and get_geometry operations."
+        "Use tool_window_query for get_state, check_exists, and get_geometry operations."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),

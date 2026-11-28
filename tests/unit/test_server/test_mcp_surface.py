@@ -246,6 +246,7 @@ class TestToolSurface:
     @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
     async def test_reviewed_risky_tools_publish_conservative_hints(self, registered_mcp, mode) -> None:
         destructive_tools = {
+            "controldesk_bus_replay_manage",
             "controldesk_calibration_manage",
             "controldesk_calibration_stop",
             "controldesk_ecu_diagnostics_link_manage",
@@ -255,8 +256,10 @@ class TestToolSurface:
             "controldesk_measurement_stop",
             "controldesk_platform_disconnect",
             "controldesk_platform_manage",
+            "controldesk_recorder_config_manage",
             "controldesk_recorder_main_manage",
             "controldesk_recorder_main_stop",
+            "controldesk_recorder_signal_manage",
             "controldesk_variable_data_set_manage",
         }
         retry_queries = {
@@ -279,7 +282,63 @@ class TestToolSurface:
             assert tools[name].annotations.idempotent_hint is False
             assert query in tools[name].description
             assert "retr" in tools[name].description.lower()
-        assert tools["controldesk_variable_data_set_manage"].annotations.idempotent_hint is False
+        for name in ("controldesk_recorder_config_manage", "controldesk_variable_data_set_manage"):
+            assert tools[name].annotations.idempotent_hint is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_workflow_descriptions_reference_available_tools_and_actions(self, registered_mcp, mode) -> None:
+        action_references = {
+            "controldesk_platform_connect": ("platform_query", "get_connection_state"),
+            "controldesk_platform_disconnect": ("platform_query", "get_connection_state"),
+            "controldesk_bus_logger_configure": ("bus_logger_manage", "start"),
+            "controldesk_bus_logger_manage": ("bus_logger_query", "get_state"),
+            "controldesk_bus_monitor_configure": ("bus_monitor_manage", "start"),
+            "controldesk_bus_monitor_manage": ("bus_monitor_query", "get_state"),
+            "controldesk_bus_replay_configure": ("bus_replay_manage", "start"),
+            "controldesk_bus_replay_manage": ("bus_replay_query", "get_state"),
+            "controldesk_calibration_start": ("calibration_query", "get_state"),
+            "controldesk_calibration_stop": ("calibration_query", "get_state"),
+            "controldesk_measurement_start": ("measurement_query", "get_state"),
+            "controldesk_measurement_stop": ("measurement_query", "get_state"),
+            "controldesk_recorder_main_start": ("recorder_query", "get_state"),
+            "controldesk_recorder_main_stop": ("recorder_query", "get_state"),
+            "controldesk_tool_window_show": ("app_window_manage", "set_visible"),
+        }
+        direct_references = {
+            "controldesk_bus_logger_manage": ("bus_logger_query", "bus_logger_admin_manage"),
+            "controldesk_bus_monitor_manage": ("bus_monitor_query",),
+            "controldesk_bus_replay_manage": ("bus_replay_query", "bus_replay_admin_manage"),
+            "controldesk_calibration_manage": ("calibration_query",),
+            "controldesk_instrument_manage": ("instrument_signal_manage",),
+            "controldesk_layout_manage": ("layout_io_manage",),
+            "controldesk_measurement_manage": ("measurement_query",),
+            "controldesk_platform_manage": ("platform_query",),
+            "controldesk_recorder_main_manage": ("recorder_query", "recorder_signal_manage", "recorder_config_manage"),
+            "controldesk_tool_window_manage": ("tool_window_query",),
+        }
+
+        async with Client(registered_mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+        for source, (target, action) in action_references.items():
+            assert f"{target}(action='{action}')" in tools[source].description
+            schema = tools[f"controldesk_{target}"].input_schema
+            params_ref = schema["properties"]["params"]["$ref"].rsplit("/", 1)[-1]
+            action_ref = schema["$defs"][params_ref]["properties"]["action"]["$ref"].rsplit("/", 1)[-1]
+            assert action in schema["$defs"][action_ref]["enum"]
+
+        for source, targets in direct_references.items():
+            for target in targets:
+                assert target in tools[source].description
+                assert f"controldesk_{target}" in tools
+
+        for name in (
+            "controldesk_measurement_raster_manage",
+            "controldesk_measurement_recording_manage",
+            "controldesk_measurement_data_logger_manage",
+        ):
+            assert "available directly" in tools[name].description
 
     def test_exact_tool_count(self, startup_tool_names: set[str]) -> None:
         tools = startup_tool_names

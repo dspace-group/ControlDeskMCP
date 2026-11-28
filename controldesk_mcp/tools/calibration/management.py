@@ -89,8 +89,8 @@ from controldesk_mcp.services import calibration_service
         "the working page. This is a mandatory prerequisite before any variable read/write "
         "operation can be performed. "
         "Call platform_connect first to confirm at least one platform has connection state "
-        "Connected. Do not call this tool if online calibration is already running — call "
-        "calibration_stop first. "
+        "Connected. Do not call this tool if online calibration is already running; "
+        "query calibration_query(action='get_state') before retrying. "
         "Dry-run: set dry_run=True to preview the start — the tool checks whether online "
         "calibration is already running without starting it."
     ),
@@ -142,7 +142,7 @@ async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResul
         "to re-enable parameter writes (calibration must be running); "
         "'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk "
         "(calibration must be running; does not write to ECU). "
-        "Use calibration_discover to query calibration state (calibration_query). "
+        "Use calibration_query to query calibration state. "
         "Use calibration_start/stop to control online calibration."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

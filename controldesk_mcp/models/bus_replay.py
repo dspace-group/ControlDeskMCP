@@ -332,8 +332,8 @@ class BusReplaySetActivatedInput(ToolInput):
     )
     activated: bool = Field(
         description=(
-            "True to activate the replay (required before bus_replay_start); "
-            "False to deactivate (required before reconfiguring)."
+            "True to activate the replay, False to deactivate it. "
+            "bus_replay_manage(action='start') activates the replay automatically."
         ),
         examples=[True, False],
     )
