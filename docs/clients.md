@@ -380,22 +380,22 @@ npx @modelcontextprotocol/inspector `
 
 ---
 
-## Client E — HTTP Transport (Remote / Headless)
+## Client E — HTTP Transport (Localhost Only)
 
 Use `streamable-http` transport when you need to:
 
-- Access the server from a different machine on the same network
-- Run the server as a long-lived background service
-- Connect multiple clients to one server instance simultaneously
+- Connect multiple local clients to one server instance
+- Run the server as a local background service
 
 ### Step 1 — Start the server in HTTP mode
 
-On the **Windows machine with ControlDesk**:
+On the **Windows machine with ControlDesk**. The server rejects non-loopback
+bind addresses because this transport does not provide authentication:
 
 ```powershell
 # Using environment variables
 $env:MCP_TRANSPORT = "streamable-http"
-$env:MCP_HOST      = "0.0.0.0"   # listen on all interfaces (use 127.0.0.1 for local only)
+$env:MCP_HOST      = "127.0.0.1"
 $env:MCP_PORT      = "8000"
 $env:LOG_LEVEL     = "INFO"
 $env:CONTROLDESK_VERSION = "2026-A"
@@ -406,7 +406,7 @@ controldesk-mcp
 The server will output:
 
 ```
-INFO     Serving on http://0.0.0.0:8000/mcp
+INFO     Serving on http://127.0.0.1:8000/mcp
 ```
 
 ### Step 2 — Configure the client for HTTP transport
@@ -417,14 +417,12 @@ INFO     Serving on http://0.0.0.0:8000/mcp
 {
     "servers": {
         "controlDeskHttp": {
-            "url": "http://192.168.1.100:8000/mcp",
+            "url": "http://127.0.0.1:8000/mcp",
             "type": "http"
         }
     }
 }
 ```
-
-Replace `192.168.1.100` with the IP address of the Windows machine running the server.
 
 **Claude Desktop `claude_desktop_config.json`:**
 
@@ -438,28 +436,15 @@ support status.
 {
     "mcpServers": {
         "controldesk": {
-            "url": "http://192.168.1.100:8000/mcp",
+            "url": "http://127.0.0.1:8000/mcp",
             "type": "http"
         }
     }
 }
 ```
 
-### Step 3 — Firewall rule (if connecting from another machine)
-
-```powershell
-# Run as Administrator on the server machine
-New-NetFirewallRule `
-    -DisplayName "ControlDesk MCP Server" `
-    -Direction Inbound `
-    -Protocol TCP `
-    -LocalPort 8000 `
-    -Action Allow
-```
-
-> **Security:** The HTTP server has no built-in authentication. Restrict access
-> with firewall rules and only expose it on trusted internal networks. Do not
-> expose port 8000 to the public internet.
+> **Security:** HTTP is localhost-only and unauthenticated. Remote binding is
+> rejected; do not use port forwarding or a proxy to expose this endpoint.
 
 ### Step 4 — Run as a Windows Service (optional, for always-on access)
 
@@ -471,7 +456,7 @@ winget install nssm
 nssm install ControlDeskMCP "C:\path\to\ControlDeskMCP\ControlDeskMCP.cmd"
 nssm set ControlDeskMCP AppEnvironmentExtra `
     "MCP_TRANSPORT=streamable-http" `
-    "MCP_HOST=0.0.0.0" `
+    "MCP_HOST=127.0.0.1" `
     "MCP_PORT=8000" `
     "CONTROLDESK_VERSION=2026-A" `
     "LOG_LEVEL=INFO"

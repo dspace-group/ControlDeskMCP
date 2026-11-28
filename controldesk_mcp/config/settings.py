@@ -52,11 +52,11 @@ class Settings(BaseSettings):
 
     mcp_transport: Literal["stdio", "streamable-http"] = Field(
         default="stdio",
-        description="MCP transport to use: 'stdio' for local/VS Code, 'streamable-http' for remote/network access.",
+        description="MCP transport to use: 'stdio' for local clients, 'streamable-http' for localhost-only HTTP.",
     )
     mcp_host: str = Field(
         default="127.0.0.1",
-        description="Bind host for the HTTP transport. Ignored for stdio.",
+        description="Loopback bind host for the HTTP transport. Non-local addresses are rejected.",
     )
     mcp_port: int = Field(
         default=8000,
