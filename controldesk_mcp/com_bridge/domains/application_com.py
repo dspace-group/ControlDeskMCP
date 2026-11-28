@@ -8,8 +8,9 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from controldesk_mcp.com_bridge.detector import registered_versioned_prog_ids
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError, BridgeTimeoutError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError, BridgeTimeoutError
 
 # HRESULTs that mean the COM server process is alive but not yet ready.
 _STARTUP_HRESULTS: frozenset[int] = frozenset(
@@ -33,6 +34,31 @@ _WINDOW_STATE_TO_INT: dict[str, int] = {
 }
 _INT_TO_WINDOW_STATE: dict[int, str] = {v: k for k, v in _WINDOW_STATE_TO_INT.items()}
 _STATE_INT_MAXIMIZED: int = 2
+
+
+def get_running_version() -> str:
+    """Return the newest registered ControlDesk version currently in the COM ROT.
+
+    This performs read-only ``GetActiveObject`` lookups and never dispatches a
+    COM server, so it is safe to use when the bridge itself is disconnected.
+    """
+    try:
+        import win32com.client  # noqa: PLC0415
+    except ImportError as exc:
+        raise BridgeOperationError("pywin32 is required to detect running ControlDesk instances.") from exc
+
+    for prog_id in registered_versioned_prog_ids():
+        try:
+            win32com.client.GetActiveObject(prog_id)
+        except Exception as exc:  # noqa: BLE001
+            raw_hresult = exc.args[0] if exc.args else None
+            hresult = raw_hresult & 0xFFFFFFFF if isinstance(raw_hresult, int) else None
+            if hresult == 0x800401E3:  # MK_E_UNAVAILABLE: no running object registered
+                continue
+            raise map_com_error(exc, interface="IApplication", method="GetActiveObject") from exc
+        return prog_id.rsplit(".", maxsplit=1)[-1].upper()
+
+    return ""
 
 
 def get_version(app: Any) -> str:

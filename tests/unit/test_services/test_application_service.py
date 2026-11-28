@@ -193,14 +193,42 @@ class TestDryRunStartOrAttach:
                 )
             )
 
-        assert result["current_state"]["project_open"] is False
+        assert result["current_state"]["project_open"] is None
+        assert result["current_state"]["project_state_available"] is False
         assert "would need to be quit" in result["message"]
+        assert "cannot determine whether unsaved changes" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_reports_running_instance_when_bridge_is_disconnected(self) -> None:
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                return_value="2026-B",
+            ) as mock_dispatch,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+            result = await dry_run_start_or_attach(AppStartOrAttachInput(controldesk_version="2026-B", dry_run=True))
+
+        assert result["current_state"]["running_version"] == "2026-B"
+        assert result["current_state"]["version_switch_required"] is False
+        assert "connect to ControlDesk 2026-B" in result["message"]
+        mock_dispatch.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_reports_no_switch_when_nothing_running(self) -> None:
         with (
             patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
-            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=None),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                return_value="",
+            ),
         ):
             mock_cfg.return_value.controldesk_version = ""
             from controldesk_mcp.services.application_service import dry_run_start_or_attach

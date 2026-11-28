@@ -81,6 +81,15 @@ def _probe_versions() -> list[str]:
     return found
 
 
+def registered_versioned_prog_ids() -> list[str]:
+    """Return registered versioned ControlDesk ProgIDs, newest first."""
+    candidates = set(_probe_versions())
+    cur = _cur_ver_prog_id()
+    if cur and _parse_version(cur):
+        candidates.add(cur)
+    return sorted(candidates, key=_parse_version, reverse=True)  # type: ignore[arg-type]
+
+
 @lru_cache(maxsize=1)
 def detect_prog_id() -> str:
     """Return the ProgID of the latest installed ControlDesk.
@@ -92,7 +101,7 @@ def detect_prog_id() -> str:
     if cur and _parse_version(cur):
         return cur
 
-    candidates = [p for p in _probe_versions() if _parse_version(p)]
+    candidates = registered_versioned_prog_ids()
     if not candidates:
         raise BridgeNotInstalledError(
             "No ControlDesk installation found in the Windows Registry. "

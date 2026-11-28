@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, PropertyMock
+import sys
+from types import ModuleType
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
 from controldesk_mcp.com_bridge.domains.application_com import (
+    get_running_version,
     get_version,
     get_window_state,
     get_window_visible,
@@ -19,6 +22,67 @@ from controldesk_mcp.com_bridge.domains.application_com import (
     show_window,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError, BridgeTimeoutError
+
+
+class TestGetRunningVersion:
+    def test_returns_version_of_registered_running_instance(self) -> None:
+        client = ModuleType("win32com.client")
+
+        def get_active_object(prog_id: str) -> object:
+            if prog_id.endswith("2026-B"):
+                raise Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+            if prog_id.endswith("2026-A"):
+                return object()
+            raise AssertionError(f"Unexpected ProgID: {prog_id}")
+
+        client.GetActiveObject = get_active_object  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B", "ControlDeskNG.Application.2026-A"],
+            ),
+        ):
+            assert get_running_version() == "2026-A"
+
+    def test_returns_empty_when_no_registered_instance_is_running(self) -> None:
+        client = ModuleType("win32com.client")
+        client.GetActiveObject = lambda _prog_id: (_ for _ in ()).throw(  # type: ignore[attr-defined]
+            Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+        )
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B"],
+            ),
+        ):
+            assert get_running_version() == ""
+
+    def test_surfaces_unexpected_active_object_errors(self) -> None:
+        error = Exception(-2147467259, "Access denied")  # noqa: TRY002
+        client = ModuleType("win32com.client")
+        client.GetActiveObject = lambda _prog_id: (_ for _ in ()).throw(error)  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B"],
+            ),
+            pytest.raises(BridgeError) as caught,
+        ):
+            get_running_version()
+
+        assert caught.value.__cause__ is error
+        assert caught.value.com_interface == "IApplication"
+        assert caught.value.com_method == "GetActiveObject"
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 

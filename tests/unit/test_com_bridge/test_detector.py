@@ -13,6 +13,7 @@ from controldesk_mcp.com_bridge.detector import (
     detect_prog_id,
     is_version_installed,
     normalize_user_version,
+    registered_versioned_prog_ids,
     resolve_prog_id,
     version_to_prog_id,
 )
@@ -121,6 +122,20 @@ class TestDetectProgId:
         with patch.dict(sys.modules, {"winreg": None}):  # type: ignore[dict-item]
             with pytest.raises(BridgeNotInstalledError):
                 detect_prog_id()
+
+
+class TestRegisteredVersionedProgIds:
+    def test_includes_cur_ver_and_sorts_registered_versions_newest_first(self) -> None:
+        winreg_mock = _make_winreg_mock(
+            cur_ver_value="ControlDeskNG.Application.2026-B",
+            probed=["ControlDeskNG.Application.2026-A", "ControlDeskNG.Application.2025-B"],
+        )
+        with patch.dict(sys.modules, {"winreg": winreg_mock}):
+            assert registered_versioned_prog_ids() == [
+                "ControlDeskNG.Application.2026-B",
+                "ControlDeskNG.Application.2026-A",
+                "ControlDeskNG.Application.2025-B",
+            ]
 
 
 # ── resolve_prog_id ────────────────────────────────────────────────────────────

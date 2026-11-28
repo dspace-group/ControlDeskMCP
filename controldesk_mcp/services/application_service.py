@@ -215,6 +215,8 @@ async def dry_run_start_or_attach(
             )
 
         running_version = com_bridge.get_connected_version()
+        if not running_version:
+            running_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_version)
         version_switch_required = bool(version and running_version and running_version.upper() != version.upper())
 
         current_state: dict[str, object] = {
@@ -246,10 +248,12 @@ async def dry_run_start_or_attach(
 
         info_result = await project_service.project_get_info()
         if isinstance(info_result, ErrorEnvelope):
-            current_state["project_open"] = False
+            current_state["project_open"] = None
+            current_state["project_state_available"] = False
             message = (
                 f"ControlDesk {running_version} is running and would need to be quit before switching to {version}. "
-                "No open project information is available, so no unsaved project changes were detected in the preview."
+                "The preview could not inspect the active project, so it cannot determine whether unsaved changes "
+                "would be discarded."
             )
         else:
             current_state.update(
