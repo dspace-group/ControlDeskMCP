@@ -258,15 +258,18 @@ class AppWindowManageInput(ToolInput):
 
 
 class AppStartOrAttachResult(DictModelMixin, BaseModel):
-    """Successful response from start_controldesk."""
+    """Response from start_controldesk after connection, including partial success."""
 
     status: Literal["ok"] = "ok"
     action: Literal["launched", "attached"]
     is_new_instance: bool
-    controldesk_version: str
+    controldesk_version: str | None = Field(description="Observed ControlDesk version, or null if unavailable.")
     window_visible: bool | None = Field(description="Observed window visibility, or null if unavailable.")
     window_state: str | None = Field(description="Observed window state, or null if unavailable.")
-    warnings: list[str] = Field(default_factory=list, description="Warnings about unavailable window metadata.")
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Warnings about post-connection steps that failed or returned unavailable metadata.",
+    )
     launched_at_utc: str | None = Field(
         default=None,
         description=(

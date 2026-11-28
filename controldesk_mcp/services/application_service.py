@@ -175,48 +175,66 @@ async def start_or_attach(
 
         is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
         launched_at: str | None = _now_utc() if is_new else None
-        conn = com_bridge.get_connection()
-        app = await com_bridge.dispatch(conn.get_app)
-
-        if params.make_visible:
-            launch_timeout_s = cfg.com_launch_timeout_ms / 1000.0
-            await com_bridge.dispatch(
-                com_bridge.domains.application_com.show_window,
-                app,
-                launch_timeout_s,
-                timeout_ms=cfg.com_launch_timeout_ms + 5_000,
-            )
-            if params.initial_window_state.value != "Normal":
-                await com_bridge.dispatch(
-                    com_bridge.domains.application_com.set_window_state,
-                    app,
-                    params.initial_window_state.value,
-                )
-
-        cd_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_version, app)
         warnings: list[str] = []
+        app = None
+        cd_version: str | None = None
         window_visible: bool | None = None
-        try:
-            window_visible = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_visible, app)
-        except BridgeError as exc:
-            _log.warning("Start/attach completed, but window visibility could not be read: %s", exc, exc_info=True)
+        window_state: str | None = None
+
+        def record_post_connect_failure(step: str, exc: BridgeError) -> None:
+            _log.warning("Start/attach completed, but %s failed: %s", step, exc, exc_info=True)
             warnings.append(
-                f"Start/attach completed, but window visibility could not be read ({exc.error_code}). "
-                "Query window state before further action; do not retry start/attach blindly."
+                f"ControlDesk was {action_word} successfully, but {step} failed ({exc.error_code}). "
+                "Check the current ControlDesk state before retrying; do not retry start/attach blindly."
             )
 
-        window_state: str | None = None
+        action_word = "launched" if is_new else "attached"
         try:
-            window_state = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_state, app)
+            conn = com_bridge.get_connection()
+            app = await com_bridge.dispatch(conn.get_app)
         except BridgeError as exc:
-            _log.warning("Start/attach completed, but window state could not be read: %s", exc, exc_info=True)
-            warnings.append(
-                f"Start/attach completed, but window state could not be read ({exc.error_code}). "
-                "Query window state before further action; do not retry start/attach blindly."
-            )
+            record_post_connect_failure("retrieving the application object", exc)
+
+        if app is not None:
+            if params.make_visible:
+                launch_timeout_s = cfg.com_launch_timeout_ms / 1000.0
+                try:
+                    await com_bridge.dispatch(
+                        com_bridge.domains.application_com.show_window,
+                        app,
+                        launch_timeout_s,
+                        timeout_ms=cfg.com_launch_timeout_ms + 5_000,
+                    )
+                except BridgeError as exc:
+                    record_post_connect_failure("making the ControlDesk window visible", exc)
+
+                if params.initial_window_state.value != "Normal":
+                    try:
+                        await com_bridge.dispatch(
+                            com_bridge.domains.application_com.set_window_state,
+                            app,
+                            params.initial_window_state.value,
+                        )
+                    except BridgeError as exc:
+                        record_post_connect_failure("setting the requested window state", exc)
+
+            try:
+                cd_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_version, app)
+            except BridgeError as exc:
+                record_post_connect_failure("reading the ControlDesk version", exc)
+
+            try:
+                window_visible = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_visible, app)
+            except BridgeError as exc:
+                record_post_connect_failure("reading window visibility", exc)
+
+            try:
+                window_state = await com_bridge.dispatch(com_bridge.domains.application_com.get_window_state, app)
+            except BridgeError as exc:
+                record_post_connect_failure("reading window state", exc)
 
         return AppStartOrAttachResult(
-            action="launched" if is_new else "attached",
+            action=action_word,
             is_new_instance=is_new,
             controldesk_version=cd_version,
             window_visible=window_visible,

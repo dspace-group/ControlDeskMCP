@@ -117,6 +117,8 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
             if fn == application_com.get_window_visible:
@@ -147,6 +149,8 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
             if fn == application_com.get_window_visible:
@@ -216,6 +220,8 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
             if fn == application_com.get_window_visible:

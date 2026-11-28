@@ -21,6 +21,7 @@ from controldesk_mcp.models.application import (
     AppQuitInput,
     AppSetWindowVisibleInput,
     AppStartOrAttachInput,
+    MainWindowState,
 )
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -178,6 +179,55 @@ class TestStartOrAttach:
             assert result["window_visible"] is True
         assert any(error.error_code in warning for warning in result["warnings"])
         assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failed_step", ["get_app", "show_window", "set_window_state", "get_version"])
+    async def test_post_connect_failures_report_partial_success(self, failed_step: str) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        failed_functions = {
+            "get_app": conn.get_app,
+            "show_window": application_com.show_window,
+            "set_window_state": application_com.set_window_state,
+            "get_version": application_com.get_version,
+        }
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            if fn == failed_functions[failed_step]:
+                raise BridgeOperationError(f"{failed_step} failed", error_code="POST_CONNECT_STEP_FAILED")
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Maximized"
+            return None
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            mock_cfg.return_value.com_launch_timeout_ms = 30_000
+            result = await start_or_attach(
+                AppStartOrAttachInput(make_visible=True, initial_window_state=MainWindowState.Maximized)
+            )
+
+        assert result["status"] == "ok"
+        assert result["action"] == "launched"
+        assert result["warnings"]
+        assert any("POST_CONNECT_STEP_FAILED" in warning for warning in result["warnings"])
+        assert any("do not retry start/attach blindly" in warning.lower() for warning in result["warnings"])
+        if failed_step in {"get_app", "get_version"}:
+            assert result["controldesk_version"] is None
+        else:
+            assert result["controldesk_version"] == "26.2"
 
     @pytest.mark.asyncio
     async def test_returns_attached_result_on_existing_instance(self) -> None:
