@@ -1046,6 +1046,57 @@ async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode):
     assert payload["recovery_hint"] == "Connect to the target before retrying."
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unexpected_failure_reports_non_retryable_unknown_outcome(mode):
+    import json
+
+    effects = []
+    secret = "sensitive-exception-detail"
+    server = MCPServer(name="unexpected-outcome-contract")
+
+    @server.tool(name="mutate")
+    async def mutate() -> str:
+        effects.append("attempted")
+        raise RuntimeError(secret)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("mutate", {})
+
+    assert effects == ["attempted"]
+    assert result.is_error
+    assert secret not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "TOOL_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert "unknown" in payload["message"].lower()
+    assert "state" in payload["recovery_hint"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invalid_output_after_mutation_reports_unknown_outcome(mode):
+    import json
+
+    effects = []
+    server = MCPServer(name="invalid-output-contract")
+
+    @server.tool(name="mutate")
+    async def mutate() -> int:
+        effects.append("attempted")
+        return "invalid output"  # type: ignore[return-value]
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("mutate", {})
+
+    assert effects == ["attempted"]
+    assert result.is_error
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "TOOL_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert "invalid output" not in result.content[0].text
+
+
 def test_all_tool_input_models_forbid_unknown_fields():
     import importlib
     import inspect

@@ -173,7 +173,15 @@ class MCPServer(_MCPServer):
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
             if isinstance(exc, UnexpectedToolError):
-                record_tool_error("INTERNAL_ERROR")
+                record_tool_error("TOOL_OUTCOME_UNKNOWN")
+                error = ErrorEnvelope(
+                    error_code="TOOL_OUTCOME_UNKNOWN",
+                    category="SYSTEM",
+                    message="Tool execution failed unexpectedly; its outcome is unknown.",
+                    retryable=False,
+                    recovery_hint="Inspect the relevant ControlDesk state before deciding whether to retry.",
+                )
+                raise ToolError(error.model_dump_json()) from None
             elif isinstance(exc.__cause__, ValidationError):
                 record_tool_error("INVALID_ARGUMENT")
                 error = _validation_error_envelope(exc.__cause__, schema)

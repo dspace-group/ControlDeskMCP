@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   silently ignored.
 - Invalid tool arguments now return a machine-readable `INVALID_ARGUMENT`
   envelope without including rejected values.
+- Unexpected tool failures now report a non-retryable
+  `TOOL_OUTCOME_UNKNOWN` error instead of an unstructured SDK message.
 
 ## [0.1.0] - 2026-07-27
 

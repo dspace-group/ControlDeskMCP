@@ -149,6 +149,8 @@ inside `params`, and do not send unknown fields at either level. Invalid
 arguments are rejected before the tool executes with a non-retryable
 `INVALID_ARGUMENT` error that identifies the affected fields. Rejected values
 and mapping keys are omitted; unknown parameter names are reported.
+An unexpected execution failure returns non-retryable `TOOL_OUTCOME_UNKNOWN`:
+inspect the relevant ControlDesk state before considering another call.
 
 The start/attach tool's `force_version_switch` can quit a different ControlDesk
 instance only when this MCP server is connected to it. When disconnected, the

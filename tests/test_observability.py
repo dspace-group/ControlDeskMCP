@@ -93,7 +93,7 @@ async def test_invocations_are_structured_private_and_classified(mode, invocatio
         "OK",
         "INVALID_ARGUMENT",
         "TEST_FAILURE",
-        "INTERNAL_ERROR",
+        "TOOL_OUTCOME_UNKNOWN",
         "PROTOCOL_-32602",
     ]
     assert records[-1]["properties"]["ToolName"] == "<unknown>"
@@ -331,8 +331,10 @@ async def test_input_required_is_not_counted_as_a_completed_success(invocation_l
 
 @pytest.mark.asyncio
 async def test_sdk_log_filter_does_not_hide_uninstrumented_servers(invocation_log, caplog):
+    from mcp.server import MCPServer as SDKServer
+
     _server()
-    server = MCPServer(name="uninstrumented-test")
+    server = SDKServer(name="uninstrumented-test")
     caplog.set_level(logging.ERROR, logger="mcp.server.mcpserver.server")
 
     @server.tool(name="failure")
