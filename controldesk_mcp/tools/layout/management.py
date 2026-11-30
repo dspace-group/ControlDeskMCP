@@ -3,7 +3,7 @@
 Tools implemented (domain: layout management):
 
   MAIN (always loaded):
-    layout_list    — Enumerate all layouts in the active experiment
+    layout_list    — Enumerate currently open layouts in the active experiment
     layout_manage  — Combined lifecycle operations: create, open, save, close, activate,
                      get_info, configure
     layout_discover — Returns an optional catalogue of layout tools and actions
@@ -62,9 +62,9 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_layout_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates all layouts in the currently open ControlDesk experiment. "
-        "Returns name, file path, open state, active state, and editing mode for each layout. "
-        "Use this as the first step to discover which layouts exist and their exact names. "
+        "Enumerates currently open layouts in the active ControlDesk experiment. "
+        "Returns name, file path, active state, and editing mode for each layout. "
+        "Use this as the first step to discover which layouts are open and their exact names. "
         "Layout names returned are the exact strings to pass to layout_manage and layout_io_manage. "
         "Prerequisite: controldesk_app_start_or_attach must have been called and an experiment must be open."
     ),
@@ -87,8 +87,8 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
     description=(
         "Read-only queries for ControlDesk layouts (readOnlyHint=true). "
         "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
-        "for a layout (requires name). "
-        "Use layout_list to discover available layout names."
+        "for an open layout (requires name). "
+        "Use layout_list to discover currently open layout names."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
