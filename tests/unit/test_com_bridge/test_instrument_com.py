@@ -9,10 +9,12 @@ import pytest
 
 from controldesk_mcp.com_bridge.domains.instrument_com import (
     instrument_add,
+    instrument_configure,
     instrument_connect_signal,
     instrument_disconnect_signal,
     instrument_get_info,
     instrument_list,
+    instrument_move,
     instrument_remove,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError
@@ -541,6 +543,104 @@ def test_instrument_remove_failure_after_call_is_non_retryable_unknown_outcome()
     assert caught.value.retryable is False
     assert caught.value.hresult == 0x80010108
     instrument.Delete.assert_called_once()
+
+
+def test_instrument_move_partial_failure_is_non_retryable_unknown_outcome() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    class _Position:
+        def __init__(self) -> None:
+            self.x = 10
+            self.writes = []
+
+        @property
+        def X(self):  # noqa: N802
+            return self.x
+
+        @X.setter
+        def X(self, value):  # noqa: N802
+            self.x = value
+            self.writes.append(("X", value))
+
+        @property
+        def Y(self):  # noqa: N802
+            return 20
+
+        @Y.setter
+        def Y(self, _value):  # noqa: N802
+            raise _ConnectionLostError(-2147417848, "connection lost during move")
+
+        Width = 300
+        Height = 200
+
+    position = _Position()
+    instrument = SimpleNamespace(Position=position)
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_move(_app_with_instrument(instrument), "Plotter1", 99, 88, None, None)
+
+    assert caught.value.error_code == "INSTRUMENT_MOVE_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
+    assert position.writes == [("X", 99)]
+
+
+def test_instrument_configure_partial_failure_is_non_retryable_unknown_outcome() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    class _Instrument:
+        def __init__(self) -> None:
+            self.caption = "Before"
+
+        @property
+        def Caption(self):  # noqa: N802
+            return self.caption
+
+        @Caption.setter
+        def Caption(self, value):  # noqa: N802
+            self.caption = value
+
+        @property
+        def BackColor(self):  # noqa: N802
+            return 0
+
+        @BackColor.setter
+        def BackColor(self, _value):  # noqa: N802
+            raise _ConnectionLostError(-2147417848, "connection lost during configure")
+
+    instrument = _Instrument()
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_configure(_app_with_instrument(instrument), "Display1", "After", "#112233", None, None)
+
+    assert caught.value.error_code == "INSTRUMENT_CONFIGURE_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
+    assert instrument.caption == "After"
+
+
+def test_instrument_configure_rejects_invalid_color_before_writing() -> None:
+    class _Instrument:
+        def __init__(self) -> None:
+            self.writes = []
+
+        @property
+        def Caption(self):  # noqa: N802
+            return ""
+
+        @Caption.setter
+        def Caption(self, value):  # noqa: N802
+            self.writes.append(value)
+
+    instrument = _Instrument()
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_configure(_app_with_instrument(instrument), "Display1", "After", "#123", None, None)
+
+    assert caught.value.error_code == "BRIDGE_BAD_INPUT"
+    assert instrument.writes == []
 
 
 def test_dynamic_main_variable_connect_and_disconnect_use_property_putref() -> None:

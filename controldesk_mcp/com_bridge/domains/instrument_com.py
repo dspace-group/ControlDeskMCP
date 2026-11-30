@@ -146,7 +146,7 @@ def _unknown_instrument_lifecycle_outcome(
         f"Instrument {operation} did not return a confirmed result; '{instrument_name}' may have changed: {mapped}",
         error_code=f"INSTRUMENT_{operation.upper()}_OUTCOME_UNKNOWN",
         recovery_hint="Inspect the active layout before retrying the operation.",
-        hresult=mapped.hresult,
+        hresult=exc.hresult if isinstance(exc, BridgeError) else mapped.hresult,
     )
     error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
     return error
@@ -316,7 +316,17 @@ def _require_supported_signal_mode(type_string: str) -> None:
 
 def _hex_to_rgb_int(hex_color: str) -> int:
     """Convert '#RRGGBB' hex string to a BGR integer (as used by Windows COM color)."""
-    hex_color = hex_color.lstrip("#")
+    if (
+        len(hex_color) != 7
+        or not hex_color.startswith("#")
+        or any(character not in "0123456789abcdefABCDEF" for character in hex_color[1:])
+    ):
+        raise BridgePreconditionError(
+            f"Invalid color '{hex_color}'; expected '#RRGGBB'.",
+            error_code="BRIDGE_BAD_INPUT",
+            recovery_hint="Provide a six-digit RGB color such as '#0000FF'.",
+        )
+    hex_color = hex_color[1:]
     r = int(hex_color[0:2], 16)
     g = int(hex_color[2:4], 16)
     b = int(hex_color[4:6], 16)
@@ -621,6 +631,7 @@ def instrument_move(
     instruments = _get_instruments(app)
     instr = _get_instrument_item(instruments, instrument_name)
 
+    mutation_attempted = False
     try:
         pos = instr.Position
         new_x = x if x is not None else int(pos.X)
@@ -629,12 +640,16 @@ def instrument_move(
         new_h = height if height is not None else int(pos.Height)
 
         if x is not None:
+            mutation_attempted = True
             pos.X = x
         if y is not None:
+            mutation_attempted = True
             pos.Y = y
         if width is not None:
+            mutation_attempted = True
             pos.Width = width
         if height is not None:
+            mutation_attempted = True
             pos.Height = height
 
         return {
@@ -644,7 +659,25 @@ def instrument_move(
             "width": new_w,
             "height": new_h,
         }
+    except BridgeError as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="move",
+                instrument_name=instrument_name,
+                interface="IViPosition",
+                method="X/Y/Width/Height",
+            ) from exc
+        raise
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="move",
+                instrument_name=instrument_name,
+                interface="IViPosition",
+                method="X/Y/Width/Height",
+            ) from exc
         raise map_com_error(exc, interface="IViPosition", method="X/Y/Width/Height") from exc
 
 
@@ -667,14 +700,21 @@ def instrument_configure(
     instruments = _get_instruments(app)
     instr = _get_instrument_item(instruments, instrument_name)
 
+    back_color_value = _hex_to_rgb_int(back_color) if back_color is not None else None
+    fore_color_value = _hex_to_rgb_int(fore_color) if fore_color is not None else None
+    mutation_attempted = False
     try:
         if caption is not None:
+            mutation_attempted = True
             instr.Caption = caption
         if back_color is not None:
-            instr.BackColor = _hex_to_rgb_int(back_color)
+            mutation_attempted = True
+            instr.BackColor = back_color_value
         if fore_color is not None:
-            instr.ForeColor = _hex_to_rgb_int(fore_color)
+            mutation_attempted = True
+            instr.ForeColor = fore_color_value
         if show_border is not None:
+            mutation_attempted = True
             instr.ShowBorder = show_border
         return {
             "instrument_name": instrument_name,
@@ -683,7 +723,25 @@ def instrument_configure(
             "fore_color": fore_color,
             "show_border": show_border,
         }
+    except BridgeError as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="configure",
+                instrument_name=instrument_name,
+                interface="IViInstrumentRoot",
+                method="Caption/BackColor/ForeColor/ShowBorder",
+            ) from exc
+        raise
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="configure",
+                instrument_name=instrument_name,
+                interface="IViInstrumentRoot",
+                method="Caption/BackColor/ForeColor/ShowBorder",
+            ) from exc
         raise map_com_error(exc, interface="IViInstrumentRoot", method="configure") from exc
 
 
