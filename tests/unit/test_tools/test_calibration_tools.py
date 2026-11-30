@@ -119,7 +119,7 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     app = SimpleNamespace(CalibrationManagement=mgmt)
     connection = SimpleNamespace(get_app=lambda: app)
 
-    async def dispatch_fake(fn, *args):
+    async def dispatch_fake(fn, *args, **_kwargs):
         return fn(*args)
 
     with (
@@ -164,7 +164,7 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
     app = SimpleNamespace(CalibrationManagement=mgmt)
     connection = SimpleNamespace(get_app=lambda: app)
 
-    async def dispatch_fake(fn, *args):
+    async def dispatch_fake(fn, *args, **_kwargs):
         return fn(*args)
 
     with (
@@ -233,7 +233,7 @@ async def test_proposed_calibration_contract_reaches_mcp(mode: str, case: str) -
     app = SimpleNamespace(CalibrationManagement=SimpleNamespace(State=1, ProposedCalibration=proposed))
     connection = SimpleNamespace(get_app=lambda: app)
 
-    async def dispatch_fake(fn, *args):
+    async def dispatch_fake(fn, *args, **_kwargs):
         return fn(*args)
 
     with (

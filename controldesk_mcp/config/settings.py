@@ -103,6 +103,13 @@ class Settings(BaseSettings):
         description="Max ms to wait for ControlDesk to finish initializing after launch. "
         "ControlDesk may take 10-30s to fully start before its COM objects are ready.",
     )
+    com_state_change_timeout_ms: int = Field(
+        default=60_000,
+        ge=5_000,
+        le=120_000,
+        description="Wall-clock timeout (ms) for platform connect/disconnect and measurement/calibration "
+        "start/stop. These calls can take tens of seconds; a timed-out call may still complete.",
+    )
     com_hardware_timeout_ms: int = Field(
         default=30_000,
         ge=5_000,

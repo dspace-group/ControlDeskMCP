@@ -359,6 +359,24 @@ class TestStartMeasurement:
         assert result["started"] is True
 
     @pytest.mark.asyncio
+    async def test_uses_state_change_timeout(self) -> None:
+        conn = _make_connected_bridge()
+        expected = {"started": True, "platforms_measuring": [], "timestamp_utc": "2026-05-04T10:00:00.000Z"}
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, expected],
+        ) as dispatch:
+            from controldesk_mcp.config.settings import get_settings
+            from controldesk_mcp.services.measurement_service import start_measurement
+
+            await start_measurement(MeasurementStartInput())
+
+        assert dispatch.await_args_list[1].kwargs["timeout_ms"] == get_settings().com_state_change_timeout_ms
+        assert get_settings().com_state_change_timeout_ms > 8000
+
+    @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
         _make_connected_bridge()
 

@@ -81,7 +81,7 @@ async def test_platform_lifecycle_safety_reaches_mcp(mode: str, case: str) -> No
     app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
     connection = SimpleNamespace(get_app=lambda: app)
 
-    async def dispatch_fake(fn, *args):
+    async def dispatch_fake(fn, *args, **_kwargs):
         return fn(*args)
 
     action = "disconnect" if case in ("calibration_active", "disconnect_uncertain") else "connect"

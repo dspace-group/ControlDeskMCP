@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
+from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
@@ -194,6 +195,7 @@ async def start_measurement(
         result = await com_bridge.dispatch(
             com_bridge.domains.measurement_com.start_measurement,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return MeasurementStartResult(**result)
     except BridgeError as exc:
@@ -210,6 +212,7 @@ async def stop_measurement(
         result = await com_bridge.dispatch(
             com_bridge.domains.measurement_com.stop_measurement,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return MeasurementStopResult(**result)
     except BridgeError as exc:

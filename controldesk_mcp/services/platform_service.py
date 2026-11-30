@@ -364,7 +364,12 @@ async def select_interface_manual(
 async def connect_platform(params: PlatformConnectInput) -> PlatformConnectResult | ErrorEnvelope:
     try:
         app = await com_bridge.dispatch(_get_app_lambda())
-        result = await com_bridge.dispatch(com_bridge.domains.platform_com.connect_platform, app, params.platform_name)
+        result = await com_bridge.dispatch(
+            com_bridge.domains.platform_com.connect_platform,
+            app,
+            params.platform_name,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
+        )
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformConnectResult(**result)
     except BridgeError as exc:
@@ -381,7 +386,10 @@ async def disconnect_platform(
     try:
         app = await com_bridge.dispatch(_get_app_lambda())
         result = await com_bridge.dispatch(
-            com_bridge.domains.platform_com.disconnect_platform, app, params.platform_name
+            com_bridge.domains.platform_com.disconnect_platform,
+            app,
+            params.platform_name,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformDisconnectResult(**result)

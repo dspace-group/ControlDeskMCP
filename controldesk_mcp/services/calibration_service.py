@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
+from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageInput,
@@ -53,6 +54,7 @@ async def start_calibration(
         result = await com_bridge.dispatch(
             com_bridge.domains.calibration_com.calibration_start,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return CalibrationStartResult(**result)
     except BridgeError as exc:
@@ -116,6 +118,7 @@ async def stop_calibration(
         result = await com_bridge.dispatch(
             com_bridge.domains.calibration_com.calibration_stop,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return CalibrationStopResult(**result)
     except BridgeError as exc:
