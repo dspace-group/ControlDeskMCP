@@ -88,6 +88,7 @@ _ONLINE_CALIBRATION_BEHAVIOR: dict[str, int] = {
     "Download": 8,
     "DownloadConnectedVariables": 9,
 }
+_ONLINE_CALIBRATION_BEHAVIOR_NAME: dict[int, str] = {v: k for k, v in _ONLINE_CALIBRATION_BEHAVIOR.items()}
 
 # Platform automation API versions
 # Source: ControlDesk SQSCalDeskToolautomationHelper.py GetPlatformAutomationAPIVersion()
@@ -319,7 +320,11 @@ def get_platform_info(app: Any, platform_name: str) -> dict[str, Any]:
             pass
         # Calibration behavior
         try:
-            info["calibration_behavior"] = str(plat.GeneralSettings.StartOnlineCalibrationBehavior)
+            raw_behavior = plat.GeneralSettings.StartOnlineCalibrationBehavior
+            try:
+                info["calibration_behavior"] = _ONLINE_CALIBRATION_BEHAVIOR_NAME[int(raw_behavior)]
+            except (KeyError, TypeError, ValueError):
+                info["calibration_behavior"] = str(raw_behavior)
         except Exception:  # noqa: BLE001
             pass
         return info

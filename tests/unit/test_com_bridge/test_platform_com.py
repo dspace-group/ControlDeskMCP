@@ -196,6 +196,16 @@ class TestGetPlatformInfo:
         assert result["type"] == "XCPonCAN"
         assert result["connection_state"] == "Connected"
 
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [(5, "UploadConnectedVariables"), (0, "PromptUser"), (42, "42")],
+    )
+    def test_calibration_behavior_reports_enum_name(self, raw: int, expected: str) -> None:
+        plat = _make_platform(name="Platform", plat_type="VEOS")
+        plat.GeneralSettings.StartOnlineCalibrationBehavior = raw
+        app = _make_app(platforms=[plat])
+        assert get_platform_info(app, "Platform")["calibration_behavior"] == expected
+
     def test_raises_precondition_when_platform_not_found(self) -> None:
         app = _make_app(platforms=[])
         with pytest.raises(BridgePreconditionError):
