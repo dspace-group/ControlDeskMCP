@@ -164,7 +164,8 @@ async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_
     from controldesk_mcp.server.app import mcp
 
     recorder = MagicMock(spec_set=["Start", "Stop", "BaseFileName", "State", "LastRecordedFiles"])
-    recorder.State = 1
+    recorder.State = 0
+    recorder.Start.side_effect = lambda *_args: setattr(recorder, "State", 1)
     error = Exception(-2147312566, "Type library cannot be loaded")
     setattr(type(recorder), "BaseFileName", PropertyMock(side_effect=error))
     if fail_stop_metadata:
@@ -211,7 +212,8 @@ async def test_recorder_start_targets_current_experiment_after_configuration(mod
     from controldesk_mcp.server.app import mcp
 
     previous = SimpleNamespace(Start=MagicMock())
-    current = SimpleNamespace(Start=MagicMock(), BaseFileName="current.mf4", State=2)
+    current = SimpleNamespace(Start=MagicMock(), BaseFileName="current.mf4", State=0)
+    current.Start.side_effect = lambda *_args: setattr(current, "State", 2)
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=previous))
     connection = SimpleNamespace(get_app=lambda: app)
 

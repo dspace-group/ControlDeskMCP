@@ -17,7 +17,7 @@ from controldesk_mcp.com_bridge.domains.recorder_com import (
     start_recorder,
     stop_recorder,
 )
-from controldesk_mcp.com_bridge.errors import BridgeError
+from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
 
 
 def _app_with_signals(signals: list[object]) -> SimpleNamespace:
@@ -193,7 +193,8 @@ def test_known_recorder_states(raw: object, state: str, is_running: bool) -> Non
     [(True, 1, "WaitingForTrigger"), (True, 2, "Running"), (False, 2, "Running")],
 )
 def test_start_reports_observed_state(with_trigger: bool, raw_state: int, expected_state: str) -> None:
-    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=raw_state)
+    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=0)
+    recorder.Start.side_effect = lambda *_args: setattr(recorder, "State", raw_state)
 
     result = start_recorder(_app_with_recorder(recorder), with_trigger, False)
 
@@ -209,8 +210,8 @@ def test_start_preserves_success_when_metadata_read_fails(member: str, field: st
     error = Exception(-2147312566, "Type library cannot be loaded")
     recorder = MagicMock(spec_set=["Start", "BaseFileName", "State"])
     recorder.BaseFileName = "configured.mf4"
-    recorder.State = 2
-    setattr(type(recorder), member, PropertyMock(side_effect=error))
+    recorder.State = 0
+    setattr(type(recorder), member, PropertyMock(side_effect=[0, error] if member == "State" else error))
 
     result = start_recorder(_app_with_recorder(recorder), False, False)
 
@@ -223,7 +224,8 @@ def test_start_preserves_success_when_metadata_read_fails(member: str, field: st
 
 
 def test_start_preserves_success_when_state_is_unknown() -> None:
-    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=3)
+    recorder = SimpleNamespace(Start=MagicMock(), BaseFileName="configured.mf4", State=0)
+    recorder.Start.side_effect = lambda *_args: setattr(recorder, "State", 3)
 
     result = start_recorder(_app_with_recorder(recorder), True, False)
 
@@ -234,7 +236,7 @@ def test_start_preserves_success_when_state_is_unknown() -> None:
 
 
 def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_stop() -> None:
-    recorder = SimpleNamespace(BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",))
+    recorder = SimpleNamespace(State=2, BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",))
 
     def stop() -> None:
         recorder.LastRecordedFiles = ("recent.mf4",)
@@ -252,7 +254,8 @@ def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_s
 
 def test_stop_preserves_success_when_recent_files_cannot_be_read() -> None:
     error = Exception(-2147312566, "Type library cannot be loaded")
-    recorder = MagicMock(spec_set=["Stop", "BaseFileName", "LastRecordedFiles"])
+    recorder = MagicMock(spec_set=["Stop", "State", "BaseFileName", "LastRecordedFiles"])
+    recorder.State = 2
     recorder.BaseFileName = "configured.mf4"
     setattr(type(recorder), "LastRecordedFiles", PropertyMock(side_effect=error))
 
@@ -270,7 +273,7 @@ def test_stop_preserves_success_when_recent_files_cannot_be_read() -> None:
 @pytest.mark.parametrize("operation", ["start", "stop"])
 def test_failed_recorder_mutation_is_not_retried(operation: str) -> None:
     action = MagicMock(side_effect=RuntimeError("COM call failed"))
-    recorder = SimpleNamespace(Start=action, Stop=action)
+    recorder = SimpleNamespace(Start=action, Stop=action, State=0 if operation == "start" else 2)
 
     with pytest.raises(BridgeError) as caught:
         if operation == "start":
@@ -287,6 +290,8 @@ def test_failed_recorder_mutation_is_not_retried(operation: str) -> None:
 def test_recorder_operation_uses_current_experiment_after_switch(operation: str) -> None:
     previous = _recorder()
     current = _recorder()
+    if operation == "start":
+        current.State = 0
     app = _app_with_recorder(previous)
     measurement_signal = object()
     app.MeasurementDataManagement.MeasurementConfiguration = SimpleNamespace(
@@ -352,3 +357,109 @@ def test_recorder_operation_preserves_current_recorder_lookup_failure(operation:
     assert caught.value.com_method == "MainRecorder"
     previous.Start.assert_not_called()
     previous.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("operation", "state", "error_code"),
+    [
+        ("start", 1, "RECORDER_ALREADY_STARTED"),
+        ("start", 2, "RECORDER_ALREADY_STARTED"),
+        ("stop", 0, "RECORDER_NOT_STARTED"),
+        ("trigger", 0, "RECORDER_NOT_WAITING_FOR_TRIGGER"),
+        ("trigger", 2, "RECORDER_NOT_WAITING_FOR_TRIGGER"),
+    ],
+)
+def test_recorder_lifecycle_rejects_incompatible_state(operation: str, state: int, error_code: str) -> None:
+    recorder = _recorder()
+    recorder.State = state
+    app = _app_with_recorder(recorder)
+    actions = {
+        "start": (lambda: start_recorder(app, False, False), recorder.Start),
+        "stop": (lambda: stop_recorder(app), recorder.Stop),
+        "trigger": (lambda: invoke_trigger(app), recorder.InvokeTrigger),
+    }
+    action, method = actions[operation]
+
+    with pytest.raises(BridgeError) as caught:
+        action()
+
+    assert caught.value.error_code == error_code
+    assert caught.value.retryable is False
+    method.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", ["start", "stop", "trigger"])
+@pytest.mark.parametrize("state", [None, 3, True])
+def test_recorder_lifecycle_rejects_unknown_state(operation: str, state: object) -> None:
+    recorder = _recorder()
+    recorder.State = state
+    app = _app_with_recorder(recorder)
+    actions = {
+        "start": (lambda: start_recorder(app, False, False), recorder.Start),
+        "stop": (lambda: stop_recorder(app), recorder.Stop),
+        "trigger": (lambda: invoke_trigger(app), recorder.InvokeTrigger),
+    }
+    action, method = actions[operation]
+
+    with pytest.raises(BridgeError) as caught:
+        action()
+
+    assert caught.value.error_code == "RECORDER_STATE_UNKNOWN"
+    method.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", ["start", "stop", "trigger"])
+def test_recorder_lifecycle_does_not_mutate_when_state_read_fails(operation: str) -> None:
+    recorder = MagicMock(spec_set=["State", "Start", "Stop", "InvokeTrigger"])
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    setattr(type(recorder), "State", PropertyMock(side_effect=error))
+    app = _app_with_recorder(recorder)
+    actions = {
+        "start": (lambda: start_recorder(app, False, False), recorder.Start),
+        "stop": (lambda: stop_recorder(app), recorder.Stop),
+        "trigger": (lambda: invoke_trigger(app), recorder.InvokeTrigger),
+    }
+    action, method = actions[operation]
+
+    with pytest.raises(BridgeError) as caught:
+        action()
+
+    assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    assert caught.value.com_interface == "IXaMainRecorder"
+    assert caught.value.com_method == "State"
+    method.assert_not_called()
+
+
+@pytest.mark.parametrize(("operation", "state"), [("start", 0), ("stop", 1), ("trigger", 1)])
+def test_recorder_lifecycle_never_retries_a_failed_mutation(operation: str, state: int) -> None:
+    recorder = _recorder()
+    recorder.State = state
+    app = _app_with_recorder(recorder)
+    actions = {
+        "start": (lambda: start_recorder(app, False, False), recorder.Start),
+        "stop": (lambda: stop_recorder(app), recorder.Stop),
+        "trigger": (lambda: invoke_trigger(app), recorder.InvokeTrigger),
+    }
+    action, method = actions[operation]
+    method.side_effect = BridgeConnectionError("Connection lost after request")
+
+    with pytest.raises(BridgeError) as caught:
+        action()
+
+    assert caught.value.error_code == "RECORDER_OPERATION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert "may have" in caught.value.recovery_hint
+    method.assert_called_once()
+
+
+@pytest.mark.parametrize("post_state", [3, Exception(-2147312566, "Type library cannot be loaded")])
+def test_trigger_preserves_success_when_post_state_is_unavailable(post_state: object) -> None:
+    recorder = MagicMock(spec_set=["State", "InvokeTrigger"])
+    setattr(type(recorder), "State", PropertyMock(side_effect=[1, post_state]))
+
+    result = invoke_trigger(_app_with_recorder(recorder))
+
+    recorder.InvokeTrigger.assert_called_once_with()
+    assert result["triggered"] is True
+    assert result["state"] is None
+    assert any("do not retry" in warning.lower() for warning in result["warnings"])

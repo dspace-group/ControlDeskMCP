@@ -301,7 +301,8 @@ class RecorderMainGetStateResult(DictModelMixin, BaseModel):
 class RecorderMainInvokeTriggerResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     triggered: bool
-    state: str
+    state: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
     timestamp_utc: str
 
 

@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -51,7 +51,10 @@ def _parse_recording_state(raw: Any) -> str:
 
 
 def _read_recording_state(recorder: Any) -> str:
-    raw_state = recorder.State
+    try:
+        raw_state = recorder.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMainRecorder", method="State") from exc
     state = _parse_recording_state(raw_state)
     if state not in _RECORDING_STATE.values():
         raise BridgeOperationError(
@@ -60,6 +63,35 @@ def _read_recording_state(recorder: Any) -> str:
             recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
         )
     return state
+
+
+def _require_lifecycle_state(recorder: Any, operation: str) -> None:
+    state = _read_recording_state(recorder)
+    valid = {
+        "start": state == "Idling",
+        "stop": state != "Idling",
+        "trigger": state == "WaitingForTrigger",
+    }
+    if not valid[operation]:
+        codes = {
+            "start": "RECORDER_ALREADY_STARTED",
+            "stop": "RECORDER_NOT_STARTED",
+            "trigger": "RECORDER_NOT_WAITING_FOR_TRIGGER",
+        }
+        raise BridgePreconditionError(
+            f"Cannot {operation} recorder while its state is {state}.",
+            error_code=codes[operation],
+            recovery_hint="Query recorder state before choosing the next operation.",
+        )
+
+
+def _mutation_error(operation: str, exc: Exception) -> BridgeOperationError:
+    return BridgeOperationError(
+        f"Recorder {operation} outcome is unconfirmed: {exc}",
+        error_code="RECORDER_OPERATION_OUTCOME_UNKNOWN",
+        recovery_hint=f"The {operation} may have taken effect; query recorder state before retrying.",
+        retryable=False,
+    )
 
 
 def _read_last_recorded_files(recorder: Any) -> list[str]:
@@ -298,15 +330,11 @@ def start_recorder(
     Raises: BridgeOperationError on COM error
     """
     recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "start")
     try:
         recorder.Start(with_trigger, overwrite_existing)
-    except BridgeError:
-        raise
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to start main recorder: {exc}",
-            recovery_hint="The start may have taken effect; query recorder state before retrying.",
-        ) from exc
+        raise _mutation_error("start", exc) from exc
 
     warnings = []
     base_filename = None
@@ -344,15 +372,11 @@ def stop_recorder(app: Any) -> dict[str, Any]:
     Raises: BridgeOperationError on COM error
     """
     recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "stop")
     try:
         recorder.Stop()
-    except BridgeError:
-        raise
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to stop main recorder: {exc}",
-            recovery_hint="The stop may have taken effect; query recorder state before retrying.",
-        ) from exc
+        raise _mutation_error("stop", exc) from exc
 
     warnings = [
         "Files produced by this stop are unknown. The most recently recorded files are not necessarily "
@@ -418,17 +442,23 @@ def invoke_trigger(app: Any) -> dict[str, Any]:
     Raises: BridgeOperationError on COM error
     """
     recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "trigger")
     try:
         recorder.InvokeTrigger()
-        raw_state = recorder.State
-        state_str = _parse_recording_state(raw_state)
-        return {
-            "triggered": True,
-            "state": state_str,
-            "timestamp_utc": _timestamp_utc(),
-        }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to invoke trigger: {exc}") from exc
+        raise _mutation_error("trigger", exc) from exc
+    state = None
+    warnings = []
+    try:
+        state = _read_recording_state(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("trigger", "State", exc))
+    return {
+        "triggered": True,
+        "state": state,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 9: export_recorder ───────────────────────────────────────────────────
