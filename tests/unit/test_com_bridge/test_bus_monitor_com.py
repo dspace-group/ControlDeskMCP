@@ -214,6 +214,21 @@ class TestStopMonitor:
 
 
 class TestGetMonitorState:
+    @pytest.mark.parametrize("member", ["Count", "Item", "Name"])
+    def test_collection_read_failure_is_not_absence(self, member: str) -> None:
+        monitor = _make_monitor(name="Other")
+        collection = _make_monitors_collection([monitor])
+        app = _make_app(monitors_col=collection)
+        if member == "Item":
+            collection.Item.side_effect = RuntimeError("Collection read failed")
+        else:
+            owner = monitor if member == "Name" else collection
+            setattr(type(owner), member, PropertyMock(side_effect=RuntimeError("Collection read failed")))
+
+        with pytest.raises(BridgeError) as caught:
+            get_monitor_state(app, "Missing", 0, "CAN")
+        assert caught.value.error_code != "BRIDGE_MONITOR_NOT_FOUND"
+
     def test_returns_stopped(self) -> None:
         mon = _make_monitor(name="CANMonitor", state=0)
         monitors_col = _make_monitors_collection([mon])

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock
+
+import pytest
 
 from controldesk_mcp.com_bridge.domains.bus_replay_com import (
     clear_cache,
@@ -12,6 +14,7 @@ from controldesk_mcp.com_bridge.domains.bus_replay_com import (
     remove_replay,
     rename_replay,
 )
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -121,6 +124,58 @@ class TestCreateReplay:
 class TestGetReplayState:
     def setup_method(self) -> None:
         clear_cache()
+
+    def test_confirmed_absence_has_specific_code(self) -> None:
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_replay_state(_make_app(), "Missing", 0, "CAN")
+        assert caught.value.error_code == "BRIDGE_REPLAY_NOT_FOUND"
+
+    @pytest.mark.parametrize("member", ["Count", "Item", "Name"])
+    def test_collection_read_failure_is_not_absence(self, member: str) -> None:
+        replay = _make_replay(name="Other")
+        app = _make_app(replays=[replay])
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        collection = platform.CANBusSystem.PhysicalBusAccesses.Item(0).Replays
+        if member == "Item":
+            collection.Item.side_effect = RuntimeError("Collection read failed")
+        else:
+            owner = replay if member == "Name" else collection
+            setattr(type(owner), member, PropertyMock(side_effect=RuntimeError("Collection read failed")))
+
+        with pytest.raises(BridgeError) as caught:
+            get_replay_state(app, "Missing", 0, "CAN")
+        assert caught.value.error_code != "BRIDGE_REPLAY_NOT_FOUND"
+
+    def test_preserves_navigation_errors(self) -> None:
+        app = _make_app()
+        app.BusNavigator.Systems.Item.side_effect = RuntimeError("System unavailable")
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_replay_state(app, "Missing", 0, "CAN")
+        assert caught.value.error_code == "BRIDGE_BAD_INPUT"
+        assert "system_index" in caught.value.recovery_hint
+
+    def test_preserves_successful_named_lookup(self) -> None:
+        replay = _make_replay(name="CAN Replay")
+        app = _make_app(replays=[replay])
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        collection = platform.CANBusSystem.PhysicalBusAccesses.Item(0).Replays
+        collection.Item.side_effect = None
+        collection.Item.return_value = replay
+        type(collection).Count = PropertyMock(side_effect=RuntimeError("Enumeration unavailable"))
+
+        assert get_replay_state(app, "can replay", 0, "CAN")["state"] == "Stopped"
+        collection.Item.assert_called_once_with("can replay")
+
+    def test_failed_named_lookup_of_existing_replay_is_not_absence(self) -> None:
+        replay = _make_replay(name="CAN Replay")
+        app = _make_app(replays=[replay])
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        collection = platform.CANBusSystem.PhysicalBusAccesses.Item(0).Replays
+        collection.Item.side_effect = [RuntimeError("Named lookup failed"), replay]
+
+        with pytest.raises(BridgeError) as caught:
+            get_replay_state(app, "can replay", 0, "CAN")
+        assert caught.value.error_code != "BRIDGE_REPLAY_NOT_FOUND"
 
     def test_returns_stopped_state(self) -> None:
         rep = _make_replay(name="CAN Replay", state=0)

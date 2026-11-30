@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -359,7 +359,18 @@ def get_replay_state(
         pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         replays = pba.Replays
 
-        replay = replays.Item(replay_name)
+        try:
+            replay = replays.Item(replay_name)
+        except Exception as lookup_error:
+            for i in range(replays.Count):
+                candidate = replays.Item(i)
+                if str(candidate.Name).casefold() == replay_name.casefold():
+                    raise map_com_error(lookup_error, interface="IBnReplays", method="Item") from lookup_error
+            raise BridgePreconditionError(
+                f"Replay '{replay_name}' not found.",
+                error_code="BRIDGE_REPLAY_NOT_FOUND",
+                recovery_hint="Use controldesk_bus_replay_query(action='list') to enumerate existing replays.",
+            ) from lookup_error
 
         state_raw = replay.State
         state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
@@ -381,11 +392,10 @@ def get_replay_state(
             "timestamp_utc": _timestamp_utc(),
         }
 
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to get replay state. Replay '{replay_name}' may not exist.",
-            exc,
-        )
+        raise map_com_error(exc, interface="IBnReplays", method="get_replay_state") from exc
 
 
 # ── Tool 6: list_replays ────────────────────────────────────────────────────────

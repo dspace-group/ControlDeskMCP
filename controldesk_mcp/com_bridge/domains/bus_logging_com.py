@@ -107,7 +107,7 @@ def _get_logger_by_name(loggers: Any, logger_name: str) -> Any:
         raise map_com_error(exc, interface="IBnLoggers", method="Item") from exc
     raise BridgePreconditionError(
         f"Logger '{logger_name}' not found.",
-        error_code="BRIDGE_BAD_INPUT",
+        error_code="BRIDGE_LOGGER_NOT_FOUND",
         recovery_hint=(f"Create the logger first with bus_logger_create(logger_name='{logger_name}')."),
     )
 

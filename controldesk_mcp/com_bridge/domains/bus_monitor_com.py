@@ -158,8 +158,8 @@ def _get_monitor_by_name(
             mon = monitors.Item(i)
             if str(mon.Name) == monitor_name:
                 return mon
-        except Exception:  # noqa: BLE001
-            continue
+        except Exception as exc:
+            raise map_com_error(exc, interface="IBnMonitors", method="Item") from exc
 
     raise BridgePreconditionError(
         f"Monitor '{monitor_name}' not found on system {system_index}, bus type {bus_type}.",

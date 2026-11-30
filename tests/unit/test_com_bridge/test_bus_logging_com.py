@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
@@ -24,7 +24,7 @@ from controldesk_mcp.com_bridge.domains.bus_logging_com import (
     stop_filter,
     stop_logger,
 )
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -202,6 +202,27 @@ class TestStopLogger:
 
 
 class TestGetLoggerState:
+    def test_confirmed_absence_has_specific_code(self) -> None:
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_logger_state(_make_app(), "Missing", 0, "CAN")
+        assert caught.value.error_code == "BRIDGE_LOGGER_NOT_FOUND"
+
+    @pytest.mark.parametrize("member", ["Count", "Item", "Name"])
+    def test_collection_read_failure_is_not_absence(self, member: str) -> None:
+        logger = _make_logger("Other")
+        app = _make_app(loggers=[logger])
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        collection = platform.CANBusSystem.PhysicalBusAccesses.Item(0).Loggers
+        if member == "Item":
+            collection.Item = MagicMock(side_effect=RuntimeError("Collection read failed"))
+        else:
+            owner = logger if member == "Name" else collection
+            setattr(type(owner), member, PropertyMock(side_effect=RuntimeError("Collection read failed")))
+
+        with pytest.raises(BridgeError) as caught:
+            get_logger_state(app, "Missing", 0, "CAN")
+        assert caught.value.error_code != "BRIDGE_LOGGER_NOT_FOUND"
+
     def test_returns_running_state(self) -> None:
         lgr = _make_logger("L1", state=1, activated=True)
         app = _make_app(loggers=[lgr])
