@@ -89,11 +89,17 @@ CI and requires an installed, running ControlDesk.
 | V-1 | T0 | `variable_find` `U_Poti` | Ambiguous; candidates include writable `Platform()://Tunable Parameters/U_Poti` |
 | V-2 | T0 | `variable_find` by full path | `found=true`; type names rather than numeric enums; empty descriptions rather than `"None"` |
 | V-3 | T0 | `variable_list` `list_all` with `limit=30` | At most 30 entries with `by_type` grouping; response size is bounded |
-| V-4 | T0 | `variable_read` scalar, curve, and map | Values returned; if calibration is offline, report that values may come from mirrored memory |
+| V-4 | T0 | `variable_read` scalar and an `array_element` of a table | Values returned; if calibration is offline, report that values may come from mirrored memory |
+| V-4a | T0 | `variable_list` `list_array_elements` on `Platform()://Tunable Parameters/LUT2D_1_i_x_table` | Elements returned with `total_count`; no validation error |
+| V-4b | T0 | `variable_read` `curve` / `map` on a ValueBlock table | `VARIABLE_TYPE_MISMATCH` naming the matching action; no opaque `BRIDGE_UNKNOWN` |
+| V-4c | T0 | `variable_read` a measurement variable while the platform is not measuring | `DEVICE_NOT_ONLINE` with a recovery hint |
 | V-5 | T1 | `variable_write` `scalar` with `dry_run=true` | Diff returned; follow-up read is unchanged |
 | V-6 | T0 | `variable_write` to a read-only or missing variable | `VARIABLE_NOT_WRITABLE` / `VARIABLE_NOT_FOUND`; no write |
 | V-7 | T2 | Write `U_Poti` to a new value, read it back, then restore the original value | `written=true`; read-back matches; original value restored |
 | V-8 | T2 | `measurement_start`, then `measurement_stop` | Completes within the state-change timeout (VEOS can take about 20 s) |
+
+The VEOS demo model has no Curve or Map variables; its tables are ValueBlocks
+in `Tunable Parameters`. Use another model for positive curve/map reads.
 
 ## Multi-application SDF (when available)
 
