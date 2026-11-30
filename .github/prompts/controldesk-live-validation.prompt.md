@@ -96,7 +96,10 @@ CI and requires an installed, running ControlDesk.
 | V-5 | T1 | `variable_write` `scalar` with `dry_run=true` | Diff returned; follow-up read is unchanged |
 | V-6 | T0 | `variable_write` to a read-only or missing variable | `VARIABLE_NOT_WRITABLE` / `VARIABLE_NOT_FOUND`; no write |
 | V-7 | T2 | Write `U_Poti` to a new value, read it back, then restore the original value | `written=true`; read-back matches; original value restored |
-| V-8 | T2 | `measurement_start`, then `measurement_stop` | Completes within the state-change timeout (VEOS can take about 20 s) |
+| V-7a | T2 | Write `LUT2D_1_i_x_table[0]` as an `array_element`, read it back, then restore it | `written=true`; read-back matches; original value restored |
+| V-8 | T2 | `measurement_start`, then `measurement_stop` | Completes within the state-change timeout (VEOS can take about 20 s). On 2026-B, start also starts online calibration, and calibration stays started after stop; record the state and stop calibration (T2) if it was stopped at baseline |
+| V-8a | T0 | While measuring, repeat V-4c | Measurement value returned |
+| V-9 | T2 | While online calibration is started: `calibration_start`, then the V-7 write/read/restore cycle | `already_started=true`; target-memory write read back and restored |
 
 The VEOS demo model has no Curve or Map variables; its tables are ValueBlocks
 in `Tunable Parameters`. Use another model for positive curve/map reads.
