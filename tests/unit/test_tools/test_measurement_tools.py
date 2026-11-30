@@ -82,11 +82,16 @@ async def test_measurement_lifecycle_safety_reaches_mcp(mode: str, case: str) ->
     }[case]
     mdm = MagicMock()
     type(mdm).IsMeasuring = PropertyMock(side_effect=states)
+    mdm.MeasurementConfiguration = SimpleNamespace(Signals=SimpleNamespace(Count=1))
     if case == "start_error":
         mdm.Start.side_effect = Exception(-2147417848, "COM disconnected")
     platforms = [
-        SimpleNamespace(Name="Running", MeasurementState=1),
-        SimpleNamespace(Name="Other", MeasurementState=99 if case == "platform_unknown" else 0),
+        SimpleNamespace(Name="Running", ConnectionState=0, MeasurementState=1),
+        SimpleNamespace(
+            Name="Other",
+            ConnectionState=0,
+            MeasurementState=99 if case == "platform_unknown" else 0,
+        ),
     ]
     app = SimpleNamespace(
         MeasurementDataManagement=mdm,
@@ -94,7 +99,7 @@ async def test_measurement_lifecycle_safety_reaches_mcp(mode: str, case: str) ->
     )
     connection = SimpleNamespace(get_app=lambda: app)
 
-    async def dispatch_fake(fn, *args):
+    async def dispatch_fake(fn, *args, **_kwargs):
         return fn(*args)
 
     action = "start" if start else "stop"

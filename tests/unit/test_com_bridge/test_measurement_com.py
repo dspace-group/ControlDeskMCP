@@ -17,10 +17,20 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
 from controldesk_mcp.com_bridge.errors import BridgeError
 
 
-def _lifecycle_app(states: list[object], platforms: list[object] | None = None) -> tuple[SimpleNamespace, MagicMock]:
+def _lifecycle_app(
+    states: list[object],
+    platforms: list[object] | None = None,
+    signal_count: object = 1,
+) -> tuple[SimpleNamespace, MagicMock]:
     mdm = MagicMock()
     type(mdm).IsMeasuring = PropertyMock(side_effect=states)
-    items = platforms or []
+    mdm.MeasurementConfiguration = SimpleNamespace(Signals=SimpleNamespace(Count=signal_count))
+    items = (
+        [SimpleNamespace(Name="Platform", ConnectionState=0, MeasurementState=0)] if platforms is None else platforms
+    )
+    for platform in items:
+        if not hasattr(platform, "ConnectionState"):
+            platform.ConnectionState = 0
     collection = SimpleNamespace(Count=len(items), Item=items.__getitem__)
     app = SimpleNamespace(MeasurementDataManagement=mdm, ActiveExperiment=SimpleNamespace(Platforms=collection))
     return app, mdm
@@ -55,25 +65,98 @@ def test_start_does_not_report_unverified_platforms_as_measuring(state: object) 
     assert result["warnings"]
 
 
-def test_start_reports_platform_enumeration_failure() -> None:
+def test_start_fails_closed_when_active_experiment_is_unavailable() -> None:
     app, _ = _lifecycle_app([False, True])
     app.ActiveExperiment = None
 
-    result = start_measurement(app)
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
 
-    assert result["platforms_measuring"] is None
-    assert result["warnings"]
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
 
 
 @pytest.mark.parametrize("count", [-1, None, 1.0, True])
-def test_start_reports_invalid_platform_counts_as_unverified(count: object) -> None:
+def test_start_fails_closed_on_invalid_platform_count(count: object) -> None:
     app, _ = _lifecycle_app([False, True])
     app.ActiveExperiment.Platforms.Count = count
 
-    result = start_measurement(app)
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
 
-    assert result["platforms_measuring"] is None
-    assert result["warnings"]
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
+
+
+def test_start_fails_when_measurement_signal_list_is_empty() -> None:
+    app, mdm = _lifecycle_app([False], signal_count=0)
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_SIGNAL_LIST_EMPTY"
+    assert "Start was not attempted" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+def test_repeated_start_is_rejected_before_other_precondition_reads() -> None:
+    app, mdm = _lifecycle_app([True], signal_count=0)
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_ALREADY_RUNNING"
+    mdm.Start.assert_not_called()
+
+
+def test_start_fails_when_experiment_platform_is_disconnected() -> None:
+    app, mdm = _lifecycle_app(
+        [False],
+        [SimpleNamespace(Name="Disconnected", ConnectionState=1, MeasurementState=0)],
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_NOT_CONNECTED"
+    assert "Disconnected" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize("connection_state", [None, "Unknown", 2, True])
+def test_start_fails_closed_when_platform_connection_state_is_unknown(connection_state: object) -> None:
+    app, mdm = _lifecycle_app(
+        [False],
+        [SimpleNamespace(Name="Platform", ConnectionState=connection_state, MeasurementState=0)],
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+def test_start_fails_when_measurement_signal_count_cannot_be_read() -> None:
+    app, mdm = _lifecycle_app([False])
+    error = Exception(-2147417848, "COM disconnected")
+
+    class FailingSignals:
+        def __getattr__(self, name: str) -> object:
+            if name == "Count":
+                raise error
+            raise AttributeError(name)
+
+    mdm.MeasurementConfiguration.Signals = FailingSignals()
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.com_interface == "IXaMeasurementSignals"
+    assert caught.value.com_method == "Count"
+    assert caught.value.__cause__ is error
+    mdm.Start.assert_not_called()
 
 
 @pytest.mark.parametrize(("method", "initial"), [("start", True), ("stop", False)])

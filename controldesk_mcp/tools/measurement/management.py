@@ -130,9 +130,15 @@ from controldesk_mcp.utils.pagination import paginate
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Requests measurement on all devices and checks the global state afterward. "
-        "The ControlDesk UI may activate online calibration and prompt for memory synchronization "
-        "when measuring starts; the COM method's behavior is not verified. Check calibration "
-        "and platform states before starting. The measurement signal list should not be empty. "
+        "The ControlDesk UI may activate online calibration and prompt for memory synchronization. "
+        "In one 2026-B CAN-monitoring test, calibration was started after the COM call and remained "
+        "active after measurement stopped; behavior may vary. Check calibration and platform states "
+        "before and after starting. The measurement signal list must contain at least "
+        "one signal, and every platform in the active experiment must report Connected. If either "
+        "precondition is not met or its state is unknown, Start is not called; errors are "
+        "MEASUREMENT_SIGNAL_LIST_EMPTY, MEASUREMENT_PLATFORM_NOT_CONNECTED, or "
+        "MEASUREMENT_PLATFORM_STATE_UNKNOWN. This MCP tool cannot confirm ControlDesk's "
+        "partial-readiness dialog. "
         "A running or unknown measurement state prevents a repeat start. The returned platform "
         "list is an observed snapshot, or null if individual states could not be verified. "
         "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation."
@@ -154,7 +160,8 @@ async def measurement_start(params: MeasurementStartInput) -> MeasurementStartRe
         "Requests measurement stop for all devices and checks the global state afterward. "
         "Stopping measurement in the ControlDesk UI also stops a running recording; "
         "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
-        "to allow final data to be written. A stopped or unknown measurement state prevents "
+        "to allow final data to be written. Online calibration may remain started after measurement "
+        "stops; check calibration_query(action='get_state'). A stopped or unknown measurement state prevents "
         "a repeat stop. Query measurement_query(action='get_state') and recorder states "
         "before retrying an unconfirmed operation."
     ),

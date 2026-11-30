@@ -21,9 +21,13 @@ Key considerations:
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
-from controldesk_mcp.com_bridge.domains.platform_com import _MEASUREMENT_STATE_NAME, _known_state
+from controldesk_mcp.com_bridge.domains.platform_com import (
+    _CONNECTION_STATE_NAME,
+    _MEASUREMENT_STATE_NAME,
+    _known_state,
+)
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
@@ -282,7 +286,12 @@ def _is_measuring(mdm: Any) -> bool:
     )
 
 
-def _change_measurement_state(mdm: Any, *, start: bool) -> None:
+def _change_measurement_state(
+    mdm: Any,
+    *,
+    start: bool,
+    precondition_check: Callable[[], None] | None = None,
+) -> None:
     method = "Start" if start else "Stop"
     if _is_measuring(mdm) == start:
         raise BridgePreconditionError(
@@ -290,6 +299,8 @@ def _change_measurement_state(mdm: Any, *, start: bool) -> None:
             error_code="MEASUREMENT_ALREADY_RUNNING" if start else "MEASUREMENT_NOT_RUNNING",
             recovery_hint="Check measurement, platform, and recorder states before taking further action.",
         )
+    if precondition_check is not None:
+        precondition_check()
 
     recovery = (
         "Measurement, calibration, or recording state may have changed or may still change. "
@@ -324,6 +335,119 @@ def _change_measurement_state(mdm: Any, *, start: bool) -> None:
             f"Measurement {method} returned, but the requested state was not confirmed.",
             error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
             recovery_hint=recovery,
+        )
+
+
+def _check_measurement_start_preconditions(app: Any, mdm: Any) -> None:
+    try:
+        configuration = mdm.MeasurementConfiguration
+    except Exception as exc:
+        raise _measurement_configuration_com_error(
+            exc, "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        ) from exc
+
+    try:
+        signals = configuration.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Signals") from exc
+
+    try:
+        signal_count = signals.Count
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementSignals", "Count") from exc
+
+    if type(signal_count) is not int or signal_count < 0:
+        raise BridgePreconditionError(
+            f"Cannot establish the measurement signal count; Start was not attempted (count={signal_count!r}).",
+            error_code="MEASUREMENT_CONFIGURATION_UNKNOWN",
+            recovery_hint="Query the measurement configuration and signal list in ControlDesk before starting.",
+        )
+    if signal_count == 0:
+        raise BridgePreconditionError(
+            "The measurement signal list is empty; Start was not attempted.",
+            error_code="MEASUREMENT_SIGNAL_LIST_EMPTY",
+            recovery_hint="Add at least one signal to the measurement signal list, then retry.",
+        )
+
+    try:
+        experiment = app.ActiveExperiment
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaApplication", "ActiveExperiment") from exc
+
+    if experiment is None:
+        raise BridgePreconditionError(
+            "There is no active experiment; Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Activate an experiment, then query its platform list before starting.",
+        )
+
+    try:
+        platforms = experiment.Platforms
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaActiveExperiment", "Platforms") from exc
+
+    try:
+        platform_count = platforms.Count
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaExperimentPlatforms", "Count") from exc
+
+    if type(platform_count) is not int or platform_count < 0:
+        raise BridgePreconditionError(
+            f"Cannot establish the active experiment platform count; Start was not attempted "
+            f"(count={platform_count!r}).",
+            error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Query the active experiment's platform list and connection states before starting.",
+        )
+    if platform_count == 0:
+        raise BridgePreconditionError(
+            "The active experiment has no platforms; Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_NOT_CONNECTED",
+            recovery_hint="Connect the hardware or load the corresponding VPU, then retry.",
+        )
+
+    disconnected: list[str] = []
+    for index in range(platform_count):
+        try:
+            platform = platforms.Item(index)
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatforms", "Item") from exc
+
+        try:
+            name = platform.Name
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatform", "Name") from exc
+
+        if not isinstance(name, str) or not name:
+            raise BridgePreconditionError(
+                f"Cannot establish the name of experiment platform at index {index}; Start was not attempted.",
+                error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Query the active experiment's platform list before starting.",
+            )
+
+        try:
+            raw_state = platform.ConnectionState
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatform", "ConnectionState") from exc
+
+        state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+        if state is None:
+            raise BridgePreconditionError(
+                f"Cannot establish the connection state of platform '{name}'; Start was not attempted.",
+                error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Query the platform connection state in ControlDesk before starting.",
+            )
+        if state != "Connected":
+            disconnected.append(name)
+
+    if disconnected:
+        names = ", ".join(disconnected)
+        raise BridgePreconditionError(
+            f"Experiment platforms are not connected ({names}); Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_NOT_CONNECTED",
+            recovery_hint=(
+                "Connect each platform's hardware or load its VPU in VEOS. "
+                "The MCP tool cannot confirm ControlDesk's partial-readiness dialog."
+            ),
         )
 
 
@@ -362,7 +486,11 @@ def _measuring_platforms(app: Any) -> tuple[list[str] | None, list[str]]:
 def start_measurement(app: Any) -> dict[str, Any]:
     """Request measurement and report observed global and individual platform states."""
     mdm = _current_measurement_management(app)
-    _change_measurement_state(mdm, start=True)
+    _change_measurement_state(
+        mdm,
+        start=True,
+        precondition_check=lambda: _check_measurement_start_preconditions(app, mdm),
+    )
     platforms, warnings = _measuring_platforms(app)
     return {
         "started": True,
