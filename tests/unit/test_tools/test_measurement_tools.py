@@ -121,7 +121,7 @@ async def test_measurement_lifecycle_safety_reaches_mcp(mode: str, case: str) ->
     else:
         assert result.is_error
         text = result.content[0].text
-        payload = json.loads(text[text.index("{") :])
+        payload = json.loads(text)
         assert payload["error_code"] == (
             "MEASUREMENT_NOT_RUNNING" if case == "stop_not_running" else "MEASUREMENT_OPERATION_OUTCOME_UNKNOWN"
         )

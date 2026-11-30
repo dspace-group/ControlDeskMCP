@@ -101,7 +101,7 @@ async def test_platform_lifecycle_safety_reaches_mcp(mode: str, case: str) -> No
     else:
         assert result.is_error
         text = result.content[0].text
-        payload = json.loads(text[text.index("{") :])
+        payload = json.loads(text)
         assert payload["error_code"] == (
             "PLATFORM_CALIBRATION_ACTIVE" if case == "calibration_active" else "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
         )

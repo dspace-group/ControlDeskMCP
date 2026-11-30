@@ -490,7 +490,7 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
 
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     text = result.content[0].text
-    payload = json.loads(text[text.index("{") :] if result.is_error else text)
+    payload = json.loads(text)
     get_active.assert_called_once_with("ControlDeskNG.Application.2026-B")
     launch.assert_not_called()
     if running_object_available:

@@ -181,7 +181,7 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
     if case in ("stop_not_running", "stop_failure", "stop_unconfirmed"):
         assert response.is_error
         text = response.content[0].text
-        payload = json.loads(text[text.index("{") :])
+        payload = json.loads(text)
         assert payload["error_code"] == (
             "CALIBRATION_NOT_RUNNING" if case == "stop_not_running" else "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
         )
@@ -253,7 +253,7 @@ async def test_proposed_calibration_contract_reaches_mcp(mode: str, case: str) -
     if case in ("inactive_apply", "stop_failure"):
         assert response.is_error
         text = response.content[0].text
-        payload = json.loads(text[text.index("{") :])
+        payload = json.loads(text)
         assert payload["error_code"] == (
             "PROPOSED_CALIBRATION_NOT_ACTIVE" if case == "inactive_apply" else "PROPOSED_CALIBRATION_OUTCOME_UNKNOWN"
         )

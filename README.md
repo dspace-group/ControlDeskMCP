@@ -140,8 +140,9 @@ The appropriate sequence depends on the task, but a normal online workflow is:
 6. Call `controldesk_app_stop(...)` only when ControlDesk should be closed
 
 Use the relevant `*_discover()` tool when a domain offers additional on-demand
-operations. Tool calls return structured results; failures contain an error code,
-retryability indicator, and recovery hint.
+operations. Tool calls return structured results; domain failures set `isError`
+and return a JSON error envelope containing an error code, retryability
+indicator, and recovery hint.
 Unknown tool names and malformed tool-call requests instead return a JSON-RPC
 `-32602` error; refresh the tool list and correct the request before retrying.
 Tool arguments must match the published schema: place tool-specific fields

@@ -131,11 +131,15 @@ def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -
     )
 
 
+class _DomainEnvelopeError(ToolError):
+    """Distinguish a domain envelope from other SDK tool failures."""
+
+
 def _raise_error_envelope(result: Any) -> Any:
     if isinstance(result, ErrorEnvelope):
         message = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
         record_tool_error(result.error_code)
-        raise ToolError(message)
+        raise _DomainEnvelopeError(message)
     return result
 
 
@@ -186,6 +190,8 @@ class MCPServer(_MCPServer):
                 record_tool_error("INVALID_ARGUMENT")
                 error = _validation_error_envelope(exc.__cause__, schema)
                 raise ToolError(error.model_dump_json()) from exc.__cause__
+            elif isinstance(exc.__cause__, _DomainEnvelopeError):
+                raise ToolError(str(exc.__cause__)) from None
             else:
                 record_tool_error("TOOL_ERROR")
             raise

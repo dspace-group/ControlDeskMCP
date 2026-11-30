@@ -104,7 +104,7 @@ async def test_runtime_lock_reaches_mcp_without_writing(
     assert result.is_error
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     text = result.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["error_code"] == error_code
     assert payload["retryable"] is False
     type(parent).__dict__["ValueConverted"].assert_not_called()
@@ -144,7 +144,7 @@ async def test_offline_setter_failure_reaches_mcp_as_unknown_outcome(mode: str) 
     assert result.is_error
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     text = result.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["error_code"] == "VARIABLE_WRITE_OUTCOME_UNKNOWN"
     assert payload["category"] == "OPERATION"
     assert "DEVICE_NOT_ONLINE" in payload["message"]

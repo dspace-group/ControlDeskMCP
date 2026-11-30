@@ -385,7 +385,7 @@ async def test_diagnostic_link_configuration_errors_reach_mcp(mode, tool, action
 
     assert response.is_error
     text = response.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["retryable"] is False
     if condition == "unsupported":
         assert payload["error_code"] == "BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION"
@@ -439,7 +439,7 @@ async def test_diagnostic_vehicle_selection_unknown_outcome_reaches_mcp(mode, to
 
     assert response.is_error
     text = response.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["error_code"] == "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN"
     assert payload["retryable"] is False
     assert payload["hresult"] == 0x80010108
@@ -534,7 +534,7 @@ async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, actio
 
     assert response.is_error
     text = response.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["hresult"] == 0x80010108
     assert payload["com_method"] == "IsSelected"
 
@@ -705,7 +705,7 @@ async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, mon
 
     assert response.is_error
     text = response.content[0].text
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["error_code"] == "COM_DISCONNECTED"
     assert payload["hresult"] == 0x80010108
 
@@ -1018,15 +1018,15 @@ async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, mo
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode):
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode, is_async):
     import json
 
     from controldesk_mcp.models.errors import ErrorEnvelope
 
     server = MCPServer(name="domain-error-contract")
 
-    @server.tool(name="domain_failure")
-    async def domain_failure() -> ErrorEnvelope:
+    def domain_failure() -> ErrorEnvelope:
         return ErrorEnvelope(
             error_code="DOMAIN_FAILURE",
             category="PRECONDITION",
@@ -1035,15 +1035,71 @@ async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode):
             recovery_hint="Connect to the target before retrying.",
         )
 
+    async def async_domain_failure() -> ErrorEnvelope:
+        return domain_failure()
+
+    server.tool(name="domain_failure")(async_domain_failure if is_async else domain_failure)
     async with Client(server, mode=mode) as client:
         result = await client.call_tool("domain_failure", {})
 
     assert result.is_error is True
     text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
-    payload = json.loads(text[text.index("{") :])
+    payload = json.loads(text)
     assert payload["error_code"] == "DOMAIN_FAILURE"
     assert payload["category"] == "PRECONDITION"
+    assert payload["retryable"] is False
     assert payload["recovery_hint"] == "Connect to the target before retrying."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_domain_error_is_json_over_stdio(mode):
+    import json
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                await session.discover()
+            result = await session.call_tool("controldesk_layout_query", {"params": {"action": "get_info"}})
+
+    assert result.is_error
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "MISSING_PARAM"
+    assert payload["retryable"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unrelated_sdk_tool_errors_keep_their_original_behavior(mode):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    server = MCPServer(name="other-tool-error")
+
+    @server.tool(name="custom_failure")
+    async def custom_failure() -> str:
+        raise ToolError("A deliberate SDK failure")
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("custom_failure", {})
+
+    assert result.is_error
+    assert result.content[0].text == "Error executing tool custom_failure: A deliberate SDK failure"
 
 
 @pytest.mark.asyncio
