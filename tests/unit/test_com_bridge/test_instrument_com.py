@@ -12,6 +12,7 @@ from controldesk_mcp.com_bridge.domains.instrument_com import (
     instrument_disconnect_signal,
     instrument_get_info,
     instrument_list,
+    instrument_remove,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError
 
@@ -455,7 +456,7 @@ def test_partial_plotter_connect_failure_is_non_retryable() -> None:
             instrument_name="Plotter1",
             variable_path="Platform://signal_A",
             signal_color=None,
-            axis_index=0,
+            axis_index=None,
         )
 
     assert error.value.error_code == "INSTRUMENT_CONNECT_OUTCOME_UNKNOWN"
@@ -475,6 +476,37 @@ def _dynamic_add_collection(value):
 def _app_with_instrument(instrument):
     instruments = SimpleNamespace(Item=lambda _name: instrument)
     return SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+
+def test_dynamic_instrument_remove_invokes_delete_as_method() -> None:
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+    instrument = dynamic.CDispatch(ole, build.DispatchItem())
+
+    result = instrument_remove(_app_with_instrument(instrument), "Plotter1")
+
+    assert result == {"instrument_name": "Plotter1"}
+    assert [call.args[2] for call in ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+
+
+def test_instrument_remove_failure_after_call_is_non_retryable_unknown_outcome() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    instrument = SimpleNamespace(
+        Delete=MagicMock(side_effect=_ConnectionLostError(-2147417848, "connection lost after deletion"))
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_remove(_app_with_instrument(instrument), "Plotter1")
+
+    assert caught.value.error_code == "INSTRUMENT_REMOVE_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
+    instrument.Delete.assert_called_once()
 
 
 def test_dynamic_main_variable_connect_and_disconnect_use_property_putref() -> None:
@@ -624,19 +656,49 @@ def test_xy_plotter_operations_fail_explicitly_without_mutating(operation: str) 
     instrument.Curves.Add.assert_not_called()
 
 
-def test_dynamic_plotter_adds_axis_and_signal_as_methods_once() -> None:
+def test_dynamic_plotter_without_axis_index_adds_axis_and_signal_as_methods_once() -> None:
     pythoncom = pytest.importorskip("pythoncom")
     signal = SimpleNamespace(MainVariable=None)
     signals, signal_ole = _dynamic_add_collection(signal)
     axes, axis_ole = _dynamic_add_collection(SimpleNamespace(Signals=signals))
     instrument = SimpleNamespace(TypeString="Time Plotter", ActivePlot=SimpleNamespace(YAxes=axes))
 
-    result = instrument_connect_signal(_app_with_instrument(instrument), "Plotter1", "Platform()://signal_A", None, 0)
+    result = instrument_connect_signal(
+        _app_with_instrument(instrument), "Plotter1", "Platform()://signal_A", None, None
+    )
 
     assert result["connection_mode"] == "plotter_signal"
     assert signal.MainVariable == "Platform()://signal_A"
     assert [call.args[2] for call in axis_ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
     assert [call.args[2] for call in signal_ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+
+
+def test_plotter_connect_uses_requested_existing_axis() -> None:
+    signal = SimpleNamespace(MainVariable=None)
+    signals = SimpleNamespace(Add=MagicMock(return_value=signal))
+    axis = SimpleNamespace(Signals=signals)
+    axes = SimpleNamespace(Count=2, Item=MagicMock(return_value=axis), Add=MagicMock())
+    instrument = SimpleNamespace(TypeString="Time Plotter", ActivePlot=SimpleNamespace(YAxes=axes))
+
+    result = instrument_connect_signal(_app_with_instrument(instrument), "Plotter1", "Platform()://signal_A", None, 1)
+
+    assert result["connection_mode"] == "plotter_signal"
+    assert axes.Item.call_args.args == (1,)
+    axes.Add.assert_not_called()
+    assert signal.MainVariable == "Platform()://signal_A"
+
+
+def test_plotter_connect_rejects_out_of_range_axis_before_mutation() -> None:
+    axes = SimpleNamespace(Count=1, Item=MagicMock(), Add=MagicMock())
+    instrument = SimpleNamespace(TypeString="Time Plotter", ActivePlot=SimpleNamespace(YAxes=axes))
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_connect_signal(_app_with_instrument(instrument), "Plotter1", "Platform()://signal_A", None, 1)
+
+    assert caught.value.error_code == "BRIDGE_BAD_INPUT"
+    assert caught.value.retryable is False
+    axes.Item.assert_not_called()
+    axes.Add.assert_not_called()
 
 
 def test_plotter_color_failure_reports_an_unknown_connection_outcome() -> None:
@@ -658,7 +720,7 @@ def test_plotter_color_failure_reports_an_unknown_connection_outcome() -> None:
     )
 
     with pytest.raises(BridgeError) as caught:
-        instrument_connect_signal(_app_with_instrument(instrument), "Plotter1", "XCP()://signal", "#0000FF", 0)
+        instrument_connect_signal(_app_with_instrument(instrument), "Plotter1", "XCP()://signal", "#0000FF", None)
 
     assert signal.MainVariable == "XCP()://signal"
     assert caught.value.error_code == "INSTRUMENT_CONNECT_OUTCOME_UNKNOWN"

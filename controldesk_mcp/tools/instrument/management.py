@@ -282,8 +282,9 @@ async def instrument_manage(
         "(requires instrument_name; "
         "optional variable_path and axis_index — omit variable_path to clear all connections; "
         "a targeted disconnect removes only an exact path match and reports disconnected=false if none exists). "
-        "Time/Index Plotter connect always adds a new Y-axis and ignores axis_index; "
-        "axis_index selects an axis only for targeted disconnect. "
+        "For Time/Index Plotter connect, omit axis_index to add a new Y-axis or specify an existing "
+        "zero-based axis to add the signal there; out-of-range indexes fail before mutation. "
+        "For targeted disconnect, axis_index selects the Y-axis and defaults to 0 when omitted. "
         "XY Plotter signal operations are unsupported; configure its X/Y curves in ControlDesk. "
         "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
         "connections before retrying because the outcome may be unknown. "
@@ -319,7 +320,7 @@ async def instrument_signal_manage(
     return await instrument_service.instrument_disconnect_signal(
         instrument_name=params.instrument_name,
         variable_path=params.variable_path,
-        axis_index=params.axis_index,
+        axis_index=params.axis_index if params.axis_index is not None else 0,
     )
 
 

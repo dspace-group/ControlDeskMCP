@@ -459,11 +459,27 @@ def instrument_remove(app: Any, instrument_name: str) -> dict[str, Any]:
     """
     instruments = _get_instruments(app)
     instr = _get_instrument_item(instruments, instrument_name)
+    mutation_attempted = False
     try:
+        prepare_dispatch_method(instr, "Delete")
+        mutation_attempted = True
         instr.Delete()
         return {"instrument_name": instrument_name}
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise map_com_error(exc, interface="IViInstrumentRoot", method="Delete") from exc
+        mapped = map_com_error(exc, interface="IViInstrumentRoot", method="Delete")
+        if mutation_attempted:
+            error = BridgeOperationError(
+                f"Instrument removal did not return a confirmed result; '{instrument_name}' may have been removed: "
+                f"{mapped}",
+                error_code="INSTRUMENT_REMOVE_OUTCOME_UNKNOWN",
+                recovery_hint="Inspect the active layout before retrying the removal.",
+                hresult=mapped.hresult,
+            )
+            error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+            raise error from exc
+        raise mapped from exc
 
 
 # ── instrument_get_info ────────────────────────────────────────────────────────
@@ -650,7 +666,7 @@ def instrument_connect_signal(
     instrument_name: str,
     variable_path: str,
     signal_color: str | None,
-    axis_index: int,
+    axis_index: int | None,
 ) -> dict[str, Any]:
     """Connect a variable/signal to an instrument.
 
@@ -692,14 +708,26 @@ def instrument_connect_signal(
             mutation_attempted = True
             _set_main_variable(instr, variable_path)
         elif signal_mode == "plotter_signal":
-            # Always add a new Y-axis and signal (confirmed correct API pattern)
             plot = instr.ActivePlot
             y_axes = plot.YAxes
-            prepare_dispatch_method(y_axes, "Add")
-            mutation_attempted = True
-            y_axis = y_axes.Add()
+            if axis_index is None:
+                prepare_dispatch_method(y_axes, "Add")
+                mutation_attempted = True
+                y_axis = y_axes.Add()
+            else:
+                axis_count = int(y_axes.Count)
+                if not 0 <= axis_index < axis_count:
+                    raise BridgePreconditionError(
+                        f"Y-axis index {axis_index} is out of range; the plotter has {axis_count} Y-axis(es).",
+                        error_code="BRIDGE_BAD_INPUT",
+                        recovery_hint=(
+                            "Omit axis_index to add a new Y-axis, or provide an existing zero-based Y-axis index."
+                        ),
+                    )
+                y_axis = y_axes.Item(axis_index)
             signals = y_axis.Signals
             prepare_dispatch_method(signals, "Add")
+            mutation_attempted = True
             sig = signals.Add()
             _set_main_variable(sig, variable_path)
             if color is not None:
@@ -723,6 +751,8 @@ def instrument_connect_signal(
             "variable_path": variable_path,
             "connection_mode": signal_mode,
         }
+    except BridgeError:
+        raise
     except Exception as exc:
         if mutation_attempted:
             raise _unknown_instrument_mutation_outcome(exc, operation="connect") from exc

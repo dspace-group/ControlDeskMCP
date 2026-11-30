@@ -312,6 +312,92 @@ async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_plotter_axis_selection_reaches_mcp_in_both_protocol_modes(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Signals:
+        def __init__(self):
+            self.items = []
+
+        @property
+        def Count(self):  # noqa: N802
+            return len(self.items)
+
+        def Item(self, index):  # noqa: N802
+            return self.items[index]
+
+        def Add(self):  # noqa: N802
+            signal = SimpleNamespace(MainVariable=None)
+            self.items.append(signal)
+            return signal
+
+    class Axes:
+        def __init__(self):
+            self.items = []
+
+        @property
+        def Count(self):  # noqa: N802
+            return len(self.items)
+
+        def Item(self, index):  # noqa: N802
+            return self.items[index]
+
+        def Add(self):  # noqa: N802
+            axis = SimpleNamespace(Signals=Signals())
+            self.items.append(axis)
+            return axis
+
+    axes = Axes()
+    instrument = SimpleNamespace(TypeString="Time Plotter", ActivePlot=SimpleNamespace(YAxes=axes))
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        add_axis = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "connect",
+                    "instrument_name": "Plotter1",
+                    "variable_path": "Platform()://signal_A",
+                }
+            },
+        )
+        reuse_axis = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "connect",
+                    "instrument_name": "Plotter1",
+                    "variable_path": "Platform()://signal_B",
+                    "axis_index": 0,
+                }
+            },
+        )
+
+    assert add_axis.is_error is False
+    assert reuse_axis.is_error is False
+    assert json.loads(add_axis.content[0].text)["connected"] is True
+    assert json.loads(reuse_axis.content[0].text)["connected"] is True
+    assert len(axes.items) == 1
+    assert [signal.MainVariable for signal in axes.items[0].Signals.items] == [
+        "Platform()://signal_A",
+        "Platform()://signal_B",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, monkeypatch):
     import json
     from types import SimpleNamespace

@@ -237,8 +237,8 @@ class InstrumentSignalManageInput(ToolInput):
     action: InstrumentSignalManageAction = Field(
         description=(
             "Signal operation: "
-            "'connect' (requires instrument_name and variable_path; optional signal_color, axis_index), "
-            "'disconnect' (requires instrument_name; optional variable_path, axis_index)."
+            "'connect' (requires instrument_name and variable_path; optional signal_color and axis_index), "
+            "'disconnect' (requires instrument_name; optional variable_path and axis_index)."
         )
     )
     instrument_name: str = Field(
@@ -261,12 +261,13 @@ class InstrumentSignalManageInput(ToolInput):
             "Signal line color for Plotter instruments. RGB hex format '#RRGGBB'. Example: '#0000FF' for blue."
         ),
     )
-    axis_index: int = Field(
-        default=0,
+    axis_index: Optional[int] = Field(
+        default=None,
         ge=0,
         description=(
-            "For a targeted Time/Index Plotter disconnect: Y-axis index. Connect currently adds a new "
-            "Y-axis and ignores this index. Defaults to 0."
+            "For a Time/Index Plotter connect, omit to add a new Y-axis or provide an existing zero-based "
+            "index to add the signal to that axis; an out-of-range index is rejected before mutation. "
+            "For a targeted disconnect, selects the Y-axis and defaults to 0 when omitted."
         ),
     )
 

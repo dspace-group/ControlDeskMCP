@@ -256,7 +256,7 @@ async def instrument_connect_signal(
     instrument_name: str,
     variable_path: str,
     signal_color: str | None,
-    axis_index: int,
+    axis_index: int | None,
 ) -> InstrumentConnectSignalResult | ErrorEnvelope:
     try:
         app = await com_bridge.dispatch(_get_app)
