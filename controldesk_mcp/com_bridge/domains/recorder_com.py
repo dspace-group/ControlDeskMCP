@@ -110,11 +110,10 @@ def _read_last_recorded_files(recorder: Any) -> list[str]:
 def _metadata_warning(operation: str, member: str, exc: Exception) -> str:
     error = exc if isinstance(exc, BridgeError) else map_com_error(exc, interface="IXaMainRecorder", method=member)
     _log.warning(
-        "Recorder %s completed, but IXaMainRecorder.%s could not be read: %s",
+        "Recorder %s completed, but IXaMainRecorder.%s could not be read (error_code=%s)",
         operation,
         member,
-        error,
-        exc_info=True,
+        error.error_code,
     )
     return (
         f"Recorder {operation} completed, but IXaMainRecorder.{member} could not be read "

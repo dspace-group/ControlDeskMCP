@@ -66,7 +66,7 @@ def _platform_calibration_states(app: Any) -> list[dict[str, Any]] | None:
         platforms = app.ActiveExperiment.Platforms
         count = int(platforms.Count)
     except Exception as exc:  # noqa: BLE001
-        _log.warning("Cannot enumerate platforms for calibration state: %s", exc)
+        _log.warning("Cannot enumerate platforms for calibration state (exception_type=%s)", type(exc).__name__)
         return None
     states = []
     for index in range(count):
@@ -78,7 +78,9 @@ def _platform_calibration_states(app: Any) -> list[dict[str, Any]] | None:
             if isinstance(raw, int) and not isinstance(raw, bool):
                 state = _PLATFORM_CALIBRATION_STATES.get(raw, "Unknown")
         except Exception as exc:  # noqa: BLE001
-            _log.warning("Cannot read calibration state of platform %s: %s", name or index, exc)
+            _log.warning(
+                "Cannot read calibration state of platform index %d (exception_type=%s)", index, type(exc).__name__
+            )
         states.append({"platform_name": name, "calibration_state": state})
     return states
 
@@ -300,7 +302,9 @@ def _observe_proposed(proposed: Any, method: str, *, expected_active: bool) -> t
     try:
         active = _proposed_active(proposed)
     except BridgeError as exc:
-        _log.warning("Proposed calibration %s returned, but state could not be verified: %s", method, exc)
+        _log.warning(
+            "Proposed calibration %s returned, but state could not be verified (error_code=%s)", method, exc.error_code
+        )
         return None, [
             f"{method} returned, but the proposed calibration state could not be verified ({exc.error_code}). "
             "Check state and parameter values before retrying."

@@ -55,7 +55,7 @@ async def instrument_list() -> InstrumentListResult | ErrorEnvelope:
             instruments=instruments,
         )
     except BridgeError as exc:
-        _log.warning("instrument_list failed: %s", exc)
+        _log.warning("instrument_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -70,7 +70,7 @@ async def instrument_list_types() -> InstrumentTypeListResult | ErrorEnvelope:
             instrument_types=[InstrumentTypeInfo(**t) for t in types],
         )
     except BridgeError as exc:
-        _log.warning("instrument_list_types failed: %s", exc)
+        _log.warning("instrument_list_types failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -108,7 +108,7 @@ async def instrument_add(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_add('%s') failed: %s", instrument_name, exc)
+        _log.warning("instrument_add failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -125,7 +125,7 @@ async def instrument_remove(instrument_name: str) -> InstrumentRemoveResult | Er
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_remove('%s') failed: %s", instrument_name, exc)
+        _log.warning("instrument_remove failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -148,7 +148,7 @@ async def instrument_get_info(instrument_name: str) -> InstrumentGetInfoResult |
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_get_info('%s') failed: %s", instrument_name, exc)
+        _log.warning("instrument_get_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -183,7 +183,7 @@ async def instrument_move(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_move('%s') failed: %s", instrument_name, exc)
+        _log.warning("instrument_move failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -218,7 +218,7 @@ async def instrument_configure(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_configure('%s') failed: %s", instrument_name, exc)
+        _log.warning("instrument_configure failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -245,7 +245,7 @@ async def instrument_arrange(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("instrument_arrange(%s) failed: %s", instrument_names, exc)
+        _log.warning("instrument_arrange failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -277,12 +277,7 @@ async def instrument_connect_signal(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning(
-            "instrument_connect_signal('%s', '%s') failed: %s",
-            instrument_name,
-            variable_path,
-            exc,
-        )
+        _log.warning("instrument_connect_signal failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -310,9 +305,5 @@ async def instrument_disconnect_signal(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning(
-            "instrument_disconnect_signal('%s') failed: %s",
-            instrument_name,
-            exc,
-        )
+        _log.warning("instrument_disconnect_signal failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)

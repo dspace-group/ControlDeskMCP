@@ -252,7 +252,7 @@ def get_configuration(app: Any) -> dict[str, Any]:
 
 
 def _measurement_state_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
-    _log.warning("Measurement state query failed on %s.%s: %s", interface, method, exc)
+    _log.warning("Measurement state query failed on %s.%s (exception_type=%s)", interface, method, type(exc).__name__)
     error = map_com_error(exc, interface=interface, method=method)
     if error.error_code == "BRIDGE_UNKNOWN":
         error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
@@ -469,7 +469,7 @@ def _measuring_platforms(app: Any) -> tuple[list[str] | None, list[str]]:
                 raise ValueError(f"Measurement state of platform '{name}' is unrecognized.")
             (measuring if state == "Running" else stopped).append(name)
     except Exception as exc:
-        _log.warning("Could not verify platform measurement states after Start: %s", exc)
+        _log.warning("Could not verify platform measurement states after Start (exception_type=%s)", type(exc).__name__)
         return None, [
             "Measurement was observed running, but individual platform states could not be verified. "
             "Query platform states; do not retry Start solely because this list is unavailable."
@@ -508,7 +508,9 @@ def stop_measurement(app: Any) -> dict[str, Any]:
 
 
 def _measurement_configuration_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
-    _log.warning("Measurement configuration query failed on %s.%s: %s", interface, method, exc)
+    _log.warning(
+        "Measurement configuration query failed on %s.%s (exception_type=%s)", interface, method, type(exc).__name__
+    )
     error = map_com_error(exc, interface=interface, method=method)
     if error.error_code == "BRIDGE_UNKNOWN":
         error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."

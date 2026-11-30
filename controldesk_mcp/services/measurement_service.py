@@ -95,9 +95,12 @@ async def signal_add(
                     if isinstance(item, dict) and str(item.get("name", "")).strip()
                 ]
             except BridgeError as exc:
-                _log.warning("measurement_signal_add instrument hint discovery failed: %s", exc)
+                _log.warning("measurement_signal_add instrument hint discovery failed (error_code=%s)", exc.error_code)
             except Exception as exc:
-                _log.warning("measurement_signal_add instrument hint discovery unexpected error: %s", exc)
+                _log.warning(
+                    "measurement_signal_add instrument hint discovery unexpected error (exception_type=%s)",
+                    type(exc).__name__,
+                )
 
             resolved_or_error = await variable_service.resolve_variable_path(
                 connection_path,

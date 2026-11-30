@@ -182,7 +182,7 @@ async def start_or_attach(
         window_state: str | None = None
 
         def record_post_connect_failure(step: str, exc: BridgeError) -> None:
-            _log.warning("Start/attach completed, but %s failed: %s", step, exc, exc_info=True)
+            _log.warning("Start/attach completed, but %s failed (error_code=%s)", step, exc.error_code)
             warnings.append(
                 f"ControlDesk was {action_word} successfully, but {step} failed ({exc.error_code}). "
                 "Check the current ControlDesk state before retrying; do not retry start/attach blindly."
@@ -592,7 +592,7 @@ async def get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except OSError as exc:
-        _log.exception("Failed to enumerate ControlDesk log files")
+        _log.error("Failed to enumerate ControlDesk log files (exception_type=%s)", type(exc).__name__)
         return ErrorEnvelope(
             error_code="LOG_ENUMERATION_FAILED",
             category="OPERATION",

@@ -112,7 +112,7 @@ async def disconnect_for_switch() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect during version switch (continuing): %s", exc)
+            _log.warning("COM disconnect during version switch (continuing; exception_type=%s)", type(exc).__name__)
 
 
 async def shutdown() -> None:
@@ -123,7 +123,7 @@ async def shutdown() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect error (ignored on shutdown): %s", exc)
+            _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)
         _connection = None
     _sta.shutdown()
 

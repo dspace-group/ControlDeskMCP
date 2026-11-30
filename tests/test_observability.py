@@ -206,6 +206,47 @@ async def test_domain_diagnostic_logs_do_not_include_tool_arguments(mode, invoca
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("raised", "expected"),
+    [
+        (
+            "bridge",
+            {"level": "WARNING", "msg": "platform_rename failed (error_code=TEST_FAILURE)"},
+        ),
+        (
+            "unexpected",
+            {"level": "ERROR", "msg": "platform_rename unexpected error (exception_type=RuntimeError)"},
+        ),
+    ],
+)
+async def test_service_failure_logs_omit_caller_values_and_exception_text(raised, expected, monkeypatch):
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.com_bridge.errors import BridgeError
+    from controldesk_mcp.models.platform import PlatformRenameInput
+    from controldesk_mcp.services import platform_service
+
+    secret_name = "sensitive-platform-name"
+    secret_detail = "private-backend-detail sensitive-platform-name"
+    exc = BridgeError(secret_detail, error_code="TEST_FAILURE") if raised == "bridge" else RuntimeError(secret_detail)
+    stream = io.StringIO()
+    monkeypatch.setattr(platform_service._log.handlers[0], "stream", stream)
+    monkeypatch.setattr(com_bridge, "dispatch", AsyncMock(side_effect=exc))
+
+    result = await platform_service.rename_platform(
+        PlatformRenameInput(platform_name=secret_name, new_name="sensitive-new-name")
+    )
+
+    assert isinstance(result, ErrorEnvelope)
+    output = stream.getvalue()
+    assert "sensitive" not in output
+    assert "private-backend-detail" not in output
+    assert "Traceback" not in output
+    (record,) = _records(stream)
+    assert {key: record[key] for key in expected} == expected
+    assert "exception" not in record
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize("operation", ["create", "import"])
 async def test_project_com_diagnostic_omits_input_and_retains_sta_trace(mode, operation, invocation_log, monkeypatch):
