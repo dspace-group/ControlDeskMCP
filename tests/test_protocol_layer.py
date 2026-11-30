@@ -77,6 +77,85 @@ async def test_configured_server_version_matches_stdio_identity(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unknown_tool_is_a_protocol_error(mode):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS
+
+    server = MCPServer(name="unknown-tool-contract")
+    async with Client(server, mode=mode) as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.call_tool("unknown-sensitive-name", {"params": {"value": "sensitive"}})
+
+    assert exc_info.value.code == INVALID_PARAMS
+    assert "unknown" in exc_info.value.message.lower()
+    assert "sensitive" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"arguments": {}},
+        {"name": 123, "arguments": {}},
+        {"name": "controldesk_app_discover", "arguments": "not-an-object"},
+    ],
+)
+async def test_malformed_tool_requests_are_protocol_errors(mode, params):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS, CallToolResult, Request
+
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.session.send_request(Request(method="tools/call", params=params), CallToolResult)
+
+    assert exc_info.value.code == INVALID_PARAMS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unknown_and_malformed_requests_over_stdio(mode):
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS, CallToolResult, Request
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                await session.discover()
+            with pytest.raises(MCPError) as unknown:
+                await session.call_tool("unknown-sensitive-name", {"params": {"value": "sensitive"}})
+            with pytest.raises(MCPError) as malformed:
+                await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
+            valid = await session.call_tool("controldesk_app_discover", {})
+        stderr.seek(0)
+        logs = stderr.read()
+
+    assert unknown.value.code == malformed.value.code == INVALID_PARAMS
+    assert "sensitive" not in str(unknown.value)
+    assert "sensitive" not in logs
+    assert not valid.is_error
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
     ("params", "parameter", "reason"),
     [

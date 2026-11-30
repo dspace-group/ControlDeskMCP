@@ -7,7 +7,8 @@ from typing import Any, Callable
 from mcp.server import MCPServer as _MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
-from mcp_types import CallToolResult, InputRequiredResult
+from mcp.shared.exceptions import MCPError
+from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
 from pydantic import ValidationError
 
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -50,6 +51,8 @@ class MCPServer(_MCPServer):
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
+        if self._tool_input_schema(name) is None:
+            raise MCPError(code=INVALID_PARAMS, message="Unknown tool. Refresh the tool list and select a valid name.")
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
@@ -57,8 +60,6 @@ class MCPServer(_MCPServer):
                 record_tool_error("INTERNAL_ERROR")
             elif isinstance(exc.__cause__, ValidationError):
                 record_tool_error("INVALID_ARGUMENT")
-            elif self._tool_input_schema(name) is None:
-                record_tool_error("TOOL_NOT_FOUND")
             else:
                 record_tool_error("TOOL_ERROR")
             raise

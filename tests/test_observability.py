@@ -52,6 +52,9 @@ def _records(stream: io.StringIO) -> list[dict]:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_invocations_are_structured_private_and_classified(mode, invocation_log, caplog):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS
+
     from controldesk_mcp import __version__
     from controldesk_mcp.utils.logger import configure_root_level
 
@@ -75,12 +78,14 @@ async def test_invocations_are_structured_private_and_classified(mode, invocatio
             invalid = await client.call_tool("test_run", {"params": {"value": "invalid", "secret": secret}})
             domain = await client.call_tool("test_run", {"params": {"value": 2, "secret": secret}})
             failure = await client.call_tool("test_run", {"params": {"value": 3, "secret": secret}})
-            unknown = await client.call_tool(secret, {"params": {"value": 1}})
+            with pytest.raises(MCPError) as unknown:
+                await client.call_tool(secret, {"params": {"value": 1}})
     finally:
         configure_root_level("INFO")
 
     assert not ok.is_error
-    assert all(result.is_error for result in (invalid, domain, failure, unknown))
+    assert all(result.is_error for result in (invalid, domain, failure))
+    assert unknown.value.code == INVALID_PARAMS
     records = _records(invocation_log)
     assert len(records) == 6
     assert [record["properties"]["OutcomeCode"] for record in records] == [
@@ -89,7 +94,7 @@ async def test_invocations_are_structured_private_and_classified(mode, invocatio
         "INVALID_ARGUMENT",
         "TEST_FAILURE",
         "INTERNAL_ERROR",
-        "TOOL_NOT_FOUND",
+        "PROTOCOL_-32602",
     ]
     assert records[-1]["properties"]["ToolName"] == "<unknown>"
     assert records[0]["properties"]["InputHash"] == records[1]["properties"]["InputHash"]

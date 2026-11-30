@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MCP initialization and modern discovery now advertise the configured server
   version consistently with the server-info resource.
+- Unknown tool names now return a JSON-RPC invalid-parameters error instead of
+  an execution error.
 
 ## [0.1.0] - 2026-07-27
 

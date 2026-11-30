@@ -142,6 +142,8 @@ The appropriate sequence depends on the task, but a normal online workflow is:
 Use the relevant `*_discover()` tool when a domain offers additional on-demand
 operations. Tool calls return structured results; failures contain an error code,
 retryability indicator, and recovery hint.
+Unknown tool names and malformed tool-call requests instead return a JSON-RPC
+`-32602` error; refresh the tool list and correct the request before retrying.
 
 The start/attach tool's `force_version_switch` can quit a different ControlDesk
 instance only when this MCP server is connected to it. When disconnected, the
