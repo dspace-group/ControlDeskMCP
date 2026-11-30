@@ -82,7 +82,7 @@ class STAThread:
                     break
 
                 if not task.future.set_running_or_notify_cancel():
-                    _log.debug("STA: skipping cancelled queued call (%s)", task.fn)
+                    task.context.run(_log.debug, "STA: skipping cancelled queued call")
                     continue
 
                 try:
@@ -91,17 +91,13 @@ class STAThread:
                         task.future.set_result(result)
                     except concurrent.futures.InvalidStateError:
                         # Future was cancelled by the asyncio timeout — discard result.
-                        _log.debug("STA: discarding result for cancelled future (%s)", task.fn)
+                        task.context.run(_log.debug, "STA: discarding result for cancelled future")
                 except Exception as exc:  # noqa: BLE001
                     try:
                         task.future.set_exception(exc)
                     except concurrent.futures.InvalidStateError:
                         # Future was cancelled by the asyncio timeout — discard exception.
-                        _log.debug(
-                            "STA: discarding exception for cancelled future (%s): %s",
-                            task.fn,
-                            exc,
-                        )
+                        task.context.run(_log.debug, "STA: discarding exception for cancelled future")
         finally:
             self._co_uninitialize(pythoncom)
 

@@ -151,6 +151,12 @@ arguments are rejected before the tool executes with a non-retryable
 and mapping keys are omitted; unknown parameter names are reported.
 An unexpected execution failure returns non-retryable `TOOL_OUTCOME_UNKNOWN`:
 inspect the relevant ControlDesk state before considering another call.
+Layout failure diagnostics omit caller-supplied names and backend exception
+messages or tracebacks because they can echo sensitive data. This temporarily
+deviates from the logging guideline's exception-detail requirement; error codes
+and invocation trace identifiers remain available. Other diagnostic and
+returned error messages may contain ControlDesk details and should be handled
+accordingly.
 
 The start/attach tool's `force_version_switch` can quit a different ControlDesk
 instance only when this MCP server is connected to it. When disconnected, the

@@ -11,15 +11,15 @@ COM entry points:
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from typing import Any, TypeVar
 
 from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.utils.logger import get_logger
 
-_log = logging.getLogger(__name__)
+_log = get_logger(__name__)
 _T = TypeVar("_T")
 
 
@@ -177,7 +177,7 @@ def project_create(app: Any, name: str) -> dict[str, Any]:
         try:
             path = str(project.DirectoryName)
         except Exception:  # noqa: BLE001
-            _log.warning("Created project '%s', but IXaProject.DirectoryName could not be read.", name)
+            _log.warning("Project created, but IXaProject.DirectoryName could not be read.")
         return {"name": name, "path": path, "created": True}
     except BridgePreconditionError:
         raise
@@ -493,7 +493,7 @@ def experiment_import(app: Any, import_path: str, new_experiment_name: str) -> d
         try:
             name = str(exp.Name)
         except Exception:  # noqa: BLE001
-            _log.warning("Imported '%s', but IXaExperiment.Name could not be read.", import_path)
+            _log.warning("Experiment imported, but IXaExperiment.Name could not be read.")
         return {"name": name, "imported": True}
     except BridgePreconditionError:
         raise

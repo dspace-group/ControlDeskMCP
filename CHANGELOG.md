@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   envelope without including rejected values.
 - Unexpected tool failures now report a non-retryable
   `TOOL_OUTCOME_UNKNOWN` error instead of an unstructured SDK message.
+- Layout failure and project-COM/STA diagnostic logs no longer include
+  caller-supplied names, paths, or exception messages.
 
 ## [0.1.0] - 2026-07-27
 

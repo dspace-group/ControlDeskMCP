@@ -10,6 +10,7 @@ import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
+from unittest.mock import AsyncMock, MagicMock, PropertyMock
 
 import pytest
 from mcp import Client
@@ -172,6 +173,139 @@ async def test_trace_context_is_continued_across_concurrent_sta_calls(mode, invo
         assert returned["tracestate"] == "sample=ok"
         assert backend_by_trace[trace_id]["spanId"] == record["spanId"]
         assert backend_by_trace[trace_id]["parentSpanId"] == parent_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_domain_diagnostic_logs_do_not_include_tool_arguments(mode, invocation_log, monkeypatch):
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.com_bridge.errors import BridgeError
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import layout_service
+
+    stream = io.StringIO()
+    monkeypatch.setattr(layout_service._log.handlers[0], "stream", stream)
+    monkeypatch.setattr(
+        com_bridge,
+        "dispatch",
+        AsyncMock(side_effect=BridgeError("private-backend-detail", error_code="TEST_FAILURE")),
+    )
+    secret = "sensitive-layout-name"
+    async with Client(mcp, mode=mode) as client:
+        result = await client.call_tool("controldesk_layout_manage", {"params": {"action": "open", "name": secret}})
+
+    assert result.is_error
+    assert secret not in stream.getvalue()
+    assert "private-backend-detail" not in stream.getvalue()
+    (diagnostic,) = _records(stream)
+    (invocation,) = _records(invocation_log)
+    assert diagnostic["msg"] == "layout_open failed (error_code=TEST_FAILURE)"
+    assert diagnostic["traceId"] == invocation["traceId"]
+    assert diagnostic["spanId"] == invocation["spanId"]
+    assert invocation["properties"]["OutcomeCode"] == "TEST_FAILURE"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("operation", ["create", "import"])
+async def test_project_com_diagnostic_omits_input_and_retains_sta_trace(mode, operation, invocation_log, monkeypatch):
+    from controldesk_mcp.com_bridge.domains import project_com
+    from controldesk_mcp.com_bridge.sta_thread import STAThread
+
+    sta = STAThread()
+    monkeypatch.setattr(sta, "_co_initialize", lambda: None)
+    stream = io.StringIO()
+    monkeypatch.setattr(project_com._log.handlers[0], "stream", stream)
+    server = _server()
+
+    def backend(secret):
+        app = MagicMock()
+        obj = MagicMock()
+        if operation == "create":
+            type(obj).DirectoryName = PropertyMock(side_effect=RuntimeError("private-backend-detail"))
+            app.ActiveProjectRoot.Projects.Add.return_value = obj
+            return project_com.project_create(app, secret)
+        type(obj).Name = PropertyMock(side_effect=RuntimeError("private-backend-detail"))
+        app.ActiveProject.Experiments.Import.return_value = obj
+        return project_com.experiment_import(app, secret, "example")
+
+    @server.tool(name="test_run")
+    async def test_run(params: _Input) -> str:
+        await asyncio.wrap_future(sta.submit(backend, params.secret))
+        return "ok"
+
+    secret = "sensitive-diagnostic-value"
+    sta.start()
+    try:
+        async with Client(server, mode=mode) as client:
+            result = await client.call_tool("test_run", {"params": {"value": 1, "secret": secret}})
+    finally:
+        sta.stop()
+
+    assert not result.is_error
+    records = _records(stream)
+    assert len(records) == 1
+    assert secret not in stream.getvalue()
+    assert "private-backend-detail" not in stream.getvalue()
+    expected = {
+        "create": "Project created, but IXaProject.DirectoryName could not be read.",
+        "import": "Experiment imported, but IXaExperiment.Name could not be read.",
+    }
+    assert records[0]["msg"] == expected[operation]
+    assert records[0]["traceId"] == _records(invocation_log)[0]["traceId"]
+    assert records[0]["spanId"] == _records(invocation_log)[0]["spanId"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_cancelled_sta_call_log_omits_callable_representation(mode, invocation_log, monkeypatch):
+    import threading
+
+    from controldesk_mcp.com_bridge import sta_thread
+
+    sta = sta_thread.STAThread()
+    monkeypatch.setattr(sta, "_co_initialize", lambda: None)
+    stream = io.StringIO()
+    monkeypatch.setattr(sta_thread._log.handlers[0], "stream", stream)
+    monkeypatch.setattr(sta_thread._log.handlers[0], "level", logging.DEBUG)
+    started = threading.Event()
+    release = threading.Event()
+    secret = "sensitive-callable-representation"
+
+    class SensitiveCallable:
+        def __repr__(self):
+            return secret
+
+        def __call__(self):
+            raise AssertionError("cancelled call must not execute")
+
+    server = _server()
+
+    @server.tool(name="test_cancel")
+    async def test_cancel() -> str:
+        blocker = sta.submit(lambda: (started.set(), release.wait(timeout=3)))
+        assert await asyncio.to_thread(started.wait, 2)
+        pending = sta.submit(SensitiveCallable())
+        assert pending.cancel()
+        release.set()
+        await asyncio.wrap_future(blocker)
+        await asyncio.wrap_future(sta.submit(lambda: None))
+        return "ok"
+
+    sta.start()
+    try:
+        async with Client(server, mode=mode) as client:
+            result = await client.call_tool("test_cancel", {})
+    finally:
+        release.set()
+        sta.stop()
+
+    assert not result.is_error
+    diagnostics = [record for record in _records(stream) if "skipping cancelled" in record["msg"]]
+    assert len(diagnostics) == 1
+    assert secret not in stream.getvalue()
+    assert diagnostics[0]["traceId"] == _records(invocation_log)[0]["traceId"]
+    assert diagnostics[0]["spanId"] == _records(invocation_log)[0]["spanId"]
 
 
 @pytest.mark.asyncio
