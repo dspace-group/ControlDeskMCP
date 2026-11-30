@@ -66,6 +66,8 @@ from controldesk_mcp.utils.pagination import paginate
         "instrument types from the instrument library. "
         "Default (list_types=False): returns name, type, position (x, y), size "
         "(width, height), and main_variable for each instrument on the active layout. "
+        "A non-null main_variable_unavailable_reason means the path could not be determined; "
+        "a null main_variable alone does not prove the instrument is unconnected. "
         "With list_types=True: returns all available instrument type strings, their "
         "category (Controls, Data Displays, Calibration, Decorations, Utility), and "
         "signal connection mode — useful before calling instrument_manage(action='add'). "
@@ -99,6 +101,9 @@ async def instrument_list(
         "Read-only queries for instruments on the active ControlDesk layout (readOnlyHint=true). "
         "'get_info' — retrieve detailed metadata including signal connections "
         "(requires instrument_name). "
+        "Unreadable connection collections produce an error rather than an incomplete list; "
+        "unresolved variable paths are marked '<unresolved>' with a reason. "
+        "XY Plotter signal queries are unsupported; inspect its curves in ControlDesk. "
         "Use instrument_list to discover available instrument names."
     ),
     annotations=AnnotationInfo(read_only=True),
@@ -269,14 +274,17 @@ async def instrument_manage(
         "Set 'action' to specify what to do: "
         "'connect' — connect a variable to an instrument "
         "(requires instrument_name and variable_path; "
-        "optional signal_color '#RRGGBB', axis_index for Plotter instruments; "
+        "optional signal_color '#RRGGBB'; "
         "connection mode is resolved automatically by instrument type: "
-        "simple instruments use MainVariable, Time/XY Plotters use YAxis/Signal, "
+        "simple instruments use MainVariable, Time/Index Plotters use YAxis/Signal, "
         "variable Array uses Row, Table Editor uses SubInstrument); "
         "'disconnect' — remove a signal connection "
         "(requires instrument_name; "
         "optional variable_path and axis_index — omit variable_path to clear all connections; "
         "a targeted disconnect removes only an exact path match and reports disconnected=false if none exists). "
+        "Time/Index Plotter connect always adds a new Y-axis and ignores axis_index; "
+        "axis_index selects an axis only for targeted disconnect. "
+        "XY Plotter signal operations are unsupported; configure its X/Y curves in ControlDesk. "
         "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
         "connections before retrying because the outcome may be unknown. "
         "Use instrument_list to discover instrument names and types. "
@@ -341,8 +349,9 @@ async def instrument_discover(ctx: Context) -> InstrumentDiscoverResult:
                 tool_name="controldesk_instrument_signal_manage",
                 purpose=(
                     "Connect or disconnect variables/signals to/from instruments "
-                    "on the active layout. Supports all instrument types including "
-                    "Plotter (Time/XY), variable Array, Table Editor, and simple controls."
+                    "on the active layout. Uses Y-axis/signal logic for Time/Index Plotters, "
+                    "rows for variable Array, sub-instruments for Table Editor, and MainVariable "
+                    "for simple controls. XY Plotter signal operations are unsupported."
                 ),
                 actions=["connect", "disconnect"],
                 required_params_per_action={

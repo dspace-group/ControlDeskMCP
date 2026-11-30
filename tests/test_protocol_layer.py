@@ -265,6 +265,141 @@ async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, actio
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    writes = []
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+
+    def invoke(_dispid, _lcid, flags, _result, value):
+        if flags != pythoncom.INVOKE_PROPERTYPUTREF:
+            raise pythoncom.com_error(-2147352573, "Unsupported property invocation", None, None)
+        writes.append(value)
+
+    ole.Invoke.side_effect = invoke
+    instrument = dynamic.CDispatch(ole, build.DispatchItem())
+    instrument.__dict__["TypeString"] = "Display"
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {"params": {"action": "connect", "instrument_name": "Display1", "variable_path": "Platform()://signal_A"}},
+        )
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["connected"] is True
+    assert payload["variable_path"] == "Platform()://signal_A"
+    assert writes == ["Platform()://signal_A"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Instrument:
+        TypeString = "Display"
+        Position = SimpleNamespace(X=0, Y=0, Width=100, Height=50)
+
+        @property
+        def MainVariable(self):  # noqa: N802
+            raise RuntimeError(-2147417848, "COM disconnected")
+
+    instruments = SimpleNamespace(Item=lambda _name: Instrument())
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_query", {"params": {"action": "get_info", "instrument_name": "Display1"}}
+        )
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text[text.index("{") :])
+    assert payload["error_code"] == "COM_DISCONNECTED"
+    assert payload["hresult"] == 0x80010108
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_variable_array_disconnect_reaches_untyped_com_through_mcp(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+    ole.Invoke.return_value = None
+    row = dynamic.CDispatch(ole, build.DispatchItem())
+    row.__dict__["MainVariable"] = "Platform()://signal_A"
+    rows = SimpleNamespace(Count=1, Item=lambda _index: row)
+    instrument = SimpleNamespace(TypeString="Variable Array", Rows=rows)
+    app = SimpleNamespace(
+        LayoutManagement=SimpleNamespace(
+            ActiveLayout=SimpleNamespace(Instruments=SimpleNamespace(Item=lambda _: instrument))
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "disconnect",
+                    "instrument_name": "Array1",
+                    "variable_path": "Platform()://signal_A",
+                }
+            },
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text)["disconnected"] is True
+    assert ole.GetIDsOfNames.call_args.args[-1] == "Delete"
+    assert [c.args[2] for c in ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_success_outputs_match_published_schemas(mode, monkeypatch):
     import json
 

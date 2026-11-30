@@ -110,7 +110,10 @@ class InstrumentInfo(DictModelMixin, BaseModel):
     height: int
     main_variable: Optional[str] = None
     main_variable_source: Optional[str] = None
-    main_variable_unavailable_reason: Optional[str] = None
+    main_variable_unavailable_reason: Optional[str] = Field(
+        default=None,
+        description="Reason the main-variable path could not be determined; null does not itself prove a connection.",
+    )
 
 
 class InstrumentTypeInfo(DictModelMixin, BaseModel):
@@ -126,10 +129,15 @@ class SignalConnection(DictModelMixin, BaseModel):
 
     axis_index: Optional[int] = None
     signal_index: Optional[int] = None
-    variable_path: str
+    variable_path: str = Field(
+        description="Variable path, or '<unresolved>' when a main-variable object has no readable path."
+    )
     color: Optional[str] = None
     variable_path_source: Optional[str] = None
-    variable_path_unavailable_reason: Optional[str] = None
+    variable_path_unavailable_reason: Optional[str] = Field(
+        default=None,
+        description="Reason the variable path could not be determined, when applicable.",
+    )
 
 
 # ── Input models ──────────────────────────────────────────────────────────────
@@ -256,7 +264,10 @@ class InstrumentSignalManageInput(ToolInput):
     axis_index: int = Field(
         default=0,
         ge=0,
-        description="For Plotter instruments: Y-axis index to add/remove the signal. Defaults to 0.",
+        description=(
+            "For a targeted Time/Index Plotter disconnect: Y-axis index. Connect currently adds a new "
+            "Y-axis and ignores this index. Defaults to 0."
+        ),
     )
 
 
@@ -308,7 +319,11 @@ class InstrumentGetInfoResult(DictModelMixin, BaseModel):
     y: int
     width: int
     height: int
-    signal_connections: list[SignalConnection]
+    signal_connections: list[SignalConnection] = Field(
+        description=(
+            "Connections read from the instrument; unreadable collections return an error instead of a partial list."
+        )
+    )
 
 
 class InstrumentMoveResult(DictModelMixin, BaseModel):
