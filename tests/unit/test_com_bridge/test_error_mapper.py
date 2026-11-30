@@ -6,6 +6,7 @@ from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import (
     BridgeConnectionError,
     BridgeOperationError,
+    BridgePreconditionError,
     BridgeUiBlockedError,
 )
 from controldesk_mcp.models.envelope_builder import build_envelope
@@ -173,6 +174,15 @@ class TestIErrorInfoExtraction:
         result = map_com_error(exc)
         # Should not crash; message comes from the args
         assert isinstance(result, BridgeOperationError)
+
+    def test_online_mode_message_maps_to_precondition(self) -> None:
+        error_info = (None, None, "The device must be in online mode.", None, None)
+        exc = _FakeComError(0x80020009, "Exception occurred", error_info=error_info)
+        result = map_com_error(exc, interface="IXaVariableBase", method="ValueConverted")
+        assert isinstance(result, BridgePreconditionError)
+        assert result.error_code == "DEVICE_NOT_ONLINE"
+        assert build_envelope(result).category == "PRECONDITION"
+        assert "controldesk_measurement_start" in result.recovery_hint
 
 
 # ── Context parameters ────────────────────────────────────────────────────────

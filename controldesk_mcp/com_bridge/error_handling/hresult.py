@@ -1,6 +1,8 @@
 """HRESULT classifier — converts raw COM exceptions to typed BridgeError subclasses.
 
 Classification priority (highest first):
+  0. Known ControlDesk state messages (e.g. "must be in online mode" →
+     ``DEVICE_NOT_ONLINE`` precondition).
   1. Exact HRESULT lookup in ``_HRESULT_MAP``.
   2. Facility-based fallback (FACILITY_RPC → BridgeConnectionError,
      FACILITY_DISPATCH → BridgeOperationError).
@@ -19,6 +21,7 @@ from controldesk_mcp.com_bridge.errors import (
     BridgeConnectionError,
     BridgeError,
     BridgeOperationError,
+    BridgePreconditionError,
     BridgeUiBlockedError,
 )
 
@@ -220,6 +223,19 @@ def _classify_com_error(exc: Exception, *, interface: str, method: str) -> Bridg
             hresult = raw & _HRESULT_MASK
 
     location = f"{interface}.{method}" if interface or method else "<unknown>"
+
+    # ── 0. Known ControlDesk state messages ───────────────────────────────────
+    if "must be in online mode" in detail.lower():
+        return BridgePreconditionError(
+            f"ControlDesk rejected {location} because the device is not online: {detail}",
+            error_code="DEVICE_NOT_ONLINE",
+            recovery_hint=(
+                "Measurement signals need a running measurement (controldesk_measurement_start); parameters "
+                "need online calibration (controldesk_calibration_start). Check controldesk_measurement_query "
+                "or controldesk_calibration_query, then retry."
+            ),
+            hresult=hresult,
+        )
 
     # ── 1. Exact HRESULT lookup ────────────────────────────────────────────────
     if hresult is not None and hresult in _HRESULT_MAP:

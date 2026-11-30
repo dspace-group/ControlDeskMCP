@@ -28,6 +28,7 @@ class VariableType(str, Enum):
     Map = "Map"
     ValueBlock = "ValueBlock"
     Struct = "Struct"
+    StructArray = "StructArray"
     MeasurementArray = "MeasurementArray"
     CommonAxis = "CommonAxis"
     Calculated = "Calculated"
@@ -489,6 +490,8 @@ class VariableListAllResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     total_count: int
     by_type: dict = {}
+    has_more: bool = False
+    next_offset: int | None = None
 
 
 class VariableReadScalarResult(DictModelMixin, BaseModel):
@@ -501,9 +504,15 @@ class VariableReadScalarResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+_WRITE_SUCCESS_DESCRIPTION = (
+    "True when ControlDesk's setter completed. This does not confirm delivery to hardware or VEOS; "
+    "offline parameter writes can affect mirrored memory only."
+)
+
+
 class VariableWriteScalarResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     variable_type: str
     value_written: object
@@ -538,7 +547,7 @@ class VariableReadCurveResult(DictModelMixin, BaseModel):
 
 class VariableWriteCurveResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     function_values_count: int
     axis_values_count: int
@@ -559,7 +568,7 @@ class VariableReadMapResult(DictModelMixin, BaseModel):
 
 class VariableWriteMapResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     rows: int
     cols: int
@@ -585,7 +594,7 @@ class VariableReadArrayElementResult(DictModelMixin, BaseModel):
 
 class VariableWriteArrayElementResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     array_path: str
     index: int
@@ -644,7 +653,7 @@ class VariableReadStringResult(DictModelMixin, BaseModel):
 
 class VariableWriteStringResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     value_written: str
     timestamp_utc: str
