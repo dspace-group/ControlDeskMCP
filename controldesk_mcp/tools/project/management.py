@@ -357,7 +357,7 @@ async def project_backup_manage(
         "'list' — list all experiments in the active project with pagination; "
         "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
         "'get_info' — get metadata about the active experiment (name, platform count). "
-        "For export/import/rename/save_as use experiment_io_manage. "
+        "For export/import/rename/save_as use project_experiment_io_manage. "
         "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -434,7 +434,7 @@ async def experiment_manage(
         "(requires import_path; optional: new_experiment_name); "
         "'rename' — rename the active experiment (requires new_name); "
         "'save_as' — save the active experiment as a new copy with a different name (requires new_name). "
-        "For create/activate/list/remove/get_info use experiment_manage. "
+        "For create/activate/list/remove/get_info use project_experiment_manage. "
         "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

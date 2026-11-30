@@ -191,9 +191,9 @@ def _get_platform(app: Any, platform_name: str) -> Any:
     except Exception as exc:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment. "
-            "Call platform_list to enumerate valid names.",
+            "Call platform_query(action='list') to enumerate valid names.",
             error_code="BRIDGE_PLATFORM_NOT_FOUND",
-            recovery_hint="Use platform_list to get the current platform names.",
+            recovery_hint="Use platform_query(action='list') to get the current platform names.",
         ) from exc
 
 
@@ -205,7 +205,7 @@ def _require_active_experiment(app: Any) -> None:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
     if exp is None:
         raise BridgePreconditionError(
-            "No active experiment open. Call experiment_activate first.",
+            "No active experiment open. Call project_experiment_manage(action='activate') first.",
             error_code="BRIDGE_NO_EXPERIMENT",
             recovery_hint="Load and activate an experiment before calling platform tools.",
         )
@@ -344,7 +344,7 @@ def add_platform(app: Any, platform_type: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Unknown platform type '{platform_type}'. Valid types: {sorted(_PLATFORM_TYPE_INT.keys())}",
             error_code="BRIDGE_INVALID_ARGUMENT",
-            recovery_hint="Call platform_list_types to see all supported platform types.",
+            recovery_hint="Call platform_query(action='list_types') to see all supported platform types.",
         )
     try:
         plat = app.ActiveExperiment.Platforms.Add(_PLATFORM_TYPE_INT[platform_type])
@@ -434,19 +434,20 @@ def register_hardware_platform(app: Any, platform_type: str, ip_address: str) ->
     if platform_type not in valid_hardware_types:
         if platform_type in _DIRECT_ADD_TYPES:
             raise BridgePreconditionError(
-                f"'{platform_type}' is a Device type — use platform_add instead. "
-                "platform_register_hardware is only for IP-addressable hardware: "
+                f"'{platform_type}' is a Device type — use platform_manage(action='add') instead. "
+                "platform_hardware_manage(action='register_hardware') is only for IP-addressable hardware: "
                 "SCALEXIO, DS1202, DS1203, DS1403, MABX, VEOS.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
                 recovery_hint=(
-                    "Use platform_add for Bus, XCP, or Diagnostics. Call platform_list_types for available types."
+                    "Use platform_manage(action='add') for Bus, XCP, or Diagnostics. Call "
+                    "platform_query(action='list_types') for available types."
                 ),
             )
         elif platform_type == "DS1104":
             raise BridgePreconditionError(
-                f"'{platform_type}' does not support IP-based registration. Use platform_add instead.",
+                f"'{platform_type}' does not support IP-based registration. Use platform_manage(action='add') instead.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Use platform_add for DS1104.",
+                recovery_hint="Use platform_manage(action='add') for DS1104.",
             )
         elif platform_type in _HARDWARE_PLATFORM_TYPES:
             # Shouldn't reach here (logic error in _HARDWARE_PLATFORM_TYPES definition)
@@ -460,7 +461,7 @@ def register_hardware_platform(app: Any, platform_type: str, ip_address: str) ->
                 f"Unknown platform type '{platform_type}'. "
                 f"Valid IP-addressable hardware: {sorted(valid_hardware_types)}",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Call platform_list_hardware_types() to discover all hardware.",
+                recovery_hint="Call platform_query(action='list_hardware_types') to discover all hardware.",
             )
 
     # Verify and upgrade APIVersion if needed for this platform type
@@ -586,9 +587,9 @@ def get_registered_info(app: Any, index: int) -> dict[str, Any]:
         except (IndexError, ValueError) as exc:
             raise BridgePreconditionError(
                 f"Registered platform index {index} not found. "
-                "Use platform_list_registered_hardware() to discover available platforms.",
+                "Use platform_hardware_manage(action='list_registered_hardware') to discover available platforms.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Call platform_list_registered_hardware() to list platforms.",
+                recovery_hint="Call platform_hardware_manage(action='list_registered_hardware') to list platforms.",
             ) from exc
 
         result: dict[str, Any] = {"index": index, "unique_name": str(plat.UniqueName)}
@@ -1018,10 +1019,10 @@ def list_interfaces(app: Any, platform_name: str) -> dict[str, Any]:
     if plat_type not in _MONITORING_INTERFACE_TYPES:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' is of type '{plat_type}'. "
-            "platform_list_interfaces applies to CAN-bus platforms only: "
+            "platform_query(action='list_interfaces') applies to CAN-bus platforms only: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP.",
             error_code="BRIDGE_INVALID_ARGUMENT",
-            recovery_hint="Verify the platform type with platform_get_info.",
+            recovery_hint="Verify the platform type with platform_query(action='get_info').",
         )
     # NOTE: CANMonitoring / LINMonitoring / FlexRayMonitoring ARE in _MONITORING_INTERFACE_TYPES
     # and support InterfaceSelection.Vendors — they fall through to the enumeration below.
@@ -1316,9 +1317,11 @@ def configure_platform(
                 if not matched:
                     raise BridgePreconditionError(
                         f"CAN interface '{can_interface}' not found on platform '{platform_name}'. "
-                        "Call platform_list_interfaces to see available interfaces.",
+                        "Call platform_query(action='list_interfaces') to see available interfaces.",
                         error_code="BRIDGE_INVALID_ARGUMENT",
-                        recovery_hint=("Use platform_list_interfaces to discover valid interface names."),
+                        recovery_hint=(
+                            "Use platform_query(action='list_interfaces') to discover valid interface names."
+                        ),
                     )
 
         # ── SMART assignment (SCALEXIO / DS1202 / DS1203 / DS1403) ────────────
@@ -1440,7 +1443,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Bus Device",
                 "description": (
-                    "Bus-level monitoring platforms. Added via platform_add. "
+                    "Bus-level monitoring platforms. Added via platform_manage(action='add'). "
                     "No variable descriptions or IP registration required."
                 ),
                 "types": [
@@ -1453,8 +1456,8 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "GPS Device",
                 "description": (
-                    "GNSS GPS receiver device. Added via platform_add. "
-                    "Requires serial port configuration via platform_configure_gnss. "
+                    "GNSS GPS receiver device. Added via platform_manage(action='add'). "
+                    "Serial-port configuration is not exposed through MCP; configure it in ControlDesk. "
                     "No variable descriptions required."
                 ),
                 "types": [
@@ -1464,7 +1467,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Diagnostics",
                 "description": (
-                    "ECU Diagnostics platform. Added via platform_add. "
+                    "ECU Diagnostics platform. Added via platform_manage(action='add'). "
                     "Uses ODX databases — no A2L/SDF variable descriptions."
                 ),
                 "types": [
@@ -1475,7 +1478,7 @@ def list_platform_types() -> dict[str, Any]:
                 "category": "Measurement & Calibration",
                 "description": (
                     "XCP/CCP-based measurement and calibration platforms. "
-                    "Added via platform_add. "
+                    "Added via platform_manage(action='add'). "
                     "Physical ECU: provide both a2l_path and mot_path. "
                     "XCPonEthernet with SIL/VEOS inheritance: a2l_path only."
                 ),
@@ -1491,12 +1494,12 @@ def list_platform_types() -> dict[str, Any]:
                 "description": (
                     "Physical and virtual hardware platforms. "
                     "IP-addressable types (SCALEXIO, DS1202, DS1203, DS1403, MABX): "
-                    "register via platform_register_hardware, "
-                    "then activate via platform_activate_registered. "
-                    "VEOS: local VEOS uses platform_add directly; "
+                    "register via platform_hardware_manage(action='register_hardware'), "
+                    "then activate via platform_manage(action='activate_registered'). "
+                    "VEOS: local VEOS uses platform_manage(action='add') directly; "
                     "remote VEOS uses register + activate. "
                     "XILAPIMAPort: register via Register Platform dialog (config-file-based). "
-                    "DS1104: use platform_add directly (no IP registration). "
+                    "DS1104: use platform_manage(action='add') directly (no IP registration). "
                     "All hardware types require sdf_path for variable descriptions."
                 ),
                 "types": [
@@ -1515,7 +1518,8 @@ def list_platform_types() -> dict[str, Any]:
             },
         ],
         "usage_note": (
-            "Pass the 'name' string to platform_add or platform_register_hardware. "
+            "Pass the 'name' string to platform_manage(action='add') or "
+            "platform_hardware_manage(action='register_hardware'). "
             "The MCP server converts it to the required integer enum internally. "
             "Source: ControlDesk Automation API PlatformType enumeration (2026-A)."
         ),

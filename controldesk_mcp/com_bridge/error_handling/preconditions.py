@@ -36,7 +36,7 @@ def check_experiment_active(is_active: bool) -> None:
         raise BridgePreconditionError(
             "No active experiment. Load and activate an experiment first.",
             error_code="BRIDGE_NO_EXPERIMENT",
-            recovery_hint="Call experiment_load_and_activate.",
+            recovery_hint="Call project_experiment_manage(action='activate').",
         )
 
 

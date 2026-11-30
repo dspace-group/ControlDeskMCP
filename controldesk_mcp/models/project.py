@@ -728,7 +728,7 @@ class ExperimentManageInput(ToolInput):
             "'list' — list all experiments with pagination; "
             "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
             "'get_info' — get metadata about the active experiment. "
-            "For export/import/rename/save_as use experiment_io_manage."
+            "For export/import/rename/save_as use project_experiment_io_manage."
         )
     )
     name: str | None = Field(

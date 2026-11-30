@@ -62,7 +62,7 @@ def _require_active_experiment(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
     if exp is None:
         raise BridgePreconditionError(
-            "No active experiment open. Call experiment_activate first.",
+            "No active experiment open. Call project_experiment_manage(action='activate') first.",
             error_code="BRIDGE_NO_EXPERIMENT",
             recovery_hint="Load and activate an experiment before calling variable tools.",
         )
@@ -135,9 +135,9 @@ def _get_platform(app: Any, platform_name: str) -> Any:
                 return plat
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment. "
-            "Use platform_list to enumerate valid names.",
+            "Use platform_query(action='list') to enumerate valid names.",
             error_code="BRIDGE_PLATFORM_NOT_FOUND",
-            recovery_hint="Use platform_list to get the current platform names.",
+            recovery_hint="Use platform_query(action='list') to get the current platform names.",
         ) from exc
 
 
@@ -181,13 +181,13 @@ class _VariableScopes:
                     "description. Verify the path format is correct "
                     "(e.g., 'XCP()://VariableName').",
                     error_code="BRIDGE_VARIABLE_NOT_FOUND",
-                    recovery_hint="Use variable_list_all or variable_find to discover valid paths.",
+                    recovery_hint="Use variable_list(action='list_all') or variable_find to discover valid paths.",
                 )
             raise BridgePreconditionError(
                 f"Variable '{identifier}' not found in the active variable description. "
                 "Variable names are case-sensitive.",
                 error_code="BRIDGE_VARIABLE_NOT_FOUND",
-                recovery_hint="Use variable_list_all to discover available variable names.",
+                recovery_hint="Use variable_list(action='list_all') to discover available variable names.",
             )
         if len(matches) > 1 and len({_connection_path(var) for _, var in matches}) != 1:
             platforms = ", ".join(sorted({name or "<unnamed>" for name, _ in matches}))
@@ -1226,7 +1226,7 @@ def list_group_variables(app: Any, group_path: str = "") -> dict[str, Any]:
         if root_error is not None:
             raise root_error
         raise BridgePreconditionError(
-            f"Group '{group_path}' not found. Use variable_list_all to discover available groups.",
+            f"Group '{group_path}' not found. Use variable_list(action='list_all') to discover available groups.",
             error_code="BRIDGE_GROUP_NOT_FOUND",
             recovery_hint="Check the group path spelling (case-sensitive).",
         )
@@ -1371,9 +1371,9 @@ def activate_variable_description(app: Any, platform_name: str, description_name
     except Exception as exc:
         raise BridgePreconditionError(
             f"Variable description '{description_name}' not found on platform '{platform_name}'. "
-            "Use variable_description_list to enumerate loaded descriptions.",
+            "Use variable_description_manage(action='list') to enumerate loaded descriptions.",
             error_code="BRIDGE_VARIABLE_DESCRIPTION_NOT_FOUND",
-            recovery_hint="Load the description via platform_add_variable_description first.",
+            recovery_hint="Load the description via platform_manage(action='add_variable_description') first.",
         ) from exc
     try:
         vd.Activate()
@@ -1401,7 +1401,7 @@ def remove_variable_description(app: Any, platform_name: str, description_name: 
         raise BridgePreconditionError(
             f"Variable description '{description_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_VARIABLE_DESCRIPTION_NOT_FOUND",
-            recovery_hint="Use variable_description_list to enumerate loaded descriptions.",
+            recovery_hint="Use variable_description_manage(action='list') to enumerate loaded descriptions.",
         )
     try:
         vd = var_descs.Item(description_name)

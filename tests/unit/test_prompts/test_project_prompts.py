@@ -26,7 +26,9 @@ class TestManageProjectWorkflow:
     def test_uses_project_create_when_no_path(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_workflow
 
-        assert "project_create" in _text(manage_project_workflow(project_name="NewProject"))
+        assert "`controldesk_project_manage` with action='create'" in _text(
+            manage_project_workflow(project_name="NewProject")
+        )
 
     def test_project_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_workflow
@@ -37,7 +39,7 @@ class TestManageProjectWorkflow:
         from controldesk_mcp.prompts.project_prompts import manage_project_workflow
 
         text = _text(manage_project_workflow(platform_name="DS1006"))
-        assert "platform_add" in text
+        assert "`controldesk_platform_manage` with action='add'" in text
         assert "platform_connect" in text
         assert "DS1006" in text
 
@@ -45,9 +47,9 @@ class TestManageProjectWorkflow:
         from controldesk_mcp.prompts.project_prompts import manage_project_workflow
 
         text = _text(manage_project_workflow())
-        assert "experiment_list" in text
-        assert "experiment_activate" in text
-        assert "project_save" in text
+        assert "`controldesk_project_experiment_manage` with action='list'" in text
+        assert "`controldesk_project_experiment_manage` with action='activate'" in text
+        assert "`controldesk_project_manage` with action='save'" in text
 
     def test_defaults_produce_valid_prompt(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_workflow
@@ -66,7 +68,7 @@ class TestExportExperiment:
     def test_includes_export_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import export_experiment
 
-        assert "experiment_export" in _text(export_experiment())
+        assert "`controldesk_project_experiment_io_manage` with action='export'" in _text(export_experiment())
 
     def test_experiment_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.project_prompts import export_experiment
@@ -82,8 +84,8 @@ class TestExportExperiment:
         from controldesk_mcp.prompts.project_prompts import export_experiment
 
         text = _text(export_experiment())
-        assert "experiment_list" in text
-        assert "experiment_get_info" in text
+        assert "`controldesk_project_experiment_manage` with action='list'" in text
+        assert "`controldesk_project_experiment_manage` with action='get_info'" in text
 
     def test_defaults_produce_valid_prompt(self) -> None:
         from controldesk_mcp.prompts.project_prompts import export_experiment
@@ -102,22 +104,22 @@ class TestManageProjectRoots:
     def test_includes_list_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_roots
 
-        assert "project_root_list" in _text(manage_project_roots())
+        assert "`controldesk_project_root_manage` with action='list'" in _text(manage_project_roots())
 
     def test_includes_add_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_roots
 
-        assert "project_root_add" in _text(manage_project_roots())
+        assert "`controldesk_project_root_manage` with action='add'" in _text(manage_project_roots())
 
     def test_includes_activate_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_roots
 
-        assert "project_root_activate" in _text(manage_project_roots())
+        assert "`controldesk_project_root_manage` with action='activate'" in _text(manage_project_roots())
 
     def test_includes_remove_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_roots
 
-        assert "project_root_remove" in _text(manage_project_roots())
+        assert "`controldesk_project_root_manage` with action='remove'" in _text(manage_project_roots())
 
     def test_root_path_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_project_roots
@@ -142,28 +144,28 @@ class TestManageExperiments:
         from controldesk_mcp.prompts.project_prompts import manage_experiments
 
         text = _text(manage_experiments())
-        assert "experiment_create" in text
-        assert "experiment_activate" in text
-        assert "experiment_list" in text
+        assert "`controldesk_project_experiment_manage` with action='create'" in text
+        assert "`controldesk_project_experiment_manage` with action='activate'" in text
+        assert "`controldesk_project_experiment_manage` with action='list'" in text
 
     def test_includes_rename_and_save_as(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_experiments
 
         text = _text(manage_experiments())
-        assert "experiment_rename" in text
-        assert "experiment_save_as" in text
+        assert "`controldesk_project_experiment_io_manage` with action='rename'" in text
+        assert "`controldesk_project_experiment_io_manage` with action='save_as'" in text
 
     def test_includes_import_and_export(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_experiments
 
         text = _text(manage_experiments())
-        assert "experiment_import" in text
-        assert "experiment_export" in text
+        assert "`controldesk_project_experiment_io_manage` with action='import'" in text
+        assert "`controldesk_project_experiment_io_manage` with action='export'" in text
 
     def test_includes_remove_step(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_experiments
 
-        assert "experiment_remove" in _text(manage_experiments())
+        assert "`controldesk_project_experiment_manage` with action='remove'" in _text(manage_experiments())
 
     def test_experiment_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.project_prompts import manage_experiments

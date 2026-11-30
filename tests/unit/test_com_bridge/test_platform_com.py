@@ -1721,7 +1721,7 @@ class TestGetRegisteredInfo:
         with pytest.raises(BridgePreconditionError) as exc_info:
             get_registered_info(app, 99)
         assert "not found" in str(exc_info.value)
-        assert "platform_list_registered_hardware" in str(exc_info.value)
+        assert "platform_hardware_manage(action='list_registered_hardware')" in str(exc_info.value)
 
     def test_get_registered_info_handles_missing_properties(self) -> None:
         app = MagicMock()

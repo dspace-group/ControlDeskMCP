@@ -317,7 +317,7 @@ def _get_active_layout(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaLayoutManagement", method="ActiveLayout") from exc
     if active is None:
         raise BridgePreconditionError(
-            "No active layout open. Call layout_open or layout_create + layout_open first.",
+            "No active layout. Call layout_manage(action='open') or layout_manage(action='activate') first.",
             error_code="BRIDGE_NO_ACTIVE_LAYOUT",
             recovery_hint="Open and activate a layout before managing instruments.",
         )

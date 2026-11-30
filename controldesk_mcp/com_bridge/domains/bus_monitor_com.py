@@ -164,7 +164,7 @@ def _get_monitor_by_name(
     raise BridgePreconditionError(
         f"Monitor '{monitor_name}' not found on system {system_index}, bus type {bus_type}.",
         error_code="BRIDGE_MONITOR_NOT_FOUND",
-        recovery_hint="Use bus_monitor_list to enumerate existing monitors.",
+        recovery_hint="Use bus_monitor_query(action='list') to enumerate existing monitors.",
     )
 
 

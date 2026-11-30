@@ -301,7 +301,7 @@ def layout_export(app: Any, export_path: str) -> dict[str, Any]:
         active_layout = mgmt.ActiveLayout
         if active_layout is None:
             raise BridgePreconditionError(
-                "No active layout open. Call layout_open or layout_activate first.",
+                "No active layout. Call layout_manage(action='open') or layout_manage(action='activate') first.",
                 error_code="BRIDGE_NO_ACTIVE_LAYOUT",
                 recovery_hint="Open and activate a layout before exporting.",
             )

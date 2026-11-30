@@ -287,7 +287,9 @@ class VariableDescriptionListInput(ToolInput):
     """Input for variable_description_list."""
 
     platform_name: str = Field(
-        description=("Name of the platform to query (e.g., 'XCP'). Use platform_list to enumerate valid names."),
+        description=(
+            "Name of the platform to query (e.g., 'XCP'). Use platform_query(action='list') to enumerate valid names."
+        ),
         examples=["XCP", "SCALEXIO_1"],
     )
     limit: int = Field(

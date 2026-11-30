@@ -77,7 +77,7 @@ def _get_platform(app: Any, platform_name: str) -> Any:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment.",
             error_code="BRIDGE_DIAG_PLATFORM_NOT_FOUND",
-            recovery_hint="Call platform_list to enumerate valid platform names.",
+            recovery_hint="Call platform_query(action='list') to enumerate valid platform names.",
         ) from exc
 
 
