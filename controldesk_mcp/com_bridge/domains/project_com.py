@@ -12,10 +12,10 @@ COM entry points:
 from __future__ import annotations
 
 import logging
-import sys
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
@@ -28,15 +28,6 @@ def _read_com_value(read: Callable[[], _T], interface: str, method: str) -> _T:
         return read()
     except Exception as exc:
         raise map_com_error(exc, interface=interface, method=method) from exc
-
-
-def _prepare_dispatch_method(obj: Any, name: str) -> None:
-    if sys.platform == "win32":
-        from win32com.client.dynamic import CDispatch
-
-        if isinstance(obj, CDispatch):
-            # Without type information, pywin32 may invoke a method as a property.
-            obj._FlagAsMethod(name)
 
 
 # ── Precondition guards ───────────────────────────────────────────────────────
@@ -117,7 +108,7 @@ def project_root_activate(app: Any, path: str) -> dict[str, Any]:
             recovery_hint="Register the root with project_root_add before activating it.",
         ) from exc
     try:
-        _prepare_dispatch_method(root, "Activate")
+        prepare_dispatch_method(root, "Activate")
         root.Activate()
         return {"activated": True, "path": path}
     except Exception as exc:
@@ -164,7 +155,7 @@ def project_root_remove(app: Any, path: str) -> dict[str, Any]:
             recovery_hint="Use project_root_list to enumerate registered roots.",
         ) from exc
     try:
-        _prepare_dispatch_method(root, "Remove")
+        prepare_dispatch_method(root, "Remove")
         root.Remove()
         return {"removed": True, "path": path}
     except Exception as exc:
@@ -207,7 +198,7 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
             recovery_hint="Use project_root_list or project_exists to verify the project name.",
         ) from exc
     try:
-        _prepare_dispatch_method(project, "Open")
+        prepare_dispatch_method(project, "Open")
         active_project = project.Open(False)
     except BridgePreconditionError:
         raise
@@ -227,7 +218,7 @@ def project_save(app: Any) -> dict[str, Any]:
     """Save all changes in the active project."""
     project = _require_active_project(app)
     try:
-        _prepare_dispatch_method(project, "Save")
+        prepare_dispatch_method(project, "Save")
         project.Save()
         return {"saved": True}
     except BridgePreconditionError:
@@ -378,7 +369,7 @@ def experiment_activate(app: Any, name: str) -> dict[str, Any]:
             recovery_hint="Use experiment_list to enumerate available experiments.",
         ) from exc
     try:
-        _prepare_dispatch_method(exp, "Activate")
+        prepare_dispatch_method(exp, "Activate")
         exp.Activate(False)
         return {"activated": True, "name": name}
     except BridgePreconditionError:

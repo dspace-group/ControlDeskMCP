@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
@@ -1095,7 +1096,7 @@ def _read_connection_state(plat: Any, platform_name: str) -> str:
     state = _known_state(raw_state, _CONNECTION_STATE_NAME)
     if state is None:
         raise BridgePreconditionError(
-            f"Cannot establish the connection state of platform '{platform_name}'; no connection change was attempted.",
+            f"Cannot establish the connection state of platform '{platform_name}'; no operation was attempted.",
             error_code="PLATFORM_STATE_UNKNOWN",
             recovery_hint="Query the platform connection state in ControlDesk before attempting this operation.",
         )
@@ -1130,6 +1131,10 @@ def _require_platform_stopped(plat: Any, platform_name: str) -> None:
 
 
 def _change_connection(plat: Any, platform_name: str, method: str, expected_state: str) -> str:
+    try:
+        prepare_dispatch_method(plat, method)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperimentPlatform", method=method) from exc
     try:
         getattr(plat, method)()
     except Exception as exc:

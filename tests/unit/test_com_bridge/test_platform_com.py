@@ -906,6 +906,44 @@ class TestConnectPlatform:
         assert caught.value.error_code == "BRIDGE_PLATFORM_NOT_FOUND"
 
 
+@pytest.mark.parametrize(
+    ("operation", "initial_state", "expected_state", "method_name"),
+    [
+        (connect_platform, 1, 0, "Connect"),
+        (disconnect_platform, 0, 1, "Disconnect"),
+    ],
+)
+def test_dynamic_dispatch_connection_methods_are_not_invoked_as_properties(
+    operation, initial_state: int, expected_state: int, method_name: str
+) -> None:
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    ids = {"ConnectionState": 1, "CalibrationState": 2, "MeasurementState": 3, method_name: 4}
+    ole = MagicMock()
+    ole.GetIDsOfNames.side_effect = lambda _lcid, name: ids[name]
+    state = [initial_state]
+    calls = []
+
+    def invoke(dispid, _lcid, flags, _result, *args):
+        if dispid == 1:
+            return state[0]
+        if dispid in (2, 3):
+            return 0
+        calls.append(flags)
+        state[0] = expected_state
+        return None
+
+    ole.Invoke.side_effect = invoke
+    platform = dynamic.CDispatch(ole, build.DispatchItem())
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda name: platform)))
+
+    operation(app, "Diagnostic2")
+
+    assert state[0] == expected_state
+    assert calls == [pythoncom.DISPATCH_METHOD]
+
+
 # ── disconnect_platform ───────────────────────────────────────────────────────
 
 
