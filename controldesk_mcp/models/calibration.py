@@ -71,7 +71,16 @@ class CalibrationStartInput(ToolInput):
 
 
 class CalibrationStopInput(ToolInput):
-    """Input for calibration_stop (no parameters required)."""
+    """Input for calibration_stop."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, reports the current calibration state without stopping calibration. "
+            "For example, set dry_run=True to preview a stop."
+        ),
+        examples=[True],
+    )
 
 
 class CalibrationActivateReferencePageInput(ToolInput):

@@ -122,6 +122,43 @@ async def stop_calibration(
         return build_envelope(exc)
 
 
+async def dry_run_stop_calibration(
+    params: CalibrationStopInput,  # noqa: ARG001
+) -> DryRunPreviewResult | ErrorEnvelope:
+    """Preview calibration_stop using a read-only global and per-platform state check."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        check = await com_bridge.dispatch(com_bridge.domains.calibration_com.calibration_start_check, app)
+    except BridgeError as exc:
+        return build_envelope(exc)
+
+    calibration_state = check["calibration_state"]
+    platforms = check["platforms"]
+    would_execute = calibration_state == "Started"
+    if not would_execute:
+        message = "Online calibration is stopped; StopOnlineCalibration would not be called."
+    elif platforms is None:
+        message = (
+            "Online calibration is started globally, but platform states could not be read; "
+            "a stop would be attempted. This preview does not guarantee that all platforms will stop."
+        )
+    else:
+        message = (
+            "Online calibration is started globally; a stop would be attempted. "
+            "This preview reports platform states but does not guarantee that all platforms will stop."
+        )
+
+    return DryRunPreviewResult(
+        tool="calibration_stop",
+        action="stop",
+        target="online_calibration",
+        would_execute=would_execute,
+        current_state={"calibration_state": calibration_state, "platforms": platforms},
+        message=message,
+    )
+
+
 async def activate_reference_page(
     params: CalibrationActivateReferencePageInput,
 ) -> CalibrationActivateReferencePageResult | ErrorEnvelope:  # noqa: ARG001

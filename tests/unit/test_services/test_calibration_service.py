@@ -124,6 +124,55 @@ class TestStopCalibration:
         assert result.get("category") is not None
 
 
+class TestDryRunStopCalibration:
+    async def _preview(self, check: dict[str, object]):
+        conn = _make_connected_bridge()
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, check],
+        ) as dispatch:
+            from controldesk_mcp.services.calibration_service import dry_run_stop_calibration
+
+            result = await dry_run_stop_calibration(CalibrationStopInput(dry_run=True))
+
+        assert dispatch.await_args_list[1].args[0] is bridge.domains.calibration_com.calibration_start_check
+        return result
+
+    @pytest.mark.asyncio
+    async def test_does_not_attempt_stop_when_already_stopped(self) -> None:
+        result = await self._preview({"calibration_state": "Stopped", "platforms": None, "already_started": False})
+
+        assert result["would_execute"] is False
+        assert result["current_state"]["calibration_state"] == "Stopped"
+        assert "would not be called" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_reports_attempt_and_platform_states_when_started(self) -> None:
+        platforms = [{"platform_name": "ECU1", "calibration_state": "Started"}]
+        result = await self._preview({"calibration_state": "Started", "platforms": platforms, "already_started": True})
+
+        assert result["would_execute"] is True
+        assert result["current_state"]["platforms"] == platforms
+        assert "would be attempted" in result["message"]
+        assert "does not guarantee" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_preserves_state_query_errors(self) -> None:
+        error = BridgeOperationError("Unrecognized state", error_code="CALIBRATION_STATE_UNKNOWN")
+        conn = _make_connected_bridge()
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, error],
+        ):
+            from controldesk_mcp.services.calibration_service import dry_run_stop_calibration
+
+            result = await dry_run_stop_calibration(CalibrationStopInput(dry_run=True))
+
+        assert result["error_code"] == "CALIBRATION_STATE_UNKNOWN"
+
+
 # ── Test activate_reference_page ──────────────────────────────────────────────
 
 

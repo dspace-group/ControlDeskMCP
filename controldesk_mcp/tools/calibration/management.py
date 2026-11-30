@@ -118,14 +118,20 @@ async def calibration_start(
         "Stops online calibration on all platforms in the active experiment. "
         "This can interrupt platform communication and may affect measurement or recording. "
         "Finish and verify recordings and measurement, and resolve pending proposed changes first. "
-        "A stopped or unknown global calibration state prevents a repeat stop. "
+        "A stopped or unknown global calibration state prevents a stop call. "
         "The result confirms only the observed global state, not every platform's state. "
-        "Query calibration_query(action='get_state') and platform states before retrying an unconfirmed operation."
+        "Query calibration_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to preview the current state without stopping; platform states may be unavailable, "
+        "and the preview does not guarantee the result."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
-async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResult | ErrorEnvelope:
+async def calibration_stop(
+    params: CalibrationStopInput,
+) -> CalibrationStopResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await calibration_service.dry_run_stop_calibration(params)
     return await calibration_service.stop_calibration(params)
 
 

@@ -141,7 +141,9 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-@pytest.mark.parametrize("case", ["stop_success", "stop_not_running", "stop_failure", "stop_unconfirmed", "preview"])
+@pytest.mark.parametrize(
+    "case", ["stop_success", "stop_not_running", "stop_failure", "stop_unconfirmed", "preview", "stop_preview"]
+)
 async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> None:
     import controldesk_mcp.server.registry  # noqa: F401
     from controldesk_mcp.server.app import mcp
@@ -153,6 +155,7 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
         "stop_failure": [1],
         "stop_unconfirmed": [1, None],
         "preview": [1],
+        "stop_preview": [1],
     }[case]
     type(mgmt).State = PropertyMock(side_effect=states)
     mgmt.ProposedCalibration.State = 1
@@ -171,7 +174,7 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
         async with Client(mcp, mode=mode) as client:
             response = await client.call_tool(
                 "controldesk_calibration_start" if case == "preview" else "controldesk_calibration_stop",
-                {"params": {"dry_run": True} if case == "preview" else {}},
+                {"params": {"dry_run": True} if case in ("preview", "stop_preview") else {}},
             )
 
     assert len(response.content) == 1 and isinstance(response.content[0], TextContent)
@@ -193,6 +196,11 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
             assert payload["would_execute"] is True
             assert "platform states could not be read" in payload["message"]
             mgmt.StartOnlineCalibration.assert_not_called()
+        elif case == "stop_preview":
+            assert payload["tool"] == "calibration_stop"
+            assert payload["would_execute"] is True
+            assert "platform states could not be read" in payload["message"]
+            mgmt.StopOnlineCalibration.assert_not_called()
         else:
             assert payload["stopped"] is True
             mgmt.StopOnlineCalibration.assert_called_once()
@@ -278,6 +286,31 @@ class TestCalibrationStop:
 
         assert isinstance(result, CalibrationStopResult)
         assert result["stopped"] is True
+
+    @pytest.mark.asyncio
+    async def test_dry_run_delegates_to_preview_without_stopping(self) -> None:
+        from controldesk_mcp.models.base import DryRunPreviewResult
+
+        preview = DryRunPreviewResult(
+            tool="calibration_stop",
+            action="stop",
+            target="online_calibration",
+            would_execute=False,
+            current_state={"calibration_state": "Stopped", "platforms": None},
+            message="Online calibration is stopped; StopOnlineCalibration would not be called.",
+        )
+        with (
+            _patch_svc("dry_run_stop_calibration", return_value=preview) as mock_dry_run,
+            _patch_svc("stop_calibration", return_value=CalibrationStopResult(stopped=True)) as mock_stop,
+        ):
+            from controldesk_mcp.tools.calibration.management import calibration_stop
+
+            result = await calibration_stop(CalibrationStopInput(dry_run=True))
+
+        assert isinstance(result, DryRunPreviewResult)
+        assert result["would_execute"] is False
+        mock_dry_run.assert_awaited_once()
+        mock_stop.assert_not_awaited()
 
 
 class TestCalibrationQuery:
