@@ -19,13 +19,8 @@ from controldesk_mcp.models.base import DictModelMixin, ToolInput
 class ECUDiagnosticsProtocol(str, Enum):
     """Supported ECU diagnostics protocols.
 
-    Integer COM values (ECUDiagnosticsProtocol):
-            ISO_14229_UDS → 2
-            KWP2000       → 1
-            ISO_14230     → 1 (K-Line variant)
-
-        Note: Some ControlDesk installations can expose variant-specific protocol
-        values. The COM bridge applies runtime-safe fallbacks where needed.
+    In the 2026-A COM contract, KWP2000 and ISO_14230 both represent
+    ISO_14230_KWP2000onKLine.
     """
 
     ISO_14229_UDS = "ISO_14229_UDS"
@@ -36,13 +31,9 @@ class ECUDiagnosticsProtocol(str, Enum):
 class ECUDiagnosticsPhysicalConnection(str, Enum):
     """Physical connection types for ECU diagnostics logical links.
 
-    Integer COM values (ECUDiagnosticsPhysicalConnection):
-      CAN       → 0
-      LIN       → 1
-      Ethernet  → 2
-      FlexRay   → 3
-      K_Line    → 4
-      DoIP      → 5
+    CAN, K_Line, and Ethernet are supported by the 2026-A COM contract.
+    LIN, FlexRay, and DoIP are retained for input compatibility but rejected
+    before configuration because their COM values are not documented.
     """
 
     CAN = "CAN"
@@ -178,12 +169,18 @@ class DiagAddOdxDirectoryResult(DictModelMixin, BaseModel):
     platform_name: str
     directory_path: str
     db_name: str
-    files_added: int
+    files_added: int | None = Field(
+        description="Number of files added by this import; null because ControlDesk does not report it."
+    )
+    database_file_count: int | None = Field(
+        default=None,
+        description="Total files in the database after import, or null if unavailable; not the number added.",
+    )
     optimized: bool
     timestamp: str
     warnings: list[str] = Field(
         default_factory=list,
-        description="Warnings about diagnostic settings that could not be restored after ODX import.",
+        description="Warnings about unavailable import metadata or diagnostic settings that could not be restored.",
     )
 
 
@@ -218,7 +215,7 @@ class DiagListOdxFilesInput(ToolInput):
 
 
 class DiagListOdxFilesResult(DictModelMixin, BaseModel):
-    """Result of list_odx_files."""
+    """Database file source paths, which may no longer exist at their original locations."""
 
     platform_name: str
     files: list[str]
@@ -325,7 +322,7 @@ class DiagConfigureLogicalLinkInput(ToolInput):
         examples=["ISO_14229_UDS"],
     )
     physical_connection: ECUDiagnosticsPhysicalConnection = Field(
-        description="Physical bus connection type (e.g. 'CAN').",
+        description="Physical connection: CAN, K_Line, or Ethernet. LIN, FlexRay, and DoIP are unsupported.",
         examples=["CAN"],
     )
 
@@ -416,7 +413,7 @@ class DiagSetupInput(ToolInput):
         description=(
             "Setup action to perform: "
             "'add_odx_directory' — add all ODX files from a directory to the active database; "
-            "'list_odx_files' — list currently loaded ODX file paths."
+            "'list_odx_files' — list the original source paths of database files."
         )
     )
     platform_name: str = Field(
@@ -481,7 +478,10 @@ class DiagLinkSetupInput(ToolInput):
     )
     physical_connection: Optional[ECUDiagnosticsPhysicalConnection] = Field(
         default=None,
-        description="Required for action='configure_logical_link'. Physical bus type.",
+        description=(
+            "Required for action='configure_logical_link'. CAN, K_Line, or Ethernet; "
+            "LIN, FlexRay, and DoIP are unsupported."
+        ),
         examples=["CAN"],
     )
     vendor_name: Optional[str] = Field(
@@ -505,7 +505,7 @@ class DiagDbManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_db_manage ADD-ON tool."""
 
     action: DiagDbManageAction = Field(
-        description="'add_file' — add a single ODX file; 'list_files' — list loaded files."
+        description="'add_file' — add a single ODX file; 'list_files' — list database file source paths."
     )
     platform_name: str = Field(
         description="Name of the Diagnostic2 platform.",
@@ -557,7 +557,9 @@ class DiagLinkManageInput(ToolInput):
     )
     physical_connection: Optional[ECUDiagnosticsPhysicalConnection] = Field(
         default=None,
-        description="Required for action='configure_link'.",
+        description=(
+            "Required for action='configure_link'. CAN, K_Line, or Ethernet; LIN, FlexRay, and DoIP are unsupported."
+        ),
         examples=["CAN"],
     )
     vendor_name: Optional[str] = Field(

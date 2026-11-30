@@ -66,6 +66,205 @@ async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action"),
+    [
+        ("controldesk_ecu_diagnostics_link_setup", "configure_logical_link"),
+        ("controldesk_ecu_diagnostics_link_manage", "configure_link"),
+    ],
+)
+@pytest.mark.parametrize("condition", ["unsupported", "connected", "mutation_failure"])
+async def test_diagnostic_link_configuration_errors_reach_mcp(mode, tool, action, condition, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    link = Mock()
+    link.Select.side_effect = RuntimeError(-2147417848, "COM disconnected")
+    selection = SimpleNamespace(LogicalLinks=SimpleNamespace(Item=lambda name: link), Update=Mock())
+    platform = SimpleNamespace(
+        Type=27, ConnectionState=0 if condition == "connected" else 1, LogicalLinkSelection=selection
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda name: platform)))
+    get_connection = Mock(return_value=SimpleNamespace(get_app=lambda: app))
+    monkeypatch.setattr(com_bridge, "get_connection", get_connection)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    params = {
+        "action": action,
+        "platform_name": "Diagnostic2",
+        "link_name": "Link",
+        "protocol": "ISO_14229_UDS",
+        "physical_connection": "LIN" if condition == "unsupported" else "CAN",
+    }
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": params})
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text[text.index("{") :])
+    assert payload["retryable"] is False
+    if condition == "unsupported":
+        assert payload["error_code"] == "BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION"
+        get_connection.assert_not_called()
+        link.Select.assert_not_called()
+    elif condition == "connected":
+        assert payload["error_code"] == "BRIDGE_DIAG_PLATFORM_CONNECTED"
+        link.Select.assert_not_called()
+        selection.Update.assert_not_called()
+    else:
+        assert payload["error_code"] == "DIAG_LINK_CONFIGURATION_OUTCOME_UNKNOWN"
+        assert payload["hresult"] == 0x80010108
+        assert payload["com_method"] == "Select"
+        assert "may have changed" in payload["recovery_hint"]
+        link.Select.assert_called_once()
+        selection.Update.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    "tool", ["controldesk_ecu_diagnostics_link_setup", "controldesk_ecu_diagnostics_vehicle_manage"]
+)
+async def test_diagnostic_vehicle_selection_unknown_outcome_reaches_mcp(mode, tool, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    vehicle = SimpleNamespace(Select=Mock(side_effect=RuntimeError(-2147417848, "COM disconnected")))
+    db = SimpleNamespace(
+        VehicleSelection=SimpleNamespace(Vehicles=SimpleNamespace(Item=lambda _name: vehicle)),
+        Update=Mock(),
+    )
+    platform = SimpleNamespace(Type=27, ActiveDiagnosticsDatabase=db)
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _name: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            tool,
+            {"params": {"action": "select_vehicle", "platform_name": "Diagnostic2", "vehicle_name": "Vehicle"}},
+        )
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text[text.index("{") :])
+    assert payload["error_code"] == "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert payload["hresult"] == 0x80010108
+    assert payload["com_method"] == "Select"
+    assert "may have changed" in payload["recovery_hint"]
+    vehicle.Select.assert_called_once()
+    db.Update.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_odx_import_reports_total_separately_from_unknown_added_count(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    files = SimpleNamespace(Count=7, AddFilesFromDirectory=Mock())
+    settings = SimpleNamespace(DisplayStatusInformation=True)
+    db = SimpleNamespace(DatabaseFiles=files, OptimizeDatabaseEnabled=False, Update=Mock())
+    platform = SimpleNamespace(Type=27, GeneralSettings=settings, ActiveDiagnosticsDatabase=db)
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_ecu_diagnostics_setup",
+            {"params": {"action": "add_odx_directory", "platform_name": "Diagnostic2", "directory_path": r"C:\ODX"}},
+        )
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert response.structured_content["result"] == payload
+    assert payload["files_added"] is None
+    assert payload["database_file_count"] == 7
+    assert any("number of files added" in warning for warning in payload["warnings"])
+    files.AddFilesFromDirectory.assert_called_once_with(r"C:\ODX")
+    assert settings.DisplayStatusInformation is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "kind"),
+    [
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicle"),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", "link"),
+    ],
+)
+async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, action, kind, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Item:
+        ShortName = "Name"
+        LongName = ""
+        Description = ""
+        DisplayName = ""
+
+        @property
+        def IsSelected(self):  # noqa: N802
+            raise RuntimeError(-2147417848, "COM disconnected")
+
+    collection = SimpleNamespace(Count=1, Item=lambda _index: Item())
+    if kind == "vehicle":
+        platform = SimpleNamespace(
+            Type=27,
+            ActiveDiagnosticsDatabase=SimpleNamespace(VehicleSelection=SimpleNamespace(Vehicles=collection)),
+        )
+    else:
+        platform = SimpleNamespace(Type=27, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": {"action": action, "platform_name": "Diagnostic2"}})
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text[text.index("{") :])
+    assert payload["hresult"] == 0x80010108
+    assert payload["com_method"] == "IsSelected"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_success_outputs_match_published_schemas(mode, monkeypatch):
     import json
 

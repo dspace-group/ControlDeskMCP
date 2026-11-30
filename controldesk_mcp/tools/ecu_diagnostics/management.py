@@ -90,8 +90,12 @@ from controldesk_mcp.services import ecu_diagnostics_service
         "optional db_name, optimize). Attempts to suppress blocking UI dialogs "
         "by temporarily setting GeneralSettings.DisplayStatusInformation=False and "
         "restoring its original value afterward; restore failures are reported. "
-        "The database name and optimization setting may also be updated. "
-        "'list_odx_files' — list currently loaded ODX file paths (requires platform_name). "
+        "The database name and optimization setting may also be updated. The number of files added is "
+        "not reported by ControlDesk; files_added is null and database_file_count is the observed total. "
+        "If import fails after it starts, "
+        "inspect the database and platform setting before retrying. "
+        "'list_odx_files' — list recorded source paths of database files (requires platform_name); "
+        "source paths may no longer exist. "
         "Prerequisite: platform_manage(action='add', platform_type='Diagnostic2') must have "
         "been called first to create the platform."
     ),
@@ -144,6 +148,11 @@ async def ecu_diagnostics_setup(
         "(requires platform_name, link_name); "
         "'select_interface' — select vendor/interface/channel (requires platform_name, "
         "link_name, vendor_name, interface_name; optional channel_index). "
+        "Vehicle and link listings fail if a selection state cannot be determined. "
+        "Selecting or configuring a logical link requires the diagnostic platform to be disconnected. "
+        "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
+        "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
+        "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
         "Prerequisite: an ODX database must be loaded via ecu_diagnostics_setup first."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -210,7 +219,7 @@ async def ecu_diagnostics_link_setup(
                 recovery_hint=(
                     "Provide link_name (from list_logical_links), protocol "
                     "(ISO_14229_UDS/KWP2000/ISO_14230), and physical_connection "
-                    "(CAN/LIN/Ethernet/FlexRay/K_Line/DoIP)."
+                    "(CAN/K_Line/Ethernet)."
                 ),
             )
         return await ecu_diagnostics_service.configure_logical_link(
@@ -273,7 +282,9 @@ async def ecu_diagnostics_link_setup(
         "Set 'action' to specify what to do: "
         "'add_file' — add a single ODX file to ActiveDiagnosticsDatabase "
         "(requires platform_name, file_path); "
-        "'list_files' — list currently loaded ODX file paths (requires platform_name). "
+        "'list_files' — list recorded source paths of database files (requires platform_name); "
+        "source paths may no longer exist. "
+        "DIAG_ODX_FILE_OUTCOME_UNKNOWN means the database may have changed; inspect it before retrying. "
         "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -315,6 +326,9 @@ async def ecu_diagnostics_db_manage(
         "(requires platform_name); "
         "'select_vehicle' — select a vehicle by short name (requires platform_name, "
         "vehicle_name). "
+        "Vehicle listing fails if a selection state cannot be determined. "
+        "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN means selection or database state may have changed; "
+        "inspect ControlDesk before retrying. "
         "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -359,6 +373,11 @@ async def ecu_diagnostics_vehicle_manage(
         "'list_interfaces' — list vendors and interfaces for a link (requires platform_name, link_name); "
         "'select_interface' — select vendor/interface/channel (requires platform_name, "
         "link_name, vendor_name, interface_name; optional channel_index). "
+        "Link listing fails if a selection state cannot be determined. "
+        "Selecting or configuring a logical link requires the diagnostic platform to be disconnected. "
+        "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
+        "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
+        "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
         "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

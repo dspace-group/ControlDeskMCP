@@ -85,7 +85,7 @@ async def add_odx_file(
 async def list_odx_files(
     params: DiagListOdxFilesInput,
 ) -> DiagListOdxFilesResult | ErrorEnvelope:
-    """List file paths currently loaded in the active diagnostics database."""
+    """List recorded source paths for files in the active diagnostics database."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
@@ -190,6 +190,9 @@ async def configure_logical_link(
 ) -> DiagConfigureLogicalLinkResult | ErrorEnvelope:
     """Set protocol and physical connection on a logical link."""
     try:
+        com_bridge.domains.ecu_diagnostics_com.validate_logical_link_configuration(
+            params.protocol.value, params.physical_connection.value
+        )
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(
