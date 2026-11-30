@@ -477,20 +477,22 @@ async def dry_run_quit_application(
 
     Checks whether the active project has unsaved changes (a safe, read-only
     COM call) and reports the impact of save_all_projects, without sending
-    the quit command.
+    the quit command. Only a confirmed missing project is reported as having
+    nothing to save; any other query error is returned unchanged.
     """
     from controldesk_mcp.services import project_service
 
     info_result = await project_service.project_get_info()
     if isinstance(info_result, ErrorEnvelope):
-        # No project open (or not connected) — quitting has nothing to save/discard.
+        if info_result.error_code != "BRIDGE_NO_PROJECT":
+            return info_result
         return DryRunPreviewResult(
             tool="controldesk_app_stop",
             action="quit",
             target="ControlDesk",
             would_execute=True,
             current_state={"project_open": False},
-            message="No project is currently open — ControlDesk would quit with nothing to save.",
+            message="No project is currently open; a quit would be attempted with no project to save.",
         )
     is_modified = info_result.is_modified
     would_lose_changes = is_modified and not params.save_all_projects
@@ -502,13 +504,13 @@ async def dry_run_quit_application(
         current_state={"project_name": info_result.name, "is_modified": is_modified},
         message=(
             f"Project '{info_result.name}' has unsaved changes and save_all_projects=False "
-            "— those changes would be discarded on quit."
+            "— those changes would be discarded if the quit is attempted."
             if would_lose_changes
             else f"Project '{info_result.name}' "
             + (
-                "has unsaved changes and would be saved before quitting."
+                "has unsaved changes; a save and quit would be attempted."
                 if is_modified
-                else "has no unsaved changes — ControlDesk would quit cleanly."
+                else "has no unsaved changes; a quit would be attempted."
             )
         ),
     )

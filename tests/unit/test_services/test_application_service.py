@@ -650,13 +650,31 @@ class TestDryRunQuitApplication:
         with patch(
             "controldesk_mcp.services.project_service.project_get_info",
             new_callable=AsyncMock,
-            return_value=ErrorEnvelope(error_code="E001", category="UNKNOWN", message="no project", retryable=False),
+            return_value=ErrorEnvelope(
+                error_code="BRIDGE_NO_PROJECT", category="PRECONDITION", message="no project", retryable=False
+            ),
         ):
             from controldesk_mcp.services.application_service import dry_run_quit_application
 
             result = await dry_run_quit_application(AppQuitInput(dry_run=True))
 
         assert result["current_state"]["project_open"] is False
+
+    @pytest.mark.asyncio
+    async def test_preserves_project_query_errors(self) -> None:
+        error = ErrorEnvelope(
+            error_code="BRIDGE_COM_ERROR", category="OPERATION", message="IsModified failed", retryable=False
+        )
+        with patch(
+            "controldesk_mcp.services.project_service.project_get_info",
+            new_callable=AsyncMock,
+            return_value=error,
+        ):
+            from controldesk_mcp.services.application_service import dry_run_quit_application
+
+            result = await dry_run_quit_application(AppQuitInput(dry_run=True))
+
+        assert result is error
 
 
 # ── get_window_visibility ─────────────────────────────────────────────────────
