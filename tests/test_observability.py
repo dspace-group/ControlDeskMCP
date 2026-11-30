@@ -1,0 +1,370 @@
+"""MCP invocation logging and trace propagation."""
+
+import asyncio
+import io
+import json
+import logging
+import os
+import re
+import sys
+import tempfile
+import uuid
+from contextlib import contextmanager
+
+import pytest
+from mcp import Client
+from opentelemetry import trace
+from pydantic import BaseModel
+
+from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.server.server import MCPServer
+
+
+class _Input(BaseModel):
+    value: int
+    secret: str
+
+
+@pytest.fixture
+def invocation_log(monkeypatch):
+    from controldesk_mcp.server import observability
+    from controldesk_mcp.utils.logger import get_logger
+
+    stream = io.StringIO()
+    logger = get_logger(f"test.invocations.{uuid.uuid4().hex}", audit=True)
+    monkeypatch.setattr(logger.handlers[0], "stream", stream)
+    monkeypatch.setattr(observability, "_log", logger)
+    return stream
+
+
+def _server() -> MCPServer:
+    from controldesk_mcp.server.observability import InvocationMiddleware
+
+    server = MCPServer(name="observability-test")
+    server.middleware.insert(1, InvocationMiddleware(server))
+    return server
+
+
+def _records(stream: io.StringIO) -> list[dict]:
+    return [json.loads(line) for line in stream.getvalue().splitlines()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invocations_are_structured_private_and_classified(mode, invocation_log, caplog):
+    from controldesk_mcp import __version__
+    from controldesk_mcp.utils.logger import configure_root_level
+
+    server = _server()
+    caplog.set_level(logging.INFO, logger="mcp.server.mcpserver.server")
+
+    @server.tool(name="test_run")
+    async def test_run(params: _Input) -> str | ErrorEnvelope:
+        if params.value == 2:
+            return ErrorEnvelope(error_code="TEST_FAILURE", category="PRECONDITION", message=params.secret)
+        if params.value == 3:
+            raise RuntimeError(params.secret)
+        return "ok"
+
+    secret = "sensitive-value-123"
+    try:
+        configure_root_level("CRITICAL")
+        async with Client(server, mode=mode) as client:
+            ok = await client.call_tool("test_run", {"params": {"value": 1, "secret": secret}})
+            await client.call_tool("test_run", {"params": {"secret": secret, "value": 1}})
+            invalid = await client.call_tool("test_run", {"params": {"value": "invalid", "secret": secret}})
+            domain = await client.call_tool("test_run", {"params": {"value": 2, "secret": secret}})
+            failure = await client.call_tool("test_run", {"params": {"value": 3, "secret": secret}})
+            unknown = await client.call_tool(secret, {"params": {"value": 1}})
+    finally:
+        configure_root_level("INFO")
+
+    assert not ok.is_error
+    assert all(result.is_error for result in (invalid, domain, failure, unknown))
+    records = _records(invocation_log)
+    assert len(records) == 6
+    assert [record["properties"]["OutcomeCode"] for record in records] == [
+        "OK",
+        "OK",
+        "INVALID_ARGUMENT",
+        "TEST_FAILURE",
+        "INTERNAL_ERROR",
+        "TOOL_NOT_FOUND",
+    ]
+    assert records[-1]["properties"]["ToolName"] == "<unknown>"
+    assert records[0]["properties"]["InputHash"] == records[1]["properties"]["InputHash"]
+    assert records[0]["properties"]["InputHash"] != records[3]["properties"]["InputHash"]
+    assert secret not in invocation_log.getvalue()
+    assert secret not in caplog.text
+    for record in records:
+        properties = record["properties"]
+        assert record["eventId"]["name"] == "ToolInvocationCompleted"
+        assert record["service"]["version"] == __version__
+        assert properties["ToolVersion"] == __version__
+        assert re.fullmatch(r"[0-9a-f]{64}", properties["InputHash"])
+        assert properties["DurationMs"] >= 0
+        assert re.fullmatch(r"[0-9a-f]{32}", record["traceId"])
+        assert re.fullmatch(r"[0-9a-f]{16}", record["spanId"])
+        assert record["timestamp"].endswith("Z")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_trace_context_is_continued_across_concurrent_sta_calls(mode, invocation_log, monkeypatch):
+    from controldesk_mcp.com_bridge.sta_thread import STAThread
+    from controldesk_mcp.utils.logger import get_logger
+
+    sta = STAThread()
+    monkeypatch.setattr(sta, "_co_initialize", lambda: None)
+    sta.start()
+    server = _server()
+    backend_stream = io.StringIO()
+    backend_logger = get_logger(f"test.backend.{uuid.uuid4().hex}")
+    monkeypatch.setattr(backend_logger.handlers[0], "stream", backend_stream)
+
+    def backend_call():
+        backend_logger.warning("backend work")
+        return trace.get_current_span().get_span_context()
+
+    @server.tool(name="trace_check")
+    async def trace_check(params: _Input) -> str:
+        context = await asyncio.wrap_future(sta.submit(backend_call))
+        return json.dumps(
+            {
+                "traceId": f"{context.trace_id:032x}",
+                "spanId": f"{context.span_id:016x}",
+                "tracestate": context.trace_state.to_header(),
+            }
+        )
+
+    trace_ids = ["4bf92f3577b34da6a3ce929d0e0e4736", "0123456789abcdef0123456789abcdef"]
+    parent_ids = ["00f067aa0ba902b7", "fedcba9876543210"]
+    try:
+        async with Client(server, mode=mode) as client:
+            results = await asyncio.gather(
+                *(
+                    client.call_tool(
+                        "trace_check",
+                        {"params": {"value": index, "secret": "not-logged"}},
+                        meta={"traceparent": f"00-{trace_id}-{parent_id}-01", "tracestate": "sample=ok"},
+                    )
+                    for index, (trace_id, parent_id) in enumerate(zip(trace_ids, parent_ids))
+                )
+            )
+    finally:
+        sta.stop()
+
+    records = _records(invocation_log)
+    assert len(records) == 2
+    by_trace = {record["traceId"]: record for record in records}
+    backend_by_trace = {record["traceId"]: record for record in _records(backend_stream)}
+    for result, trace_id, parent_id in zip(results, trace_ids, parent_ids):
+        returned = json.loads(result.content[0].text)
+        record = by_trace[trace_id]
+        assert returned["traceId"] == trace_id
+        assert returned["spanId"] == record["spanId"] != parent_id
+        assert record["parentSpanId"] == parent_id
+        assert returned["tracestate"] == "sample=ok"
+        assert backend_by_trace[trace_id]["spanId"] == record["spanId"]
+        assert backend_by_trace[trace_id]["parentSpanId"] == parent_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_production_server_emits_invocation_records(mode, invocation_log):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        result = await client.call_tool("controldesk_app_discover", {})
+
+    assert not result.is_error
+    (record,) = _records(invocation_log)
+    assert record["properties"]["ToolName"] == "controldesk_app_discover"
+    assert record["properties"]["OutcomeCode"] == "OK"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_malformed_tool_request_is_logged_before_validation(mode, invocation_log):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import CallToolResult, Request
+
+    server = _server()
+    async with Client(server, mode=mode) as client:
+        with pytest.raises(MCPError):
+            await client.session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
+
+    (record,) = _records(invocation_log)
+    assert record["properties"]["ToolName"] == "<invalid>"
+    assert record["properties"]["OutcomeCode"] in {"INVALID_REQUEST", "PROTOCOL_-32602"}
+
+
+@pytest.mark.asyncio
+async def test_stdio_keeps_invocation_logs_off_the_protocol_stream():
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    environment = dict(os.environ)
+    environment.pop("CONTROLDESK_VERSION", None)
+    environment["LOG_LEVEL"] = "ERROR"
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=environment,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            result = await session.call_tool("controldesk_app_discover", {})
+        stderr.seek(0)
+        records = [json.loads(line) for line in stderr]
+
+    assert not result.is_error
+    invocation = [record for record in records if record.get("eventId", {}).get("name") == "ToolInvocationCompleted"]
+    assert len(invocation) == 1
+    assert invocation[0]["properties"]["ToolName"] == "controldesk_app_discover"
+    assert invocation[0]["properties"]["OutcomeCode"] == "OK"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invalid_trace_context_starts_a_new_root(mode, invocation_log):
+    server = _server()
+
+    @server.tool(name="trace_check")
+    async def trace_check() -> str:
+        return "ok"
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("trace_check", {}, meta={"traceparent": "not-a-valid-traceparent"})
+
+    assert not result.is_error
+    (record,) = _records(invocation_log)
+    assert int(record["traceId"], 16) != 0
+    assert int(record["spanId"], 16) != 0
+    assert "parentSpanId" not in record
+    assert "not-a-valid-traceparent" not in invocation_log.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_existing_tracer_span_is_used_for_the_invocation(invocation_log, monkeypatch):
+    from opentelemetry import context as otel_context
+
+    from controldesk_mcp.server import observability
+
+    class Tracer:
+        @contextmanager
+        def start_as_current_span(self, _name, **_kwargs):
+            parent = trace.get_current_span().get_span_context()
+            context = trace.SpanContext(
+                trace_id=parent.trace_id,
+                span_id=0x1234567890ABCDEF,
+                is_remote=False,
+                trace_flags=parent.trace_flags,
+                trace_state=parent.trace_state,
+            )
+            token = otel_context.attach(trace.set_span_in_context(trace.NonRecordingSpan(context)))
+            try:
+                yield trace.get_current_span()
+            finally:
+                otel_context.detach(token)
+
+    monkeypatch.setattr(observability, "_tracer", Tracer())
+    server = _server()
+
+    @server.tool(name="trace_check")
+    async def trace_check() -> str:
+        return f"{trace.get_current_span().get_span_context().span_id:016x}"
+
+    parent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    async with Client(server, mode="legacy") as client:
+        result = await client.call_tool("trace_check", {}, meta={"traceparent": parent})
+
+    (record,) = _records(invocation_log)
+    assert record["spanId"] == result.content[0].text == "1234567890abcdef"
+    assert record["parentSpanId"] == "00f067aa0ba902b7"
+
+
+@pytest.mark.asyncio
+async def test_hash_failure_is_reported_without_changing_the_result(invocation_log, monkeypatch):
+    from controldesk_mcp.server import observability
+
+    monkeypatch.setattr(observability, "_input_hash", lambda _arguments: (None, "UNAVAILABLE"))
+    server = _server()
+
+    @server.tool(name="test_run")
+    async def test_run() -> str:
+        return "ok"
+
+    async with Client(server, mode="legacy") as client:
+        result = await client.call_tool("test_run", {})
+
+    assert not result.is_error
+    (record,) = _records(invocation_log)
+    assert record["properties"]["InputHash"] is None
+    assert record["properties"]["InputHashStatus"] == "UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_input_required_is_not_counted_as_a_completed_success(invocation_log):
+    from mcp_types import InputRequiredResult
+
+    server = _server()
+
+    @server.tool(name="ask")
+    async def ask() -> InputRequiredResult:
+        return InputRequiredResult(requestState="opaque")
+
+    async with Client(server, mode="2026-07-28") as client:
+        result = await client.session.call_tool("ask", {}, allow_input_required=True)
+
+    assert isinstance(result, InputRequiredResult)
+    (record,) = _records(invocation_log)
+    assert record["properties"]["OutcomeCode"] == "INPUT_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_sdk_log_filter_does_not_hide_uninstrumented_servers(invocation_log, caplog):
+    _server()
+    server = MCPServer(name="uninstrumented-test")
+    caplog.set_level(logging.ERROR, logger="mcp.server.mcpserver.server")
+
+    @server.tool(name="failure")
+    async def failure() -> str:
+        raise RuntimeError("unmonitored-probe")
+
+    async with Client(server, mode="legacy") as client:
+        result = await client.call_tool("failure", {})
+
+    assert result.is_error
+    assert "unmonitored-probe" in caplog.text
+    assert _records(invocation_log) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_cancellation_records_the_outcome(mode, invocation_log):
+    server = _server()
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    @server.tool(name="wait")
+    async def wait() -> str:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+        return "unreachable"
+
+    async with Client(server, mode=mode) as client:
+        task = asyncio.create_task(client.call_tool("wait", {}))
+        await asyncio.wait_for(started.wait(), timeout=3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.wait_for(stopped.wait(), timeout=3)
+
+    (record,) = _records(invocation_log)
+    assert record["properties"]["OutcomeCode"] == "CANCELLED"

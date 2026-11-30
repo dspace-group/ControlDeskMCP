@@ -221,6 +221,30 @@ and domain catalog resources remain optional guides and do not activate tools.
 The project tools include mutating actions, which require appropriate
 authorization.
 
+## Invocation Logs
+
+Every MCP tool call emits a JSON Lines record to stderr, even when `LOG_LEVEL`
+is above `INFO`. Stdout remains reserved for the MCP protocol. Each record
+includes the tool name, server package version (tools are not independently
+versioned), duration, outcome code, and trace/span IDs. Known domain failures
+use their error code; invalid arguments, unknown tools, internal failures, and
+cancellations have separate outcome codes. Cancellation does not establish
+whether an already-running COM operation stopped.
+
+The input reference is an HMAC-SHA256 of the canonical arguments with a random
+process-local key. Equal inputs can be correlated within one server process,
+but not across restarts. Invocation records do not contain raw arguments,
+request metadata, exception details, or unknown tool names. If an input cannot
+be serialized for hashing, `InputHash` is `null` and `InputHashStatus` is
+`UNAVAILABLE`; the request is still handled. SDK tool-failure messages that
+could expose inputs are replaced by the invocation record. Other diagnostic
+logs have not been comprehensively audited for sensitive data.
+
+Valid W3C `traceparent` and `tracestate` request metadata are continued and
+the context follows work onto the COM thread. Invalid context starts a new
+trace. Without an OpenTelemetry provider the server creates local, non-exported
+span IDs for log correlation; it does not configure a trace exporter.
+
 ## Server Verification
 
 The following commands run without a live ControlDesk installation:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import concurrent.futures
 import threading
+from contextvars import ContextVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -79,6 +80,28 @@ class TestSTAThread:
             assert isinstance(f, concurrent.futures.Future)
             f.result(timeout=2)
         finally:
+            sta.stop()
+
+    def test_submit_captures_context_per_queued_call(self) -> None:
+        marker: ContextVar[str] = ContextVar("marker", default="none")
+        started = threading.Event()
+        release = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+            blocker = sta.submit(lambda: (started.set(), release.wait(timeout=3)))
+            assert started.wait(timeout=2)
+            token = marker.set("first")
+            first = sta.submit(marker.get)
+            marker.set("second")
+            second = sta.submit(marker.get)
+            marker.reset(token)
+            third = sta.submit(marker.get)
+            release.set()
+            blocker.result(timeout=2)
+            assert [future.result(timeout=2) for future in (first, second, third)] == ["first", "second", "none"]
+        finally:
+            release.set()
             sta.stop()
 
 

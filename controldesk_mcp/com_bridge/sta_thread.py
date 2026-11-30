@@ -12,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import queue
 import threading
+from contextvars import Context, copy_context
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -30,6 +31,7 @@ class _Task:
     fn: Callable[..., Any]
     args: tuple[Any, ...]
     future: concurrent.futures.Future[Any] = field(default_factory=concurrent.futures.Future)
+    context: Context = field(default_factory=copy_context)
 
 
 class STAThread:
@@ -84,7 +86,7 @@ class STAThread:
                     continue
 
                 try:
-                    result = task.fn(*task.args)
+                    result = task.context.run(task.fn, *task.args)
                     try:
                         task.future.set_result(result)
                     except concurrent.futures.InvalidStateError:

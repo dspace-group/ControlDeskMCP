@@ -1,5 +1,7 @@
 """Tests for the stderr logger utility."""
 
+import io
+import json
 import logging
 import sys
 
@@ -39,6 +41,18 @@ class TestGetLogger:
         for handler in lg.handlers:
             if isinstance(handler, logging.StreamHandler):
                 assert handler.stream is not sys.stdout
+
+    def test_messages_are_valid_single_line_json(self, monkeypatch) -> None:
+        from controldesk_mcp.utils.logger import get_logger
+
+        stream = io.StringIO()
+        logger = get_logger("test.json_escaping")
+        monkeypatch.setattr(logger.handlers[0], "stream", stream)
+        logger.warning('quoted "%s"\nnext line', "value")
+
+        lines = stream.getvalue().splitlines()
+        assert len(lines) == 1
+        assert json.loads(lines[0])["msg"] == 'quoted "value"\nnext line'
 
 
 class TestConfigureRootLevel:
