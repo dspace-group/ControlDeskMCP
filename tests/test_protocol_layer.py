@@ -145,6 +145,7 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
             with pytest.raises(MCPError) as malformed:
                 await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
             valid = await session.call_tool("controldesk_app_discover", {})
+            invalid = await session.call_tool("controldesk_app_discover", {"unexpected": True})
         stderr.seek(0)
         logs = stderr.read()
 
@@ -152,6 +153,8 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
     assert "sensitive" not in str(unknown.value)
     assert "sensitive" not in logs
     assert not valid.is_error
+    assert invalid.is_error
+    assert "unexpected" in invalid.content[0].text
 
 
 @pytest.mark.asyncio
@@ -817,6 +820,48 @@ async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypa
     assert "Extra inputs" in text
     quit_service.assert_not_awaited()
     preview_service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misplaced_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
+    from controldesk_mcp.models.application import AppQuitResult
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock(return_value=AppQuitResult(timestamp_utc="2024-01-01T00:00:00Z"))
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-outer-input-contract")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("app_stop", {"params": {}, "dry_run": True})
+
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+    assert tool.input_schema["additionalProperties"] is False
+    assert result.is_error is True
+    assert "dry_run" in result.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        valid = await client.call_tool("controldesk_app_discover", {})
+        invalid = await client.call_tool("controldesk_app_discover", {"unexpected": True})
+
+    assert tools
+    assert all(tool.input_schema.get("additionalProperties") is False for tool in tools)
+    assert not valid.is_error
+    assert invalid.is_error
+    assert "unexpected" in invalid.content[0].text
 
 
 @pytest.mark.asyncio

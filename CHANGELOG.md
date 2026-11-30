@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   version consistently with the server-info resource.
 - Unknown tool names now return a JSON-RPC invalid-parameters error instead of
   an execution error.
+- Unknown outer tool arguments are rejected before execution and disallowed in
+  the published input schemas, preventing misplaced preview flags from being
+  silently ignored.
 
 ## [0.1.0] - 2026-07-27
 

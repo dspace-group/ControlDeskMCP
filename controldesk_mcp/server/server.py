@@ -89,6 +89,14 @@ class MCPServer(_MCPServer):
 
         def register_with_error_handling(fn: Callable[..., Any]) -> Callable[..., Any]:
             register(_wrap_error_envelope(fn))
+            tool = self._tool_manager.get_tool(name or fn.__name__)
+            if tool is None:
+                raise RuntimeError("Registered tool could not be found.")
+            arguments_model = tool.fn_metadata.arg_model
+            # The SDK's outer argument model otherwise silently ignores extra fields.
+            arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}
+            arguments_model.model_rebuild(force=True)
+            tool.parameters = arguments_model.model_json_schema(by_alias=True)
             return fn
 
         return register_with_error_handling
