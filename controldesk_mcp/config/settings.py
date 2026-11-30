@@ -10,6 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from controldesk_mcp import __version__
+
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except ModuleNotFoundError:  # pragma: no cover - import-time guard
@@ -128,8 +130,8 @@ class Settings(BaseSettings):
     # ── Server identity ───────────────────────────────────────────────────────
 
     server_version: str = Field(
-        default="0.1.0",
-        description="Semantic version reported in the MCP initialize response.",
+        default=__version__,
+        description="Semantic server version reported through initialization, discovery, and the server-info resource.",
     )
 
     # ── Variable resolution hardening ────────────────────────────────────────
@@ -145,6 +147,23 @@ class Settings(BaseSettings):
     )
 
     # ── Validators ────────────────────────────────────────────────────────────
+
+    @field_validator("server_version")
+    @classmethod
+    def _server_semantic_version(cls, value: str) -> str:
+        match = re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+            r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+            r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+            value,
+        )
+        prerelease = match.group(1) if match else None
+        if match is None or (
+            prerelease is not None
+            and any(part.isdigit() and len(part) > 1 and part.startswith("0") for part in prerelease.split("."))
+        ):
+            raise ValueError("server_version must be a semantic version, e.g. 1.2.3 or 1.2.3-rc.1")
+        return value
 
     @field_validator("mcp_host")
     @classmethod

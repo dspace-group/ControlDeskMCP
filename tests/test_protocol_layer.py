@@ -10,6 +10,72 @@ from controldesk_mcp.server.server import MCPServer
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "auto", "2026-07-28"])
+async def test_server_identity_and_capabilities_are_discoverable(mode):
+    import json
+
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = await client.list_tools()
+        resource = await client.read_resource("controldesk://server/info")
+        resource_version = json.loads(resource.contents[0].text)["server_version"]
+        if mode == "2026-07-28":
+            info = tools.meta["io.modelcontextprotocol/serverInfo"]
+            advertised_version = info["version"]
+        else:
+            assert client.server_info is not None
+            advertised_version = client.server_info.version
+        if mode == "auto":
+            assert client.session.initialize_result is None
+            assert client.session.discover_result is not None
+            assert "2026-07-28" in client.session.discover_result.supported_versions
+            assert client.server_capabilities.tools is not None
+            assert client.server_capabilities.resources is not None
+
+    assert advertised_version == resource_version
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_configured_server_version_matches_stdio_identity(mode):
+    import json
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import UNSUPPORTED_PROTOCOL_VERSION
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    env["SERVER_VERSION"] = "1.2.3"
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                with pytest.raises(MCPError) as exc_info:
+                    await session.send_discover("2099-01-01")
+                assert exc_info.value.code == UNSUPPORTED_PROTOCOL_VERSION
+                await session.discover()
+                assert session.initialize_result is None
+            assert session.server_info is not None
+            version = session.server_info.version
+            resource = await session.read_resource("controldesk://server/info")
+
+    assert version == json.loads(resource.contents[0].text)["server_version"] == "1.2.3"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
     ("params", "parameter", "reason"),

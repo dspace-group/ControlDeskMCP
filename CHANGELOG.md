@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Governance and contribution guidance for external collaboration.
 
+### Changed
+
+- `SERVER_VERSION` overrides must be valid semantic versions; invalid values
+  stop server startup.
+
+### Fixed
+
+- MCP initialization and modern discovery now advertise the configured server
+  version consistently with the server-info resource.
+
 ## [0.1.0] - 2026-07-27
 
 ### Added

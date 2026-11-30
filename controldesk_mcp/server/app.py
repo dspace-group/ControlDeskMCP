@@ -85,6 +85,7 @@ _cfg = get_settings()
 
 mcp = MCPServer(
     name="ControlDesk MCP Server",
+    version=_cfg.server_version,
     instructions=(
         "Provides tools to automate dSPACE ControlDesk via COM. "
         "Read the resource `controldesk://server/info` to confirm the server version. "

@@ -219,7 +219,10 @@ process lifetime. The sorted tool list is stable; it does not rely on
 `tools/list_changed` or discovery-triggered registration. The `*_discover` tools
 and domain catalog resources remain optional guides and do not activate tools.
 The project tools include mutating actions, which require appropriate
-authorization.
+authorization. Legacy initialization, modern `server/discover`, and the
+`controldesk://server/info` resource report the same server version, defaulting
+to the package version; `SERVER_VERSION` overrides the advertised value and
+must be a semantic version (an invalid override stops startup).
 
 ## Invocation Logs
 
