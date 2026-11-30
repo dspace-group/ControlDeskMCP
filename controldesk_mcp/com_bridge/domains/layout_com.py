@@ -92,21 +92,21 @@ def _get_layouts(app: Any) -> Any:
 def _get_layout_item(layouts: Any, name: str) -> Any:
     """Return an open IXaLayoutDocument by name, distinguishing absence from COM errors."""
     try:
-        exists = bool(layouts.Contains(name))
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaLayouts", method="Contains") from exc
+        return layouts.Item(name)
+    except Exception as item_exc:
+        try:
+            exists = bool(layouts.Contains(name))
+        except Exception as contains_exc:
+            raise map_com_error(contains_exc, interface="IXaLayouts", method="Contains") from contains_exc
 
-    if not exists:
+        if exists:
+            raise map_com_error(item_exc, interface="IXaLayouts", method="Item") from item_exc
+
         raise BridgePreconditionError(
             f"Layout '{name}' is not open in the active experiment. Call layout_list to see open layouts.",
             error_code="BRIDGE_LAYOUT_NOT_FOUND",
             recovery_hint=("Use layout_list() to enumerate open layout names. Layout names are case-sensitive."),
-        )
-
-    try:
-        return layouts.Item(name)
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaLayouts", method="Item") from exc
+        ) from item_exc
 
 
 # ── layout_list ───────────────────────────────────────────────────────────────
