@@ -147,6 +147,9 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
                 await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
             valid = await session.call_tool("controldesk_app_discover", {})
             invalid = await session.call_tool("controldesk_app_discover", {"unexpected": "sensitive-extra-value"})
+            coerced = await session.call_tool(
+                "controldesk_measurement_query", {"params": {"action": "get_state", "limit": "5"}}
+            )
         stderr.seek(0)
         logs = stderr.read()
 
@@ -158,6 +161,10 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
     assert "unexpected" in invalid.content[0].text
     assert "sensitive-extra-value" not in invalid.content[0].text
     assert json.loads(invalid.content[0].text)["error_code"] == "INVALID_ARGUMENT"
+    assert coerced.is_error
+    coerced_error = json.loads(coerced.content[0].text)
+    assert coerced_error["error_code"] == "INVALID_ARGUMENT"
+    assert coerced_error["detail"].startswith("params.limit:")
 
 
 @pytest.mark.asyncio
@@ -1014,6 +1021,83 @@ async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, mo
     assert "save_all_projects" in text
     assert "boolean" in text.lower()
     quit_service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("arguments", "parameter"),
+    [
+        ({"params": {"dry_run": "false"}}, "params.dry_run"),
+        ({"params": {"dry_run": 0}}, "params.dry_run"),
+        ({"params": '{"dry_run": false}'}, "params"),
+    ],
+)
+async def test_schema_invalid_types_are_not_coerced_into_mutations(mode, arguments, parameter, monkeypatch):
+    import json
+
+    from controldesk_mcp.models.application import AppQuitResult
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock(return_value=AppQuitResult(timestamp_utc="2024-01-01T00:00:00Z"))
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-strict-types")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("app_stop", arguments)
+
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+    assert result.is_error is True
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert payload["retryable"] is False
+    assert payload["detail"].startswith(f"{parameter}:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_strict_validation_accepts_schema_valid_json_values(mode):
+    from enum import Enum
+
+    from pydantic import Field
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Color(str, Enum):
+        RED = "red"
+
+    class Item(ToolInput):
+        name: str = Field(description="Item name, e.g. 'a'.")
+
+    class Params(ToolInput):
+        color: Color = Field(description="Color, e.g. 'red'.")
+        ratio: float = Field(description="Ratio, e.g. 1.5.")
+        label: str | None = Field(default=None, description="Optional label, e.g. 'x'.")
+        items: list[Item] = Field(default_factory=list, description="Items, e.g. [{'name': 'a'}].")
+
+    received = []
+    server = MCPServer(name="strict-valid-values")
+
+    def echo(params: Params) -> str:
+        received.append(params)
+        return "ok"
+
+    server.tool(name="echo")(echo)
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "echo", {"params": {"color": "red", "ratio": 2, "label": None, "items": [{"name": "a"}]}}
+        )
+
+    assert result.is_error is False
+    (params,) = received
+    assert params.color is Color.RED
+    assert params.ratio == 2.0
+    assert params.items[0].name == "a"
 
 
 @pytest.mark.asyncio

@@ -10,6 +10,7 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
 from pydantic import ValidationError
+from pydantic_core import to_json
 
 from controldesk_mcp.models.base import ToolInputValidationError
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -170,9 +171,17 @@ class MCPServer(_MCPServer):
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
-        schema = self._tool_input_schema(name)
-        if schema is None:
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool. Refresh the tool list and select a valid name.")
+        schema = tool.parameters
+        try:
+            # The SDK validates leniently ("false" -> False, JSON strings -> objects);
+            # strict JSON-mode validation enforces the published schema first.
+            tool.fn_metadata.arg_model.model_validate_json(to_json(arguments), strict=True)
+        except ValidationError as exc:
+            record_tool_error("INVALID_ARGUMENT")
+            raise ToolError(_validation_error_envelope(exc, schema).model_dump_json()) from exc
         try:
             return await super().call_tool(name, arguments, context)
         except ToolError as exc:
