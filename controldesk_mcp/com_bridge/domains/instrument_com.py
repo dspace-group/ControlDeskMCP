@@ -979,9 +979,15 @@ def instrument_arrange(
     Returns dict with: action, instrument_names, group_name (for group action).
     """
     active = _get_active_layout(app)
-    instruments = _get_instruments(app)
+    try:
+        instruments = active.Instruments
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaLayoutDocument", method="Instruments") from exc
 
     group_name: str | None = None
+    mutation_attempted = False
+    interface = "IViTopLevelSelection"
+    method = action
 
     try:
         if action == "ungroup":
@@ -991,38 +997,59 @@ def instrument_arrange(
                     "instrument_names must contain the group instrument name for action='ungroup'.",
                 )
             group_instr = _get_instrument_item(instruments, instrument_names[0])
+            interface = "IViInstrumentRoot"
+            method = "Ungroup"
+            prepare_dispatch_method(group_instr, method)
+            mutation_attempted = True
             group_instr.Ungroup()
-        elif action == "group":
-            # Select all instruments, then group
-            for name in instrument_names:
-                instr = _get_instrument_item(instruments, name)
-                instr.SelectMulti()
-            sel = active.Selection
-            group = sel.Group()
-            try:
-                group_name = str(group.Name)
-            except Exception:
-                group_name = None
         else:
-            # Alignment / distribution
-            method_name = _ARRANGE_METHOD_MAP.get(action)
+            method_name = "Group" if action == "group" else _ARRANGE_METHOD_MAP.get(action)
             if method_name is None:
                 raise BridgeOperationError(
                     f"Unknown arrange action '{action}'. "
                     f"Valid values: {list(_ARRANGE_METHOD_MAP.keys()) + ['group', 'ungroup']}",
                 )
-            for name in instrument_names:
-                instr = _get_instrument_item(instruments, name)
-                instr.SelectMulti()
             sel = active.Selection
-            getattr(sel, method_name)()
+            selected_instruments = [_get_instrument_item(instruments, name) for name in instrument_names]
+            for instr in selected_instruments:
+                interface = "IViInstrumentRoot"
+                method = "SelectMulti"
+                prepare_dispatch_method(instr, method)
+                mutation_attempted = True
+                instr.SelectMulti()
+            interface = "IViTopLevelSelection"
+            method = method_name
+            prepare_dispatch_method(sel, method)
+            mutation_attempted = True
+            result = getattr(sel, method)()
+            if action == "group":
+                try:
+                    group_name = str(result.Name)
+                except Exception:
+                    group_name = None
 
         return {
             "action": action,
             "instrument_names": instrument_names,
             "group_name": group_name,
         }
-    except (BridgePreconditionError, BridgeOperationError):
+    except BridgeError as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="arrange",
+                instrument_name=", ".join(instrument_names),
+                interface=interface,
+                method=method,
+            ) from exc
         raise
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="arrange",
+                instrument_name=", ".join(instrument_names),
+                interface=interface,
+                method=method,
+            ) from exc
         raise map_com_error(exc, interface="IViTopLevelSelection", method=action) from exc

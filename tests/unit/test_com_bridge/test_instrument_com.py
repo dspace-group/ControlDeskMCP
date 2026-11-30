@@ -9,6 +9,7 @@ import pytest
 
 from controldesk_mcp.com_bridge.domains.instrument_com import (
     instrument_add,
+    instrument_arrange,
     instrument_configure,
     instrument_connect_signal,
     instrument_disconnect_signal,
@@ -641,6 +642,133 @@ def test_instrument_configure_rejects_invalid_color_before_writing() -> None:
 
     assert caught.value.error_code == "BRIDGE_BAD_INPUT"
     assert instrument.writes == []
+
+
+def test_instrument_arrange_partial_failure_is_non_retryable_unknown_outcome() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    class _Instrument:
+        selected = False
+
+        def SelectMulti(self):  # noqa: N802
+            self.selected = True
+
+    class _Selection:
+        def AlignTop(self):  # noqa: N802
+            raise _ConnectionLostError(-2147417848, "connection lost during arrange")
+
+    instrument = _Instrument()
+    layout = SimpleNamespace(
+        Instruments=SimpleNamespace(Item=lambda _name: instrument),
+        Selection=_Selection(),
+    )
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=layout))
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_arrange(app, ["Plotter1"], "align_top")
+
+    assert caught.value.error_code == "INSTRUMENT_ARRANGE_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
+    assert instrument.selected is True
+
+
+def test_instrument_arrange_resolves_all_names_before_selection() -> None:
+    class _Instrument:
+        selected = False
+
+        def SelectMulti(self):  # noqa: N802
+            self.selected = True
+
+    instrument = _Instrument()
+
+    def item(name):
+        if name == "Plotter1":
+            return instrument
+        raise Exception("missing instrument")
+
+    layout = SimpleNamespace(
+        Instruments=SimpleNamespace(Item=item),
+        Selection=SimpleNamespace(AlignTop=lambda: None),
+    )
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=layout))
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_arrange(app, ["Plotter1", "Missing"], "align_top")
+
+    assert caught.value.error_code == "BRIDGE_INSTRUMENT_NOT_FOUND"
+    assert instrument.selected is False
+
+
+def test_instrument_arrange_uses_one_active_layout_for_selection_and_targets() -> None:
+    class _Instrument:
+        def __init__(self) -> None:
+            self.selected = False
+
+        def SelectMulti(self):  # noqa: N802
+            self.selected = True
+
+    class _Selection:
+        def __init__(self) -> None:
+            self.aligned = False
+
+        def AlignTop(self):  # noqa: N802
+            self.aligned = True
+
+    first_instrument = _Instrument()
+    second_instrument = _Instrument()
+    first_selection = _Selection()
+    second_selection = _Selection()
+    first_layout = SimpleNamespace(
+        Instruments=SimpleNamespace(Item=lambda _name: first_instrument),
+        Selection=first_selection,
+    )
+    second_layout = SimpleNamespace(
+        Instruments=SimpleNamespace(Item=lambda _name: second_instrument),
+        Selection=second_selection,
+    )
+
+    class _LayoutManagement:
+        reads = 0
+
+        @property
+        def ActiveLayout(self):  # noqa: N802
+            self.reads += 1
+            return first_layout if self.reads == 1 else second_layout
+
+    app = SimpleNamespace(LayoutManagement=_LayoutManagement())
+
+    instrument_arrange(app, ["Plotter1"], "align_top")
+
+    assert app.LayoutManagement.reads == 1
+    assert first_instrument.selected is True
+    assert first_selection.aligned is True
+    assert second_instrument.selected is False
+    assert second_selection.aligned is False
+
+
+def test_dynamic_instrument_arrange_invokes_selection_methods_as_methods() -> None:
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    instrument_ole = MagicMock()
+    instrument_ole.GetIDsOfNames.return_value = 1
+    selection_ole = MagicMock()
+    selection_ole.GetIDsOfNames.return_value = 1
+    instrument = dynamic.CDispatch(instrument_ole, build.DispatchItem())
+    selection = dynamic.CDispatch(selection_ole, build.DispatchItem())
+    layout = SimpleNamespace(
+        Instruments=SimpleNamespace(Item=lambda _name: instrument),
+        Selection=selection,
+    )
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=layout))
+
+    result = instrument_arrange(app, ["Plotter1"], "align_top")
+
+    assert result["action"] == "align_top"
+    assert [call.args[2] for call in instrument_ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+    assert [call.args[2] for call in selection_ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
 
 
 def test_dynamic_main_variable_connect_and_disconnect_use_property_putref() -> None:
