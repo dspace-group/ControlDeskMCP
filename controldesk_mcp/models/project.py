@@ -14,16 +14,16 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
     """Reject relative paths and directory-traversal segments."""
     p = Path(v)
     if not p.is_absolute():
-        raise ValueError(f"{field_name} must be an absolute path.")
+        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
     if ".." in p.parts:
-        raise ValueError(f"{field_name} must not contain '..' segments.")
+        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
     return v
 
 

@@ -117,6 +117,7 @@ async def test_malformed_tool_requests_are_protocol_errors(mode, params):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_unknown_and_malformed_requests_over_stdio(mode):
+    import json
     import os
     import sys
     import tempfile
@@ -145,7 +146,7 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
             with pytest.raises(MCPError) as malformed:
                 await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
             valid = await session.call_tool("controldesk_app_discover", {})
-            invalid = await session.call_tool("controldesk_app_discover", {"unexpected": True})
+            invalid = await session.call_tool("controldesk_app_discover", {"unexpected": "sensitive-extra-value"})
         stderr.seek(0)
         logs = stderr.read()
 
@@ -155,6 +156,8 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
     assert not valid.is_error
     assert invalid.is_error
     assert "unexpected" in invalid.content[0].text
+    assert "sensitive-extra-value" not in invalid.content[0].text
+    assert json.loads(invalid.content[0].text)["error_code"] == "INVALID_ARGUMENT"
 
 
 @pytest.mark.asyncio
@@ -170,6 +173,8 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
     ],
 )
 async def test_measurement_invalid_inputs_are_tool_errors(mode, params, parameter, reason, monkeypatch):
+    import json
+
     from controldesk_mcp.services import measurement_service
     from controldesk_mcp.tools.measurement.management import measurement_query
 
@@ -183,9 +188,132 @@ async def test_measurement_invalid_inputs_are_tool_errors(mode, params, paramete
 
     assert result.is_error is True
     text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
-    assert parameter in text
-    assert reason in text
+    payload = json.loads(text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert payload["category"] == "INPUT_VALIDATION"
+    assert payload["retryable"] is False
+    assert parameter in payload["detail"]
+    assert reason in payload["detail"]
     service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_validation_errors_do_not_echo_rejected_values(mode):
+    import json
+
+    from pydantic import field_validator
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Input(ToolInput):
+        value: str
+
+        @field_validator("value")
+        @classmethod
+        def reject_value(cls, value: str) -> str:
+            raise ValueError(f"Rejected secret: {value}")
+
+    server = MCPServer(name="validation-privacy-contract")
+    tool = AsyncMock()
+
+    @server.tool(name="validate")
+    async def validate(params: Input) -> str:
+        await tool(params)
+        return "ok"
+
+    secret = "sensitive-value-123"
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("validate", {"params": {"value": secret}})
+
+    assert result.is_error
+    assert secret not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "value" in payload["detail"]
+    tool.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("key", ["sensitive-map-key", "action"])
+async def test_validation_errors_do_not_echo_mapping_keys(mode, key, monkeypatch):
+    import json
+
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import trigger_manage
+
+    create = AsyncMock()
+    monkeypatch.setattr(measurement_service, "create_trigger_rule", create)
+    server = MCPServer(name="mapping-validation-privacy")
+    server.tool(name="trigger_manage")(trigger_manage)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "trigger_manage",
+            {"params": {"action": "rule_create", "signal_mappings": {key: 123}}},
+        )
+
+    assert result.is_error
+    assert key not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert "signal_mappings" in payload["detail"]
+    assert "string" in payload["detail"].lower()
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_validation_error_identifies_list_element_without_its_value(mode):
+    import json
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Input(ToolInput):
+        values: list[int]
+
+    server = MCPServer(name="list-validation-privacy")
+
+    @server.tool(name="validate")
+    async def validate(params: Input) -> str:
+        return "ok"
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("validate", {"params": {"values": [1, "sensitive-value"]}})
+
+    assert result.is_error
+    assert "sensitive-value" not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert "params.values.1" in payload["detail"]
+    assert "integer" in payload["detail"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_path_validation_preserves_safe_expected_constraint(mode, monkeypatch):
+    import json
+
+    from controldesk_mcp.services import recorder_service
+    from controldesk_mcp.tools.recorder.management import recorder_config_manage
+
+    export = AsyncMock()
+    monkeypatch.setattr(recorder_service, "export_recorder", export)
+    server = MCPServer(name="path-validation-contract")
+    server.tool(name="recorder_config_manage")(recorder_config_manage)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "recorder_config_manage",
+            {"params": {"action": "export", "full_path": "sensitive-relative-path"}},
+        )
+
+    assert result.is_error
+    assert "sensitive-relative-path" not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "full_path" in payload["detail"]
+    assert "absolute path" in payload["detail"]
+    export.assert_not_awaited()
 
 
 @pytest.mark.asyncio

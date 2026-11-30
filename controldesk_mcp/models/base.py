@@ -13,6 +13,10 @@ class ToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ToolInputValidationError(ValueError):
+    """Input validation error whose message contains no supplied values."""
+
+
 class DictModelMixin:
     """Makes Pydantic models subscriptable and dict-like for backward compatibility."""
 

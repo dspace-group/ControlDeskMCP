@@ -11,9 +11,124 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
 from pydantic import ValidationError
 
+from controldesk_mcp.models.base import ToolInputValidationError
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
 from controldesk_mcp.server.observability import record_tool_error
+
+_SAFE_VALIDATION_MESSAGES = frozenset(
+    {
+        "missing",
+        "extra_forbidden",
+        "model_type",
+        "model_attributes_type",
+        "none_required",
+        "bool_type",
+        "bool_parsing",
+        "int_type",
+        "int_parsing",
+        "int_from_float",
+        "int_parsing_size",
+        "float_type",
+        "float_parsing",
+        "finite_number",
+        "string_type",
+        "string_sub_type",
+        "string_unicode",
+        "string_too_short",
+        "string_too_long",
+        "string_pattern_mismatch",
+        "list_type",
+        "tuple_type",
+        "set_type",
+        "dict_type",
+        "enum",
+        "literal_error",
+        "greater_than",
+        "greater_than_equal",
+        "less_than",
+        "less_than_equal",
+        "multiple_of",
+        "too_short",
+        "too_long",
+    }
+)
+
+
+def _schema_variants(schemas: list[dict[str, Any]], definitions: dict[str, Any]) -> list[dict[str, Any]]:
+    variants = []
+    seen: set[int] = set()
+    pending = list(schemas)
+    while pending:
+        schema = pending.pop()
+        if id(schema) in seen:
+            continue
+        seen.add(id(schema))
+        variants.append(schema)
+        reference = schema.get("$ref")
+        if isinstance(reference, str) and reference.startswith("#/$defs/"):
+            target = definitions.get(reference.removeprefix("#/$defs/"))
+            if isinstance(target, dict):
+                pending.append(target)
+        for keyword in ("anyOf", "oneOf", "allOf"):
+            branches = schema.get(keyword, [])
+            if isinstance(branches, list):
+                pending.extend(branch for branch in branches if isinstance(branch, dict))
+    return variants
+
+
+def _validation_location(location: tuple[str | int, ...], error_type: str, schema: dict[str, Any]) -> str:
+    definitions = schema.get("$defs", {})
+    candidates = [schema]
+    parts = []
+    for index, part in enumerate(location):
+        fields = []
+        entries = []
+        for candidate in _schema_variants(candidates, definitions):
+            properties = candidate.get("properties", {})
+            if isinstance(part, str) and isinstance(properties, dict) and part in properties:
+                field = properties[part]
+                if isinstance(field, dict):
+                    fields.append(field)
+            additional = candidate.get("additionalProperties")
+            if isinstance(part, str) and candidate.get("type") == "object" and isinstance(additional, dict):
+                entries.append(additional)
+            items = candidate.get("items")
+            if isinstance(part, int) and isinstance(items, dict):
+                entries.append(items)
+        if entries:
+            parts.append(str(part) if isinstance(part, int) else "<entry>")
+            candidates = entries
+        elif fields:
+            parts.append(str(part))
+            candidates = fields
+        elif error_type == "extra_forbidden" and index == len(location) - 1:
+            parts.append(str(part))
+        else:
+            parts.append("<value>")
+    return ".".join(parts) or "<arguments>"
+
+
+def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -> ErrorEnvelope:
+    details = []
+    for item in error.errors(include_input=False, include_url=False):
+        location = _validation_location(item["loc"], item["type"], schema)
+        cause = item.get("ctx", {}).get("error")
+        if item["type"] in _SAFE_VALIDATION_MESSAGES:
+            reason = item["msg"]
+        elif isinstance(cause, ToolInputValidationError):
+            reason = str(cause)
+        else:
+            reason = "Invalid value; consult the tool input schema."
+        details.append(f"{location}: {reason}")
+    return ErrorEnvelope(
+        error_code="INVALID_ARGUMENT",
+        category="INPUT_VALIDATION",
+        message="Tool input validation failed.",
+        detail="; ".join(details),
+        retryable=False,
+        recovery_hint="Correct the named parameters using the tool's input schema before retrying.",
+    )
 
 
 def _raise_error_envelope(result: Any) -> Any:
@@ -51,7 +166,8 @@ class MCPServer(_MCPServer):
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
-        if self._tool_input_schema(name) is None:
+        schema = self._tool_input_schema(name)
+        if schema is None:
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool. Refresh the tool list and select a valid name.")
         try:
             return await super().call_tool(name, arguments, context)
@@ -60,6 +176,8 @@ class MCPServer(_MCPServer):
                 record_tool_error("INTERNAL_ERROR")
             elif isinstance(exc.__cause__, ValidationError):
                 record_tool_error("INVALID_ARGUMENT")
+                error = _validation_error_envelope(exc.__cause__, schema)
+                raise ToolError(error.model_dump_json()) from exc.__cause__
             else:
                 record_tool_error("TOOL_ERROR")
             raise

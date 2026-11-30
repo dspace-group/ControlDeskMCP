@@ -146,7 +146,9 @@ Unknown tool names and malformed tool-call requests instead return a JSON-RPC
 `-32602` error; refresh the tool list and correct the request before retrying.
 Tool arguments must match the published schema: place tool-specific fields
 inside `params`, and do not send unknown fields at either level. Invalid
-arguments are rejected before the tool executes.
+arguments are rejected before the tool executes with a non-retryable
+`INVALID_ARGUMENT` error that identifies the affected fields. Rejected values
+and mapping keys are omitted; unknown parameter names are reported.
 
 The start/attach tool's `force_version_switch` can quit a different ControlDesk
 instance only when this MCP server is connected to it. When disconnected, the
