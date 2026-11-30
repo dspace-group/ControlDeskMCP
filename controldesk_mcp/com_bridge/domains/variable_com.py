@@ -264,6 +264,38 @@ def _variable_type_str(var: Any) -> str:
         return str(raw)
 
 
+_READ_TYPE_FOR_VARIABLE_TYPE: dict[str, str] = {
+    "Parameter": "scalar",
+    "Measurement": "scalar",
+    "Calculated": "scalar",
+    "Curve": "curve",
+    "Map": "map",
+    "String": "string",
+    "ValueBlock": "array_element",
+    "MeasurementArray": "array_element",
+}
+
+
+def _require_variable_type(var: Any, expected: str, target: str) -> None:
+    """Reject a known variable type that differs from *expected*; unknown types fall through to COM."""
+    actual = _variable_type_str(var)
+    if actual == expected or actual not in _VARIABLE_TYPE_NAME.values():
+        return
+    suggestion = _READ_TYPE_FOR_VARIABLE_TYPE.get(actual)
+    hint = (
+        f"Use read_type/action '{suggestion}' for {actual} variables."
+        if suggestion
+        else f"{actual} variables cannot be accessed as {expected}."
+    )
+    if suggestion == "array_element":
+        hint += " List element paths with variable_list(action='list_array_elements')."
+    raise BridgePreconditionError(
+        f"Variable '{target}' is a {actual}, not a {expected}.",
+        error_code="VARIABLE_TYPE_MISMATCH",
+        recovery_hint=hint,
+    )
+
+
 def _com_bool(value: Any) -> bool | None:
     """Convert a COM Boolean without treating unexpected values as false."""
     if isinstance(value, bool):
@@ -654,6 +686,7 @@ def read_curve_variable(app: Any, variable_name: str, value_format: str = "Conve
     """Read axis and function values from a 1-D curve variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_variable_type(var, "Curve", variable_name)
     try:
         axis = var.Axis
         func_vals = var.FunctionValues
@@ -711,6 +744,7 @@ def write_curve_variable(
     """Write function values (and optionally axis) to a 1-D curve variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_variable_type(var, "Curve", variable_name)
     _require_writable_variable(app, var, variable_name)
     try:
         func_vals = var.FunctionValues
@@ -757,6 +791,7 @@ def read_map_variable(app: Any, variable_name: str, value_format: str = "Convert
     """Read X axis, Y axis, and 2-D function matrix from a map variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_variable_type(var, "Map", variable_name)
     try:
         x_axis = var.XAxis
         y_axis = var.YAxis
@@ -842,6 +877,7 @@ def write_map_variable(
     """Write function matrix (and optionally axes) to a 2-D map variable."""
     variables = _get_active_variables(app)
     var = _lookup_variable(variables, variable_name, None)
+    _require_variable_type(var, "Map", variable_name)
     _require_writable_variable(app, var, variable_name)
     try:
         func_vals = var.FunctionValues
@@ -946,7 +982,7 @@ def list_array_elements(app: Any, variable_name: str) -> dict[str, Any]:
     return {
         "variable_name": variable_name,
         "variable_type": _variable_type_str(var),
-        "total_elements": count,
+        "total_count": count,
         "elements": elements,
     }
 

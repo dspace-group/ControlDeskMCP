@@ -592,6 +592,35 @@ class TestWriteMapVariable:
         assert result["timestamp_utc"].endswith("Z")
 
 
+class TestCurveMapTypeGuard:
+    @pytest.mark.parametrize(
+        ("operation", "var_type", "expected_hint"),
+        [
+            (lambda app: read_curve_variable(app, "Block"), "ValueBlock", "array_element"),
+            (lambda app: read_map_variable(app, "Block"), "Parameter", "scalar"),
+            (lambda app: write_curve_variable(app, "Block", [1.0]), "Map", "'map'"),
+            (lambda app: write_map_variable(app, "Block", [[1.0]]), "ValueBlock", "list_array_elements"),
+        ],
+    )
+    def test_rejects_known_mismatched_type_before_value_access(self, operation, var_type, expected_hint) -> None:
+        var = _make_variable("Block", var_type=var_type)
+        app = _make_app_with_variables([var])
+        with pytest.raises(BridgePreconditionError) as exc_info:
+            operation(app)
+        assert exc_info.value.error_code == "VARIABLE_TYPE_MISMATCH"
+        assert exc_info.value.retryable is False
+        assert expected_hint in exc_info.value.recovery_hint
+        assert "Axis" not in var.__dict__["_mock_children"]
+        assert "XAxis" not in var.__dict__["_mock_children"]
+        assert "FunctionValues" not in var.__dict__["_mock_children"]
+
+    def test_unknown_type_falls_through_to_com(self) -> None:
+        var = _make_curve_variable("FuelCurve")
+        type(var).Type = PropertyMock(side_effect=Exception("Type unavailable"))
+        app = _make_app_with_variables([var])
+        assert read_curve_variable(app, "FuelCurve")["axis"]["size"] == 3
+
+
 # ── list_array_elements ───────────────────────────────────────────────────────
 
 
@@ -634,10 +663,17 @@ class TestListArrayElements:
         var = _make_array_variable("ParamVector", count=3)
         app = _make_app_with_variables([var])
         result = list_array_elements(app, "ParamVector")
-        assert result["total_elements"] == 3
+        assert result["total_count"] == 3
         assert len(result["elements"]) == 3
         assert result["elements"][0]["index"] == 0
         assert result["elements"][0]["path"] == "XCP()://ParamVector[0]"
+
+    def test_result_validates_against_output_model(self) -> None:
+        from controldesk_mcp.models.variable import VariableListArrayElementsResult
+
+        app = _make_app_with_variables([_make_array_variable("ParamVector", count=2)])
+        result = VariableListArrayElementsResult(**list_array_elements(app, "ParamVector"))
+        assert result.total_count == 2
 
     def test_raises_precondition_for_missing_variable(self) -> None:
         app = _make_app_with_variables([])
