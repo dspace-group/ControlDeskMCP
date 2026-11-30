@@ -88,12 +88,14 @@ from controldesk_mcp.services import calibration_service
         "connected ECUs and enables live reading and writing of calibration parameters on "
         "the working page. "
         "Check platform connection and calibration states before starting; use "
-        "calibration_query(action='get_state') for the global state. If global calibration is "
-        "already running, another start is still attempted and may affect other platforms; do not retry automatically. "
+        "calibration_query(action='get_state') for the global state. If calibration is already started "
+        "globally and on every platform, the start is skipped and already_started=true is returned. "
+        "Otherwise a start is attempted for all platforms even if the global state is started; "
+        "do not retry automatically. "
         "A start can affect all platforms, at least one platform, or none; inspect start_result "
         "and warnings, and query platform states before retrying. "
-        "Dry-run queries calibration state; it does not verify individual platform readiness "
-        "or guarantee a successful start."
+        "Dry-run reports the global and per-platform calibration states; it does not verify "
+        "platform readiness or guarantee a successful start."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),

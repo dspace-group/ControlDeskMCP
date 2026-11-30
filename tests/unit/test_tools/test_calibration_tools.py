@@ -114,6 +114,7 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     from controldesk_mcp.server.app import mcp
 
     mgmt = MagicMock()
+    mgmt.State = 0
     mgmt.StartOnlineCalibration.return_value = raw_result
     app = SimpleNamespace(CalibrationManagement=mgmt)
     connection = SimpleNamespace(get_app=lambda: app)
@@ -134,6 +135,7 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
     result = response.structured_content["result"]
     assert result["started"] is started
     assert result["start_result"] == start_result
+    assert result["already_started"] is False
     assert result["warnings"]
 
 
@@ -189,7 +191,7 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
         payload = response.structured_content["result"]
         if case == "preview":
             assert payload["would_execute"] is True
-            assert "other platforms" in payload["message"]
+            assert "platform states could not be read" in payload["message"]
             mgmt.StartOnlineCalibration.assert_not_called()
         else:
             assert payload["stopped"] is True

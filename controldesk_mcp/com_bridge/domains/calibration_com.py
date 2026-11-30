@@ -57,12 +57,63 @@ def _call_online_calibration(mgmt: Any, method: str) -> Any:
 # ── Tool 1: calibration_start ────────────────────────────────────────────────────
 
 
+_PLATFORM_CALIBRATION_STATES = {0: "Stopped", 1: "Started"}
+
+
+def _platform_calibration_states(app: Any) -> list[dict[str, Any]] | None:
+    """Return per-platform calibration states, or None if the platforms cannot be enumerated."""
+    try:
+        platforms = app.ActiveExperiment.Platforms
+        count = int(platforms.Count)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("Cannot enumerate platforms for calibration state: %s", exc)
+        return None
+    states = []
+    for index in range(count):
+        name, state = None, "Unknown"
+        try:
+            platform = platforms.Item(index)
+            name = str(platform.Name)
+            raw = platform.CalibrationState
+            if isinstance(raw, int) and not isinstance(raw, bool):
+                state = _PLATFORM_CALIBRATION_STATES.get(raw, "Unknown")
+        except Exception as exc:  # noqa: BLE001
+            _log.warning("Cannot read calibration state of platform %s: %s", name or index, exc)
+        states.append({"platform_name": name, "calibration_state": state})
+    return states
+
+
+def calibration_start_check(app: Any) -> dict[str, Any]:
+    """Read the state that decides whether calibration_start calls StartOnlineCalibration.
+
+    Per-platform states are read only when the global state is started, because ControlDesk
+    can report a global start while individual platforms remain stopped.
+    """
+    mgmt = _current_calibration_management(app)
+    global_started = _online_state(mgmt) == 1
+    platforms = _platform_calibration_states(app) if global_started else None
+    already_started = (
+        global_started and bool(platforms) and all(p["calibration_state"] == "Started" for p in platforms or [])
+    )
+    return {
+        "calibration_state": "Started" if global_started else "Stopped",
+        "platforms": platforms,
+        "already_started": already_started,
+    }
+
+
 def calibration_start(app: Any) -> dict[str, Any]:
     """Start online calibration on all connected platforms.
 
+    Does not call StartOnlineCalibration when calibration is confirmed started globally
+    and on every platform in the active experiment.
+
     Returns: dict with the reported start outcome and any warnings
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeOperationError on COM error or an unknown global state
     """
+    check = calibration_start_check(app)
+    if check["already_started"]:
+        return {"started": False, "start_result": None, "already_started": True, "warnings": []}
     mgmt = _current_calibration_management(app)
     raw_result = _call_online_calibration(mgmt, "StartOnlineCalibration")
 
@@ -85,6 +136,7 @@ def calibration_start(app: Any) -> dict[str, Any]:
     return {
         "started": None if start_result is None else start_result != "NoChange",
         "start_result": start_result,
+        "already_started": False,
         "warnings": warnings,
     }
 

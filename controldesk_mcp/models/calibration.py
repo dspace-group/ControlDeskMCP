@@ -140,7 +140,14 @@ class CalibrationStartResult(DictModelMixin, BaseModel):
     )
     start_result: Literal["All", "AtLeastOne", "NoChange"] | None = Field(
         default=None,
-        description="The COM start outcome, or null if unrecognized.",
+        description="The COM start outcome, or null if unrecognized or not attempted.",
+    )
+    already_started: bool = Field(
+        default=False,
+        description=(
+            "True when calibration was already started globally and on every platform, "
+            "so StartOnlineCalibration was not called."
+        ),
     )
     warnings: list[str] = Field(default_factory=list, description="Partial or uncertain outcome guidance.")
 

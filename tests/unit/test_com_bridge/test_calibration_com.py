@@ -15,7 +15,7 @@ from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError,
 # ── Fixtures ──────────────────────────────────────────────────────────────────
 
 
-def _make_app() -> MagicMock:
+def _make_app(platform_states: tuple[object, ...] = ()) -> MagicMock:
     """Return a minimal mock ControlDesk COM app."""
     app = MagicMock()
     # CalibrationManagement (and ProposedCalibration hangs off it)
@@ -28,7 +28,23 @@ def _make_app() -> MagicMock:
     proposed.Start.side_effect = lambda: setattr(proposed, "State", 0)
     proposed.Stop.side_effect = lambda: setattr(proposed, "State", 1)
     app.CalibrationManagement = mgmt
+    _set_platform_states(app, platform_states)
     return app
+
+
+def _set_platform_states(app: MagicMock, states: tuple[object, ...]) -> None:
+    platforms = []
+    for index, state in enumerate(states):
+        platform = MagicMock()
+        platform.Name = f"Platform{index}"
+        if isinstance(state, Exception):
+            type(platform).CalibrationState = PropertyMock(side_effect=state)
+        else:
+            platform.CalibrationState = state
+        platforms.append(platform)
+    collection = app.ActiveExperiment.Platforms
+    collection.Count = len(platforms)
+    collection.Item.side_effect = platforms.__getitem__
 
 
 # ── calibration_start ─────────────────────────────────────────────────────────
@@ -78,6 +94,76 @@ class TestCalibrationStart:
         assert caught.value.hresult == 0x80010108
         assert caught.value.retryable is False
         assert "state" in caught.value.recovery_hint.lower()
+
+    def test_skips_start_when_every_platform_is_started(self) -> None:
+        app = _make_app(platform_states=(1, 1))
+
+        result = cal_com.calibration_start(app)
+
+        assert result == {"started": False, "start_result": None, "already_started": True, "warnings": []}
+        app.CalibrationManagement.StartOnlineCalibration.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("global_state", "platform_states"),
+        [
+            (0, (1, 1)),
+            (1, ()),
+            (1, (1, 0)),
+            (1, (1, None)),
+            (1, (1, Exception(-2147352567, "Exception occurred"))),
+        ],
+    )
+    def test_attempts_start_unless_every_platform_is_confirmed_started(
+        self, global_state: int, platform_states: tuple[object, ...]
+    ) -> None:
+        app = _make_app(platform_states=platform_states)
+        app.CalibrationManagement.State = global_state
+
+        result = cal_com.calibration_start(app)
+
+        assert result["already_started"] is False
+        app.CalibrationManagement.StartOnlineCalibration.assert_called_once()
+
+    def test_attempts_start_when_platforms_cannot_be_enumerated(self) -> None:
+        app = _make_app()
+        type(app.ActiveExperiment.Platforms).Count = PropertyMock(side_effect=Exception(-2147417848, "gone"))
+
+        check = cal_com.calibration_start_check(app)
+        cal_com.calibration_start(app)
+
+        assert check == {"calibration_state": "Started", "platforms": None, "already_started": False}
+        app.CalibrationManagement.StartOnlineCalibration.assert_called_once()
+
+    @pytest.mark.parametrize("state", [None, 2, Exception(-2147417848, "COM disconnected")])
+    def test_unknown_global_state_does_not_start(self, state: object) -> None:
+        app = _make_app(platform_states=(1,))
+        if isinstance(state, Exception):
+            type(app.CalibrationManagement).State = PropertyMock(side_effect=state)
+        else:
+            app.CalibrationManagement.State = state
+
+        with pytest.raises(BridgeError):
+            cal_com.calibration_start(app)
+
+        app.CalibrationManagement.StartOnlineCalibration.assert_not_called()
+
+    def test_check_reports_platform_states(self) -> None:
+        app = _make_app(platform_states=(1, 0, Exception(-2147352567, "Exception occurred")))
+
+        check = cal_com.calibration_start_check(app)
+
+        assert check["already_started"] is False
+        assert [p["calibration_state"] for p in check["platforms"]] == ["Started", "Stopped", "Unknown"]
+        assert check["platforms"][2]["platform_name"] == "Platform2"
+
+    def test_check_does_not_read_platforms_when_globally_stopped(self) -> None:
+        app = _make_app(platform_states=(1,))
+        app.CalibrationManagement.State = 0
+
+        check = cal_com.calibration_start_check(app)
+
+        assert check == {"calibration_state": "Stopped", "platforms": None, "already_started": False}
+        app.ActiveExperiment.Platforms.Item.assert_not_called()
 
 
 # ── calibration_stop ──────────────────────────────────────────────────────────
