@@ -133,6 +133,25 @@ def _unknown_instrument_mutation_outcome(exc: Exception, *, operation: str) -> B
     return error
 
 
+def _unknown_instrument_lifecycle_outcome(
+    exc: Exception,
+    *,
+    operation: str,
+    instrument_name: str,
+    interface: str,
+    method: str,
+) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface=interface, method=method)
+    error = BridgeOperationError(
+        f"Instrument {operation} did not return a confirmed result; '{instrument_name}' may have changed: {mapped}",
+        error_code=f"INSTRUMENT_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the active layout before retrying the operation.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
 def _is_opaque_com_string(value: str | None) -> bool:
     if not value:
         return False
@@ -435,7 +454,10 @@ def instrument_add(
     Returns dict with: instrument_name, instrument_type, x, y, width, height.
     """
     instruments = _get_instruments(app)
+    mutation_attempted = False
     try:
+        prepare_dispatch_method(instruments, "Add")
+        mutation_attempted = True
         instruments.Add(instrument_type, instrument_name, x, y, width, height)
         return {
             "instrument_name": instrument_name,
@@ -445,7 +467,17 @@ def instrument_add(
             "width": width,
             "height": height,
         }
+    except BridgeError:
+        raise
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="add",
+                instrument_name=instrument_name,
+                interface="IViTopLevelInstruments",
+                method="Add",
+            ) from exc
         raise map_com_error(exc, interface="IViTopLevelInstruments", method="Add") from exc
 
 
@@ -468,18 +500,15 @@ def instrument_remove(app: Any, instrument_name: str) -> dict[str, Any]:
     except BridgeError:
         raise
     except Exception as exc:
-        mapped = map_com_error(exc, interface="IViInstrumentRoot", method="Delete")
         if mutation_attempted:
-            error = BridgeOperationError(
-                f"Instrument removal did not return a confirmed result; '{instrument_name}' may have been removed: "
-                f"{mapped}",
-                error_code="INSTRUMENT_REMOVE_OUTCOME_UNKNOWN",
-                recovery_hint="Inspect the active layout before retrying the removal.",
-                hresult=mapped.hresult,
-            )
-            error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
-            raise error from exc
-        raise mapped from exc
+            raise _unknown_instrument_lifecycle_outcome(
+                exc,
+                operation="remove",
+                instrument_name=instrument_name,
+                interface="IViInstrumentRoot",
+                method="Delete",
+            ) from exc
+        raise map_com_error(exc, interface="IViInstrumentRoot", method="Delete") from exc
 
 
 # ── instrument_get_info ────────────────────────────────────────────────────────

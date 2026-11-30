@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 from controldesk_mcp.com_bridge.domains.instrument_com import (
+    instrument_add,
     instrument_connect_signal,
     instrument_disconnect_signal,
     instrument_get_info,
@@ -476,6 +477,39 @@ def _dynamic_add_collection(value):
 def _app_with_instrument(instrument):
     instruments = SimpleNamespace(Item=lambda _name: instrument)
     return SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+
+def test_dynamic_instrument_add_invokes_add_as_method() -> None:
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+    instruments = dynamic.CDispatch(ole, build.DispatchItem())
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    result = instrument_add(app, "Time Plotter", "Plotter1", 10, 20, 300, 200)
+
+    assert result["instrument_name"] == "Plotter1"
+    assert [call.args[2] for call in ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+
+
+def test_instrument_add_failure_after_call_is_non_retryable_unknown_outcome() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    instruments = SimpleNamespace(
+        Add=MagicMock(side_effect=_ConnectionLostError(-2147417848, "connection lost after add"))
+    )
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    with pytest.raises(BridgeError) as caught:
+        instrument_add(app, "Time Plotter", "Plotter1", 10, 20, 300, 200)
+
+    assert caught.value.error_code == "INSTRUMENT_ADD_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80010108
+    instruments.Add.assert_called_once()
 
 
 def test_dynamic_instrument_remove_invokes_delete_as_method() -> None:
