@@ -304,7 +304,7 @@ async def instrument_disconnect_signal(
             axis_index,
         )
         return InstrumentDisconnectSignalResult(
-            disconnected=True,
+            disconnected=result["disconnected"],
             instrument_name=result["instrument_name"],
             variable_path=result["variable_path"],
             timestamp_utc=_now_utc(),

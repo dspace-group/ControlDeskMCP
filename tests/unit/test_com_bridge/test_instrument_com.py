@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock
 
-from controldesk_mcp.com_bridge.domains.instrument_com import instrument_get_info, instrument_list
+import pytest
+
+from controldesk_mcp.com_bridge.domains.instrument_com import (
+    instrument_connect_signal,
+    instrument_disconnect_signal,
+    instrument_get_info,
+    instrument_list,
+)
+from controldesk_mcp.com_bridge.errors import BridgeError
 
 
 class _OpaqueMainVariableWithPath:
@@ -145,3 +154,187 @@ def test_instrument_get_info_emits_unresolved_sentinel_for_opaque_mainvariable()
     assert len(result["signal_connections"]) == 1
     assert result["signal_connections"][0]["variable_path"] == "<unresolved>"
     assert result["signal_connections"][0]["variable_path_unavailable_reason"] == "opaque_main_variable"
+
+
+def test_targeted_disconnect_does_not_clear_a_different_main_variable() -> None:
+    class _Instrument:
+        TypeString = "Knob"
+
+        def __init__(self) -> None:
+            self._main_variable = "Platform://signal_B"
+
+        @property
+        def MainVariable(self) -> str:  # noqa: N802
+            return self._main_variable
+
+        @MainVariable.setter
+        def MainVariable(self, value: str) -> None:  # noqa: N802
+            self._main_variable = value
+
+    instrument = _Instrument()
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    layout = SimpleNamespace(Instruments=instruments)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=layout))
+
+    result = instrument_disconnect_signal(
+        app,
+        instrument_name="Knob1",
+        variable_path="Platform://signal_A",
+        axis_index=0,
+    )
+
+    assert instrument.MainVariable == "Platform://signal_B"
+    assert result["disconnected"] is False
+
+
+def test_disconnect_without_path_clears_main_variable() -> None:
+    class _Instrument:
+        TypeString = "Knob"
+        MainVariable = "Platform://signal_B"
+
+    instrument = _Instrument()
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    layout = SimpleNamespace(Instruments=instruments)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=layout))
+
+    result = instrument_disconnect_signal(app, "Knob1", None, 0)
+
+    assert instrument.MainVariable == ""
+    assert result["disconnected"] is True
+
+
+def test_clear_all_disconnect_does_not_require_readable_current_path() -> None:
+    class _Instrument:
+        TypeString = "Knob"
+
+        def __init__(self) -> None:
+            self.written_value = None
+
+        @property
+        def MainVariable(self):  # noqa: N802
+            raise Exception("current value unavailable")
+
+        @MainVariable.setter
+        def MainVariable(self, value) -> None:  # noqa: N802
+            self.written_value = value
+
+    instrument = _Instrument()
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    result = instrument_disconnect_signal(app, "Knob1", None, 0)
+
+    assert instrument.written_value == ""
+    assert result["disconnected"] is True
+
+
+def test_targeted_plotter_disconnect_fails_closed_for_unreadable_signal_path() -> None:
+    class _Signal:
+        @property
+        def MainVariable(self):  # noqa: N802
+            raise Exception("unavailable")
+
+        def Remove(self) -> None:  # noqa: N802
+            raise AssertionError("an unknown signal must not be removed")
+
+    signal = _Signal()
+    signals = SimpleNamespace(Count=1, Item=lambda _index: signal)
+    axis = SimpleNamespace(Signals=signals)
+    y_axes = SimpleNamespace(Count=1, Item=lambda _index: axis)
+    instrument = SimpleNamespace(
+        TypeString="Time Plotter",
+        ActivePlot=SimpleNamespace(YAxes=y_axes),
+    )
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    with pytest.raises(BridgeError) as error:
+        instrument_disconnect_signal(app, "Plotter1", "Platform://signal_A", 0)
+
+    assert error.value.error_code == "INSTRUMENT_SIGNAL_STATE_UNKNOWN"
+    assert error.value.retryable is False
+
+
+def test_targeted_plotter_disconnect_does_not_remove_a_different_path() -> None:
+    class _Signal:
+        MainVariable = "Platform://signal_B"
+
+        def __init__(self) -> None:
+            self.removed = False
+
+        def Remove(self) -> None:  # noqa: N802
+            self.removed = True
+
+    signal = _Signal()
+    signals = SimpleNamespace(Count=1, Item=lambda _index: signal)
+    axis = SimpleNamespace(Signals=signals)
+    y_axes = SimpleNamespace(Count=1, Item=lambda _index: axis)
+    instrument = SimpleNamespace(
+        TypeString="Time Plotter",
+        ActivePlot=SimpleNamespace(YAxes=y_axes),
+    )
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    result = instrument_disconnect_signal(app, "Plotter1", "Platform://signal_A", 0)
+
+    assert signal.removed is False
+    assert result["disconnected"] is False
+
+
+def test_disconnect_failure_after_remove_attempt_is_non_retryable() -> None:
+    class _Signal:
+        MainVariable = "Platform://signal_A"
+
+        def Remove(self) -> None:  # noqa: N802
+            raise RuntimeError(-2147417848, "connection lost during removal")
+
+    signal = _Signal()
+    signals = SimpleNamespace(Count=1, Item=lambda _index: signal)
+    axis = SimpleNamespace(Signals=signals)
+    y_axes = SimpleNamespace(Count=1, Item=lambda _index: axis)
+    instrument = SimpleNamespace(
+        TypeString="Time Plotter",
+        ActivePlot=SimpleNamespace(YAxes=y_axes),
+    )
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    with pytest.raises(BridgeError) as error:
+        instrument_disconnect_signal(app, "Plotter1", "Platform://signal_A", 0)
+
+    assert error.value.error_code == "INSTRUMENT_DISCONNECT_OUTCOME_UNKNOWN"
+    assert error.value.retryable is False
+    assert error.value.hresult == 0x80010108
+
+
+def test_partial_plotter_connect_failure_is_non_retryable() -> None:
+    class _ConnectionLostError(Exception):
+        pass
+
+    def add_signal() -> None:
+        raise _ConnectionLostError(-2147417848, "connection lost after axis was created")
+
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    instrument = SimpleNamespace(
+        TypeString="Time Plotter",
+        ActivePlot=SimpleNamespace(
+            YAxes=SimpleNamespace(
+                Add=lambda: SimpleNamespace(Signals=SimpleNamespace(Add=add_signal)),
+            )
+        ),
+    )
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+
+    with pytest.raises(BridgeError) as error:
+        instrument_connect_signal(
+            app,
+            instrument_name="Plotter1",
+            variable_path="Platform://signal_A",
+            signal_color=None,
+            axis_index=0,
+        )
+
+    assert error.value.error_code == "INSTRUMENT_CONNECT_OUTCOME_UNKNOWN"
+    assert error.value.retryable is False
+    assert error.value.hresult == 0x80010108

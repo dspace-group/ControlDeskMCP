@@ -57,7 +57,7 @@ from __future__ import annotations
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 # ── Plotter signal COM interface helper ───────────────────────────────────────
 # Some signal auto-dispatch classes do not expose MainVariable directly.
@@ -79,6 +79,56 @@ def _get_main_variable(signal_obj: Any) -> Any:
         return signal_obj._oleobj_.Invoke(dispid, 0, pythoncom.INVOKE_PROPERTYGET, 1)
     except Exception:
         return None
+
+
+def _get_main_variable_for_disconnect(signal_obj: Any) -> Any:
+    """Read MainVariable without hiding failures before a targeted disconnect."""
+    try:
+        return signal_obj.MainVariable
+    except Exception:
+        pass
+
+    try:
+        import pythoncom  # noqa: PLC0415
+
+        dispid = signal_obj._oleobj_.GetIDsOfNames("MainVariable")
+        return signal_obj._oleobj_.Invoke(dispid, 0, pythoncom.INVOKE_PROPERTYGET, 1)
+    except Exception as exc:
+        raise BridgeOperationError(
+            "Cannot safely identify the current signal connection.",
+            error_code="INSTRUMENT_SIGNAL_STATE_UNKNOWN",
+            recovery_hint="Inspect the instrument's signal connections before retrying.",
+        ) from exc
+
+
+def _disconnect_signal_path(main_variable: Any) -> str | None:
+    """Return a known signal path, None for a known empty value, or fail closed."""
+    if main_variable is None or (isinstance(main_variable, str) and not main_variable.strip()):
+        return None
+
+    path, _, unavailable_reason = _extract_variable_path(main_variable)
+    if path:
+        return path
+    if unavailable_reason is None:
+        return None
+    raise BridgeOperationError(
+        "Cannot safely identify the current signal connection.",
+        error_code="INSTRUMENT_SIGNAL_STATE_UNKNOWN",
+        recovery_hint="Inspect the instrument's signal connections before retrying.",
+    )
+
+
+def _unknown_instrument_mutation_outcome(exc: Exception, *, operation: str) -> BridgeOperationError:
+    method = f"{operation}_signal"
+    mapped = map_com_error(exc, interface="IViConnectableInstrument", method=method)
+    error = BridgeOperationError(
+        f"Signal {method} did not return a confirmed result; the instrument state may have changed: {mapped}",
+        error_code=f"INSTRUMENT_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the instrument's signal connections before retrying.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
 
 
 def _safe_str(value: Any) -> str | None:
@@ -604,13 +654,16 @@ def instrument_connect_signal(
         raise map_com_error(exc, interface="IViInstrumentRoot", method="TypeString") from exc
 
     signal_mode = _resolve_signal_mode(type_string)
+    mutation_attempted = False
 
     try:
         if signal_mode == "main_variable":
+            mutation_attempted = True
             instr.MainVariable = variable_path
         elif signal_mode == "plotter_signal":
             # Always add a new Y-axis and signal (confirmed correct API pattern)
             plot = instr.ActivePlot
+            mutation_attempted = True
             y_axis = plot.YAxes.Add()
             sig = y_axis.Signals.Add()
             sig.MainVariable = variable_path
@@ -620,9 +673,11 @@ def instrument_connect_signal(
                 except Exception:
                     pass
         elif signal_mode == "array_row":
+            mutation_attempted = True
             row = instr.Rows.Add()
             row.MainVariable = variable_path
         elif signal_mode == "sub_instrument":
+            mutation_attempted = True
             instr.SubInstruments.Add()
             instr.ActiveSubInstrument.MainVariable = variable_path
 
@@ -633,6 +688,8 @@ def instrument_connect_signal(
             "connection_mode": signal_mode,
         }
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_mutation_outcome(exc, operation="connect") from exc
         raise map_com_error(exc, interface="IViConnectableInstrument", method="connect_signal") from exc
 
 
@@ -659,10 +716,19 @@ def instrument_disconnect_signal(
         raise map_com_error(exc, interface="IViInstrumentRoot", method="TypeString") from exc
 
     signal_mode = _resolve_signal_mode(type_string)
+    mutation_attempted = False
+    disconnected = False
 
     try:
         if signal_mode == "main_variable":
-            instr.MainVariable = ""
+            if variable_path is None:
+                mutation_attempted = True
+                instr.MainVariable = ""
+                disconnected = True
+            elif _disconnect_signal_path(instr.MainVariable) == variable_path:
+                mutation_attempted = True
+                instr.MainVariable = ""
+                disconnected = True
         elif signal_mode == "plotter_signal":
             plot = instr.ActivePlot
             y_axes = plot.YAxes
@@ -672,7 +738,9 @@ def instrument_disconnect_signal(
                     axis = y_axes.Item(ai)
                     sigs = axis.Signals
                     for _ in range(int(sigs.Count)):
+                        mutation_attempted = True
                         sigs.Item(0).Remove()
+                        disconnected = True
             else:
                 # Remove specific signal matching variable_path
                 if int(y_axes.Count) > axis_index:
@@ -680,27 +748,50 @@ def instrument_disconnect_signal(
                     sigs = axis.Signals
                     for si in range(int(sigs.Count)):
                         sig = sigs.Item(si)
-                        current_main_variable = _get_main_variable(sig)
-                        current_path, _, _ = _extract_variable_path(current_main_variable)
+                        current_main_variable = _get_main_variable_for_disconnect(sig)
+                        current_path = _disconnect_signal_path(current_main_variable)
                         if current_path == variable_path:
+                            mutation_attempted = True
                             sig.Remove()
+                            disconnected = True
                             break
         elif signal_mode == "array_row":
             rows = instr.Rows
             if variable_path is None:
                 for _ in range(int(rows.Count)):
+                    mutation_attempted = True
                     rows.Item(0).Remove()
+                    disconnected = True
             else:
                 for ri in range(int(rows.Count)):
                     row = rows.Item(ri)
-                    if str(row.MainVariable) == variable_path:
+                    current_path = _disconnect_signal_path(row.MainVariable)
+                    if current_path == variable_path:
+                        mutation_attempted = True
                         row.Remove()
+                        disconnected = True
                         break
         elif signal_mode == "sub_instrument":
-            instr.ActiveSubInstrument.MainVariable = ""
+            sub_instrument = instr.ActiveSubInstrument
+            if variable_path is None:
+                mutation_attempted = True
+                sub_instrument.MainVariable = ""
+                disconnected = True
+            elif _disconnect_signal_path(sub_instrument.MainVariable) == variable_path:
+                mutation_attempted = True
+                sub_instrument.MainVariable = ""
+                disconnected = True
 
-        return {"instrument_name": instrument_name, "variable_path": variable_path}
+        return {
+            "instrument_name": instrument_name,
+            "variable_path": variable_path,
+            "disconnected": disconnected,
+        }
+    except BridgeError:
+        raise
     except Exception as exc:
+        if mutation_attempted:
+            raise _unknown_instrument_mutation_outcome(exc, operation="disconnect") from exc
         raise map_com_error(exc, interface="IViConnectableInstrument", method="disconnect_signal") from exc
 
 

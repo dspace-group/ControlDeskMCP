@@ -242,6 +242,8 @@ class InstrumentSignalManageInput(ToolInput):
         description=(
             "Fully qualified variable path in format 'PlatformName(RasterName)://VariableUniqueName'. "
             "Required for action='connect'. Optional for 'disconnect' (omit to clear all connections). "
+            "A targeted disconnect only removes a connection whose current path exactly matches; "
+            "if no match exists, disconnected is false. "
             "Example: 'XCP(5ms)://throttle_position'."
         ),
     )

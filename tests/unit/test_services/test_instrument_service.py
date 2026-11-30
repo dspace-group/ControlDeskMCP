@@ -250,6 +250,29 @@ class TestInstrumentConnectSignal:
         assert result.connection_mode == "main_variable"
 
 
+class TestInstrumentDisconnectSignal:
+    @pytest.mark.asyncio
+    async def test_preserves_no_matching_connection_result(self) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        com_result = {
+            "instrument_name": "SpeedKnob",
+            "variable_path": "XCP(5ms)://not_connected",
+            "disconnected": False,
+        }
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, com_result],
+        ):
+            from controldesk_mcp.services.instrument_service import instrument_disconnect_signal
+
+            result = await instrument_disconnect_signal("SpeedKnob", "XCP(5ms)://not_connected", 0)
+
+        assert result.disconnected is False
+
+
 # ── instrument_arrange ─────────────────────────────────────────────────────────
 
 
