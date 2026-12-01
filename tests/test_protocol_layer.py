@@ -1261,6 +1261,32 @@ async def test_verified_zero_based_indexes_reject_negative_values(mode, monkeypa
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_params_may_be_omitted_only_when_every_field_is_optional(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        omitted = await client.call_tool("controldesk_app_get_logs", {})
+        still_required = await client.call_tool("controldesk_variable_read", {})
+
+    optional, required = [], []
+    for tool in tools:
+        params = tool.input_schema.get("properties", {}).get("params")
+        if params is None:
+            continue
+        inner = tool.input_schema["$defs"][params["$ref"].rsplit("/", 1)[-1]]
+        outer_required = "params" in tool.input_schema.get("required", [])
+        (required if inner.get("required") else optional).append((tool.name, outer_required))
+    assert len(optional) >= 17
+    assert [name for name, outer_required in optional if outer_required] == []
+    assert [name for name, outer_required in required if not outer_required] == []
+    assert omitted.is_error is False
+    assert still_required.is_error is True
+    assert "params" in still_required.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
     from controldesk_mcp.server.app import mcp
 

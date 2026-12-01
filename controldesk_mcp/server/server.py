@@ -9,7 +9,7 @@ from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from pydantic_core import to_json
 
 from controldesk_mcp.models.base import ToolInputValidationError
@@ -251,9 +251,18 @@ class MCPServer(_MCPServer):
                 raise RuntimeError("Registered tool could not be found.")
             arguments_model = tool.fn_metadata.arg_model
             params_field = arguments_model.model_fields.get("params")
+            params_model = params_field.annotation if params_field is not None else None
+            params_optional = (
+                isinstance(params_model, type)
+                and issubclass(params_model, BaseModel)
+                and not any(field.is_required() for field in params_model.model_fields.values())
+            )
+            if params_optional:
+                params_field.default_factory = params_model
             if params_field is not None and not params_field.description:
                 params_field.description = (
                     "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+                    + (" May be omitted because every field is optional." if params_optional else "")
                 )
             # The SDK's outer argument model otherwise silently ignores extra fields.
             arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}

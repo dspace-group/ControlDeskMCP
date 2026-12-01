@@ -151,12 +151,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/AppGetLogsInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "app_get_logsArguments",
         "type": "object"
       },
@@ -500,12 +497,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/AppStartOrAttachInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "start_controldeskArguments",
         "type": "object"
       },
@@ -864,12 +858,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/AppQuitInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "stop_controldeskArguments",
         "type": "object"
       },
@@ -9053,12 +9044,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/CalibrationQueryInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "calibration_queryArguments",
         "type": "object"
       },
@@ -9255,12 +9243,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/CalibrationStartInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "calibration_startArguments",
         "type": "object"
       },
@@ -9534,12 +9519,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/CalibrationStopInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "calibration_stopArguments",
         "type": "object"
       },
@@ -12343,12 +12325,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/InstrumentListInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "instrument_listArguments",
         "type": "object"
       },
@@ -13344,12 +13323,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/InstrumentQueryInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "instrument_queryArguments",
         "type": "object"
       },
@@ -14377,12 +14353,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/LayoutListInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "layout_listArguments",
         "type": "object"
       },
@@ -15110,12 +15083,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/LayoutQueryInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "layout_queryArguments",
         "type": "object"
       },
@@ -17436,12 +17406,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/MeasurementStartInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "measurement_startArguments",
         "type": "object"
       },
@@ -17704,12 +17671,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/MeasurementStopInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "measurement_stopArguments",
         "type": "object"
       },
@@ -22215,12 +22179,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/ProjectListRecentInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "project_list_recentArguments",
         "type": "object"
       },
@@ -24645,12 +24606,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/RecorderMainStartInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "recorder_main_startArguments",
         "type": "object"
       },
@@ -24925,12 +24883,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/RecorderMainStopInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "recorder_main_stopArguments",
         "type": "object"
       },
@@ -25216,12 +25171,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/RecorderQueryInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "recorder_queryArguments",
         "type": "object"
       },
@@ -25811,12 +25763,9 @@
         "properties": {
           "params": {
             "$ref": "#/$defs/ToolWindowListInput",
-            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected. May be omitted because every field is optional."
           }
         },
-        "required": [
-          "params"
-        ],
         "title": "tool_window_listArguments",
         "type": "object"
       },
