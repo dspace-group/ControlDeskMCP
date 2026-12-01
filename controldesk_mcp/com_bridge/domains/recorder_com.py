@@ -141,6 +141,21 @@ def _timestamp_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _recorder_unavailable_error(app: Any) -> BridgeError:
+    """Explain a missing main recorder, distinguishing the no-project case."""
+    try:
+        project = app.ActiveProject
+    except Exception:
+        project = True
+    if project is None:
+        return BridgePreconditionError(
+            "No active project open; the main recorder needs an active project and experiment.",
+            error_code="BRIDGE_NO_PROJECT",
+            recovery_hint="Open a project with project_open before using recorder tools.",
+        )
+    return BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+
+
 def _get_recorder(app: Any) -> Any:
     """Resolve the main recorder for the current active experiment."""
     try:
@@ -152,7 +167,7 @@ def _get_recorder(app: Any) -> Any:
     except Exception as exc:
         raise map_com_error(exc, interface="IXaMeasurementDataManagement", method="MainRecorder") from exc
     if recorder is None:
-        raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+        raise _recorder_unavailable_error(app)
     return recorder
 
 
@@ -288,7 +303,7 @@ def list_signals(app: Any) -> dict[str, Any]:
         interface, member = "IXaMeasurementDataManagement", "MainRecorder"
         recorder = mdm.MainRecorder
         if recorder is None:
-            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+            raise _recorder_unavailable_error(app)
         interface, member = "IXaMainRecorder", "Signals"
         signals_col = recorder.Signals
         interface, member = "IXaRecordingSignals", "Count"
@@ -429,7 +444,7 @@ def get_state(app: Any) -> dict[str, Any]:
         interface, member = "IXaMeasurementDataManagement", "MainRecorder"
         recorder = mdm.MainRecorder
         if recorder is None:
-            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+            raise _recorder_unavailable_error(app)
         interface, member = "IXaMainRecorder", "State"
         state_str = _read_recording_state(recorder)
         is_running = state_str == "Running"
