@@ -124,6 +124,17 @@ def _unknown_replay_outcome(
     return error
 
 
+def _read_replay_state(replay: Any) -> str:
+    try:
+        state_raw = replay.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplay", method="State") from exc
+    try:
+        return _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
+    except (TypeError, ValueError):
+        return str(state_raw)
+
+
 def _timestamp_utc() -> str:
     """Return current UTC timestamp as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -249,6 +260,19 @@ def start_replay(
     Raises: BridgeOperationError on COM error
     """
     replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    state = _read_replay_state(replay)
+    if state == "Running":
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' is already running.",
+            error_code="BUS_REPLAY_ALREADY_RUNNING",
+            recovery_hint="Query the replay state; do not start an already-running replay.",
+        )
+    if state != "Stopped":
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' has an unrecognized state.",
+            error_code="BUS_REPLAY_STATE_UNKNOWN",
+            recovery_hint="Inspect the replay state in ControlDesk before starting it.",
+        )
     try:
         # Set Activated flag (safety gate before Start)
         replay.Activated = True
@@ -256,20 +280,26 @@ def start_replay(
         # Call Start() to begin transmission
         replay.Start()
 
-        # Fetch current state
-        state_raw = replay.State
-        state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
-
-        return {
-            "started": True,
-            "replay_name": replay_name,
-            "state": state,
-            "activated": True,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
         raise _unknown_replay_outcome(exc, "start", method="Start") from exc
+
+    try:
+        state = _read_replay_state(replay)
+    except BridgeError as exc:
+        raise _unknown_replay_outcome(exc, "start", method="State") from exc
+    if state != "Running":
+        raise BridgeOperationError(
+            "Replay start was invoked but the running state was not confirmed.",
+            error_code="BUS_REPLAY_START_OUTCOME_UNKNOWN",
+            recovery_hint="Inspect the replay on the selected physical bus access before retrying.",
+        )
+    return {
+        "started": True,
+        "replay_name": replay_name,
+        "state": state,
+        "activated": True,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 4: stop_replay ─────────────────────────────────────────────────────────
@@ -291,27 +321,39 @@ def stop_replay(
     Raises: BridgeOperationError on COM error
     """
     replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    state = _read_replay_state(replay)
+    if state not in {"Running", "Stopped"}:
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' has an unrecognized state.",
+            error_code="BUS_REPLAY_STATE_UNKNOWN",
+            recovery_hint="Inspect the replay state in ControlDesk before stopping it.",
+        )
     try:
         # Call Stop()
         replay.Stop()
 
         # Set Activated=False
         replay.Activated = False
-
-        # Fetch current state
-        state_raw = replay.State
-        state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
-
-        return {
-            "stopped": True,
-            "replay_name": replay_name,
-            "state": state,
-            "activated": False,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
         raise _unknown_replay_outcome(exc, "stop", method="Stop/Activated") from exc
+
+    try:
+        state = _read_replay_state(replay)
+    except BridgeError as exc:
+        raise _unknown_replay_outcome(exc, "stop", method="State") from exc
+    if state != "Stopped":
+        raise BridgeOperationError(
+            "Replay stop was invoked but the stopped state was not confirmed.",
+            error_code="BUS_REPLAY_STOP_OUTCOME_UNKNOWN",
+            recovery_hint="Inspect the replay on the selected physical bus access before retrying.",
+        )
+    return {
+        "stopped": True,
+        "replay_name": replay_name,
+        "state": state,
+        "activated": False,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 5: get_replay_state ────────────────────────────────────────────────────

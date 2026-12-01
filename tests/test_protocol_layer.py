@@ -407,6 +407,57 @@ async def test_replay_start_failure_is_non_retryable_unknown_outcome(mode, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    replay = SimpleNamespace(Activated=True, Start=Mock(), State=1)
+    physical_bus_access = SimpleNamespace(Replays=SimpleNamespace(Item=Mock(return_value=replay)))
+    app = SimpleNamespace(
+        BusNavigator=SimpleNamespace(
+            Systems=SimpleNamespace(
+                Item=Mock(
+                    return_value=SimpleNamespace(
+                        BusPlatforms=SimpleNamespace(
+                            Item=Mock(
+                                return_value=SimpleNamespace(
+                                    CANBusSystem=SimpleNamespace(
+                                        PhysicalBusAccesses=SimpleNamespace(Item=Mock(return_value=physical_bus_access))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_bus_replay_manage",
+            {"params": {"action": "start", "system_index": 0, "bus_type": "CAN", "replay_name": "Replay"}},
+        )
+
+    assert response.is_error
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "BUS_REPLAY_ALREADY_RUNNING"
+    assert payload["retryable"] is False
+    replay.Start.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
     ("tool", "action"),
     [

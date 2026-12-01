@@ -229,6 +229,40 @@ class TestListReplays:
         assert result["replays"][1]["name"] == "Rep2"
 
 
+class TestReplayLifecyclePreconditions:
+    def test_start_rejects_already_running_replay_before_mutation(self) -> None:
+        replay = _make_replay(state=1, activated=True)
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_replay(_make_app(replays=[replay]), "CAN Replay", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_ALREADY_RUNNING"
+        replay.Start.assert_not_called()
+        assert replay.Activated is True
+
+    def test_start_rejects_unknown_state_before_mutation(self) -> None:
+        replay = _make_replay(state=2)
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_replay(_make_app(replays=[replay]), "CAN Replay", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_STATE_UNKNOWN"
+        replay.Start.assert_not_called()
+        assert replay.Activated is False
+
+    def test_start_requires_observed_running_state(self) -> None:
+        replay = _make_replay(state=0)
+        with pytest.raises(BridgeError) as caught:
+            start_replay(_make_app(replays=[replay]), "CAN Replay", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        replay.Start.assert_called_once()
+
+    def test_stop_requires_observed_stopped_state(self) -> None:
+        replay = _make_replay(state=1, activated=True)
+        with pytest.raises(BridgeError) as caught:
+            stop_replay(_make_app(replays=[replay]), "CAN Replay", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        replay.Stop.assert_called_once()
+
+
 # ── remove_replay ─────────────────────────────────────────────────────────────
 
 
@@ -281,6 +315,9 @@ class TestRenameReplay:
 def test_mutations_resolve_current_replay_target(target_change: str, action: str) -> None:
     original = _make_replay()
     target = _make_replay()
+    original.Start.side_effect = lambda: setattr(original, "State", 1)
+    target.Start.side_effect = lambda: setattr(target, "State", 1)
+    target.Stop.side_effect = lambda: setattr(target, "State", 0)
     app = _make_app(replays=[original])
     start_replay(app, "CAN Replay", 0, "CAN")
     original.reset_mock()
@@ -331,6 +368,7 @@ def test_mutations_resolve_current_replay_target(target_change: str, action: str
 
 def test_deleted_replay_is_not_mutated_through_a_stale_reference() -> None:
     original = _make_replay()
+    original.Start.side_effect = lambda: setattr(original, "State", 1)
     start_replay(_make_app(replays=[original]), "CAN Replay", 0, "CAN")
     original.reset_mock()
     with pytest.raises(BridgeError):
