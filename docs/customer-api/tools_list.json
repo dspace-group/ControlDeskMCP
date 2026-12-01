@@ -115,6 +115,17 @@
                 "title": "Limit",
                 "type": "integer"
               },
+              "offset": {
+                "default": 0,
+                "description": "Number of sorted log files to skip; pass next_offset from the previous page.",
+                "examples": [
+                  0,
+                  50
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
               "log_folder_override": {
                 "anyOf": [
                   {
@@ -185,8 +196,40 @@
                 "type": "array"
               },
               "total_found": {
+                "description": "Number of log files returned on this page.",
                 "title": "Total Found",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Number of sorted log files skipped before this page.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of matching log files across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more log files follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               },
               "timestamp_utc": {
                 "title": "Timestamp Utc",

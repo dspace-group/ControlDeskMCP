@@ -570,8 +570,11 @@ async def get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvelope:
         candidate_folders.extend(_discover_candidate_log_folders())
         existing_folders, rows = _collect_log_files(candidate_folders)
 
-        rows.sort(key=lambda item: item["mtime"], reverse=params.newest_first)
-        rows = rows[: params.limit]
+        # Path breaks ties so page boundaries are stable for files with equal mtimes.
+        rows.sort(key=lambda item: (item["mtime"], str(item["path"])), reverse=params.newest_first)
+        total_available = len(rows)
+        end = params.offset + params.limit
+        rows = rows[params.offset : end]
 
         files = [
             AppLogFileEntry(
@@ -589,6 +592,10 @@ async def get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvelope:
             resolved_log_folders=[str(path) for path in existing_folders],
             files=files,
             total_found=len(files),
+            offset=params.offset,
+            total_available=total_available,
+            has_more=end < total_available,
+            next_offset=end if end < total_available else None,
             timestamp_utc=_now_utc(),
         )
     except OSError as exc:

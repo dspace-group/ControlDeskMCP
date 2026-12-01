@@ -1318,3 +1318,33 @@ class TestErrorEnvelope:
                 message="msg",
                 retryable=False,
             )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_app_get_logs_pages_through_mcp(mode, monkeypatch, tmp_path):
+    import json
+    import os
+
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import app_get_logs
+
+    server = MCPServer(name="application-logs-contract")
+    server.tool(name="controldesk_app_get_logs", annotations={"readOnlyHint": True})(app_get_logs)
+    for index in range(3):
+        path = tmp_path / f"ControlDesk.{index}.log"
+        path.write_text("log", encoding="utf-8")
+        os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+    monkeypatch.setattr(application_service, "_discover_candidate_log_folders", lambda: [tmp_path])
+
+    async with Client(server, mode=mode) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("controldesk_app_get_logs", {"params": {"limit": 2, "offset": 2}})
+        invalid = await client.call_tool("controldesk_app_get_logs", {"params": {"offset": -1}})
+
+    assert "offset" in tool.input_schema["$defs"]["AppGetLogsInput"]["properties"]
+    assert result.is_error is False
+    page = json.loads(result.content[0].text)
+    assert [entry["name"] for entry in page["files"]] == ["ControlDesk.0.log"]
+    assert (page["offset"], page["total_available"], page["has_more"], page["next_offset"]) == (2, 3, False, None)
+    assert invalid.is_error is True

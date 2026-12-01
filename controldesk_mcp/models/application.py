@@ -198,6 +198,12 @@ class AppGetLogsInput(ToolInput):
         description="Maximum number of log files to return.",
         examples=[20, 50, 100],
     )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Number of sorted log files to skip; pass next_offset from the previous page.",
+        examples=[0, 50],
+    )
     log_folder_override: str | None = Field(
         default=None,
         description=(
@@ -363,7 +369,11 @@ class AppGetLogsResult(DictModelMixin, BaseModel):
     searched_folders: list[str]
     resolved_log_folders: list[str]
     files: list[AppLogFileEntry]
-    total_found: int
+    total_found: int = Field(description="Number of log files returned on this page.")
+    offset: int = Field(default=0, description="Number of sorted log files skipped before this page.")
+    total_available: int = Field(default=0, description="Number of matching log files across all pages.")
+    has_more: bool = Field(default=False, description="Whether more log files follow this page.")
+    next_offset: int | None = Field(default=None, description="Offset for the next page; null on the last page.")
     timestamp_utc: str
 
 

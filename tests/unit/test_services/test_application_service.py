@@ -762,3 +762,31 @@ class TestGetLogs:
         assert result["status"] == "ok"
         assert result["total_found"] == 1
         assert result["files"][0]["path"].endswith("ControlDesk.20240702.log")
+
+    @pytest.mark.asyncio
+    async def test_pages_with_offset_and_stable_order_for_equal_mtimes(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "Log"
+        log_dir.mkdir(parents=True)
+        for name in ("ControlDesk.c.log", "ControlDesk.a.log", "ControlDesk.b.log"):
+            path = log_dir / name
+            path.write_text(name, encoding="utf-8")
+            os.utime(path, (1_700_000_000, 1_700_000_000))
+
+        with patch(
+            "controldesk_mcp.services.application_service._discover_candidate_log_folders",
+            return_value=[log_dir],
+        ):
+            from controldesk_mcp.services.application_service import get_logs
+
+            first = await get_logs(AppGetLogsInput(limit=2, newest_first=False))
+            last = await get_logs(AppGetLogsInput(limit=2, offset=first["next_offset"], newest_first=False))
+
+        assert [f["name"] for f in first["files"]] == ["ControlDesk.a.log", "ControlDesk.b.log"]
+        assert (first["total_found"], first["total_available"], first["has_more"], first["next_offset"]) == (
+            2,
+            3,
+            True,
+            2,
+        )
+        assert [f["name"] for f in last["files"]] == ["ControlDesk.c.log"]
+        assert (last["offset"], last["total_found"], last["has_more"], last["next_offset"]) == (2, 1, False, None)
