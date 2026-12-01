@@ -377,16 +377,22 @@ def test_recorder_operation_fails_when_current_experiment_has_no_recorder(
     [get_state, list_signals, lambda app: start_recorder(app, False, False)],
     ids=["get_state", "list_signals", "start"],
 )
-def test_missing_recorder_without_active_project_reports_no_project(call) -> None:
+@pytest.mark.parametrize(
+    ("project", "expected_code"),
+    [(None, "BRIDGE_NO_PROJECT"), (object(), "BRIDGE_NO_EXPERIMENT")],
+    ids=["no_project", "no_experiment"],
+)
+def test_missing_recorder_reports_missing_project_or_experiment(call, project, expected_code) -> None:
     app = SimpleNamespace(
-        ActiveProject=None,
+        ActiveProject=project,
+        ActiveExperiment=None,
         MeasurementDataManagement=SimpleNamespace(MainRecorder=None),
     )
 
     with pytest.raises(BridgeError) as excinfo:
         call(app)
 
-    assert excinfo.value.error_code == "BRIDGE_NO_PROJECT"
+    assert excinfo.value.error_code == expected_code
     assert excinfo.value.retryable is False
 
 

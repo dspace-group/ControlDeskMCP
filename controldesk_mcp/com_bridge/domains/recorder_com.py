@@ -142,16 +142,23 @@ def _timestamp_utc() -> str:
 
 
 def _recorder_unavailable_error(app: Any) -> BridgeError:
-    """Explain a missing main recorder, distinguishing the no-project case."""
+    """Explain a missing main recorder, distinguishing missing project or experiment."""
     try:
         project = app.ActiveProject
+        experiment = app.ActiveExperiment if project is not None else None
     except Exception:
-        project = True
+        project = experiment = True
     if project is None:
         return BridgePreconditionError(
             "No active project open; the main recorder needs an active project and experiment.",
             error_code="BRIDGE_NO_PROJECT",
             recovery_hint="Open a project with project_open before using recorder tools.",
+        )
+    if experiment is None:
+        return BridgePreconditionError(
+            "No active experiment; the main recorder needs an active experiment.",
+            error_code="BRIDGE_NO_EXPERIMENT",
+            recovery_hint="Activate an experiment with project_experiment_manage(action='activate') first.",
         )
     return BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
 
