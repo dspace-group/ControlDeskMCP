@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 _BUS_TYPE_PROPERTY: dict[str, str] = {
     "CAN": "CANBusSystem",
@@ -112,6 +112,46 @@ def _get_logger_by_name(loggers: Any, logger_name: str) -> Any:
     )
 
 
+def _read_logger_state(logger: Any) -> str:
+    try:
+        state_raw = logger.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnLogger", method="State") from exc
+
+    state_text = str(state_raw).strip().lower()
+    if state_raw == 1 or state_text in {"1", "running"}:
+        return "Running"
+    if state_raw == 0 or state_text in {"0", "stopped"}:
+        return "Stopped"
+    raise BridgePreconditionError(
+        f"Logger state '{state_raw}' is not recognized.",
+        error_code="BRIDGE_LOGGER_STATE_UNKNOWN",
+        recovery_hint="Query the logger state and verify it is Running or Stopped before retrying.",
+    )
+
+
+def _unknown_logger_outcome(exc: Exception, operation: str, method: str) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface="IBnLogger", method=method)
+    error = BridgeOperationError(
+        f"Logger {operation} did not return a confirmed result; the logger state may have changed: {mapped}",
+        error_code=f"BUS_LOGGER_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the logger state on the selected physical bus access before retrying.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
+def _unconfirmed_logger_outcome(operation: str, logger_name: str) -> BridgeOperationError:
+    error = BridgeOperationError(
+        f"Logger '{logger_name}' {operation} was invoked but its expected state was not confirmed.",
+        error_code=f"BUS_LOGGER_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the logger state and activation on the selected physical bus access before retrying.",
+    )
+    error.com_interface, error.com_method = "IBnLogger", "State"
+    return error
+
+
 # ── Logger CRUD ────────────────────────────────────────────────────────────────
 
 
@@ -205,17 +245,28 @@ def start_logger(
 ) -> dict[str, Any]:
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
+    state = _read_logger_state(lgr)
+    if state == "Running":
+        raise BridgePreconditionError(
+            f"Logger '{logger_name}' is already running.",
+            error_code="BRIDGE_LOGGER_ALREADY_RUNNING",
+            recovery_hint="Query the logger state; do not start a running logger.",
+        )
     try:
         lgr.Activated = True
         lgr.Start()
+        state = _read_logger_state(lgr)
+        activated = bool(lgr.Activated)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnLogger", method="Start") from exc
+        raise _unknown_logger_outcome(exc, "start", "Start") from exc
+    if state != "Running" or not activated:
+        raise _unconfirmed_logger_outcome("start", logger_name)
 
     return {
         "started": True,
         "logger_name": logger_name,
-        "state": "Running",
-        "activated": True,
+        "state": state,
+        "activated": activated,
         "timestamp_utc": _utc_now(),
     }
 
@@ -233,14 +284,18 @@ def stop_logger(
     try:
         lgr.Stop()
         lgr.Activated = False
+        state = _read_logger_state(lgr)
+        activated = bool(lgr.Activated)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnLogger", method="Stop") from exc
+        raise _unknown_logger_outcome(exc, "stop", "Stop") from exc
+    if state != "Stopped" or activated:
+        raise _unconfirmed_logger_outcome("stop", logger_name)
 
     return {
         "stopped": True,
         "logger_name": logger_name,
-        "state": "Stopped",
-        "activated": False,
+        "state": state,
+        "activated": activated,
         "timestamp_utc": _utc_now(),
     }
 
@@ -256,19 +311,18 @@ def get_logger_state(
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
     try:
-        state_raw = lgr.State
+        state_str = _read_logger_state(lgr)
         activated = bool(lgr.Activated)
         file_path = str(lgr.Configuration.LogFileFullPath)
     except Exception as exc:
+        if isinstance(exc, BridgeError):
+            raise
         raise map_com_error(exc, interface="IBnLogger", method="State") from exc
-
-    is_running = state_raw == 1 or str(state_raw).lower() == "running"
-    state_str = "Running" if is_running else "Stopped"
 
     return {
         "logger_name": logger_name,
         "state": state_str,
-        "is_running": is_running,
+        "is_running": state_str == "Running",
         "activated": activated,
         "log_file_path": file_path,
         "timestamp_utc": _utc_now(),
@@ -288,17 +342,18 @@ def list_loggers(
         items: list[dict[str, Any]] = []
         for i in range(loggers_com.Count):
             lgr = loggers_com.Item(i)
-            state_raw = lgr.State
-            is_running = state_raw == 1 or str(state_raw).lower() == "running"
+            state = _read_logger_state(lgr)
             items.append(
                 {
                     "name": str(lgr.Name),
-                    "state": "Running" if is_running else "Stopped",
+                    "state": state,
                     "activated": bool(lgr.Activated),
                     "log_file_path": str(lgr.Configuration.LogFileFullPath),
                 }
             )
     except Exception as exc:
+        if isinstance(exc, BridgeError):
+            raise
         raise map_com_error(exc, interface="IBnLoggers", method="Enumerate") from exc
 
     return {

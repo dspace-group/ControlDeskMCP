@@ -74,6 +74,8 @@ def _make_logger(name: str, state: int = 0, activated: bool = False) -> MagicMoc
     lgr.Name = name
     lgr.State = state
     lgr.Activated = activated
+    lgr.Start.side_effect = lambda: setattr(lgr, "State", 1)
+    lgr.Stop.side_effect = lambda: setattr(lgr, "State", 0)
     cfg = MagicMock()
     cfg.LogFileFullPath = f"C:\\Logs\\{name}.asc"
     lgr.Configuration = cfg
@@ -180,6 +182,48 @@ class TestStartLogger:
         assert result["state"] == "Running"
         assert result["activated"] is True
 
+    def test_rejects_already_running_logger_before_mutation(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_ALREADY_RUNNING"
+        lgr.Start.assert_not_called()
+
+    def test_rejects_unknown_state_before_mutation(self) -> None:
+        lgr = _make_logger("L1", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
+        lgr.Start.assert_not_called()
+
+    def test_reports_unknown_outcome_when_start_state_is_unconfirmed(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Start.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "State"
+
+    def test_reports_unknown_outcome_when_start_raises(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Start.side_effect = RuntimeError("Start failed")
+
+        with pytest.raises(BridgeError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "Start"
+
     def test_raises_when_logger_not_found(self) -> None:
         app = _make_app(loggers=[])
         with pytest.raises(BridgePreconditionError, match="not found"):
@@ -196,6 +240,30 @@ class TestStopLogger:
         result = stop_logger(app, "L1", 0, "CAN")
         assert result["stopped"] is True
         assert result["state"] == "Stopped"
+
+    def test_reports_unknown_outcome_when_stop_state_is_unconfirmed(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+        lgr.Stop.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            stop_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "State"
+
+    def test_reports_unknown_outcome_when_stop_raises(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+        lgr.Stop.side_effect = RuntimeError("Stop failed")
+
+        with pytest.raises(BridgeError) as caught:
+            stop_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "Stop"
 
 
 # ── get_logger_state ──────────────────────────────────────────────────────────
@@ -238,6 +306,14 @@ class TestGetLoggerState:
         assert result["state"] == "Stopped"
         assert result["is_running"] is False
 
+    def test_unknown_state_is_not_reported_as_stopped(self) -> None:
+        lgr = _make_logger("L1", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_logger_state(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
+
 
 # ── list_loggers ──────────────────────────────────────────────────────────────
 
@@ -259,6 +335,14 @@ class TestListLoggers:
         result = list_loggers(app, 0, "CAN")
         assert result["total_count"] == 0
         assert result["loggers"] == []
+
+    def test_unknown_state_is_not_reported_as_stopped(self) -> None:
+        app = _make_app(loggers=[_make_logger("L1", state=7)])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            list_loggers(app, 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
 
 
 # ── remove_logger ─────────────────────────────────────────────────────────────
