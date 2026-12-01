@@ -349,6 +349,64 @@ async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_replay_start_failure_is_non_retryable_unknown_outcome(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    replay = SimpleNamespace(
+        Activated=False,
+        Start=Mock(side_effect=RuntimeError(-2147417848, "COM disconnected")),
+        State=0,
+    )
+    physical_bus_access = SimpleNamespace(Replays=SimpleNamespace(Item=Mock(return_value=replay)))
+    app = SimpleNamespace(
+        BusNavigator=SimpleNamespace(
+            Systems=SimpleNamespace(
+                Item=Mock(
+                    return_value=SimpleNamespace(
+                        BusPlatforms=SimpleNamespace(
+                            Item=Mock(
+                                return_value=SimpleNamespace(
+                                    CANBusSystem=SimpleNamespace(
+                                        PhysicalBusAccesses=SimpleNamespace(Item=Mock(return_value=physical_bus_access))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_bus_replay_manage",
+            {"params": {"action": "start", "system_index": 0, "bus_type": "CAN", "replay_name": "Replay"}},
+        )
+
+    assert response.is_error
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "BUS_REPLAY_START_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert payload["com_interface"] == "IBnReplay"
+    assert payload["com_method"] == "Start"
+    assert "inspect the replay" in payload["recovery_hint"].lower()
+    replay.Start.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
     ("tool", "action"),
     [

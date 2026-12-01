@@ -7,12 +7,16 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 from controldesk_mcp.com_bridge.domains.bus_replay_com import (
-    clear_cache,
+    clear_all_replays,
+    configure_replay,
     create_replay,
     get_replay_state,
     list_replays,
     remove_replay,
     rename_replay,
+    set_replay_activated,
+    start_replay,
+    stop_replay,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
@@ -106,9 +110,6 @@ def _make_app(
 
 
 class TestCreateReplay:
-    def setup_method(self) -> None:
-        clear_cache()
-
     def test_creates_replay_successfully(self) -> None:
         app = _make_app()
         result = create_replay(app, "TestReplay", 0, "CAN")
@@ -117,14 +118,22 @@ class TestCreateReplay:
         assert result["bus_type"] == "CAN"
         assert result["created"] is True
 
+    def test_add_failure_has_non_retryable_unknown_outcome(self) -> None:
+        app = _make_app()
+        pba = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0).CANBusSystem.PhysicalBusAccesses.Item(0)
+        pba.Replays.Add.side_effect = RuntimeError("Add may have completed")
+        with pytest.raises(BridgeError) as caught:
+            create_replay(app, "L1", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_CREATE_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnReplays"
+        assert caught.value.com_method == "Add"
+
 
 # ── get_replay_state ──────────────────────────────────────────────────────────
 
 
 class TestGetReplayState:
-    def setup_method(self) -> None:
-        clear_cache()
-
     def test_confirmed_absence_has_specific_code(self) -> None:
         with pytest.raises(BridgePreconditionError) as caught:
             get_replay_state(_make_app(), "Missing", 0, "CAN")
@@ -196,9 +205,6 @@ class TestGetReplayState:
 
 
 class TestListReplays:
-    def setup_method(self) -> None:
-        clear_cache()
-
     def test_returns_empty_list(self) -> None:
         app = _make_app(replays=[])
         result = list_replays(app, 0, "CAN")
@@ -227,9 +233,6 @@ class TestListReplays:
 
 
 class TestRemoveReplay:
-    def setup_method(self) -> None:
-        clear_cache()
-
     def test_removes_successfully(self) -> None:
         rep = _make_replay(name="CAN Replay")
         app = _make_app(replays=[rep])
@@ -237,14 +240,33 @@ class TestRemoveReplay:
         assert result["removed"] is True
         assert result["replay_name"] == "CAN Replay"
 
+    def test_remove_failure_has_non_retryable_unknown_outcome(self) -> None:
+        replay = _make_replay()
+        replay.Remove.side_effect = RuntimeError("Remove may have completed")
+        with pytest.raises(BridgeError) as caught:
+            remove_replay(_make_app(replays=[replay]), "CAN Replay", 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_REMOVE_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_method == "Remove"
+
+
+class TestClearAllReplays:
+    def test_clear_failure_has_non_retryable_unknown_outcome(self) -> None:
+        app = _make_app()
+        pba = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0).CANBusSystem.PhysicalBusAccesses.Item(0)
+        pba.Replays.Clear.side_effect = RuntimeError("Clear may have completed")
+        with pytest.raises(BridgeError) as caught:
+            clear_all_replays(app, 0, "CAN")
+        assert caught.value.error_code == "BUS_REPLAY_CLEAR_ALL_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnReplays"
+        assert caught.value.com_method == "Clear"
+
 
 # ── rename_replay ─────────────────────────────────────────────────────────────
 
 
 class TestRenameReplay:
-    def setup_method(self) -> None:
-        clear_cache()
-
     def test_renames_successfully(self) -> None:
         rep = _make_replay(name="CAN Replay")
         app = _make_app(replays=[rep])
@@ -253,16 +275,64 @@ class TestRenameReplay:
         assert result["new_name"] == "NewReplay"
         assert rep.Name == "NewReplay"
 
-    def test_renames_from_cache(self) -> None:
-        """Test rename works when the replay is already in cache."""
-        from controldesk_mcp.com_bridge.domains.bus_replay_com import _replay_cache
 
-        rep = _make_replay(name="CAN Replay")
-        _replay_cache[(0, "CAN", "CAN Replay")] = rep
-        app = _make_app(replays=[])
-        result = rename_replay(app, "CAN Replay", "CachedNewReplay", 0, "CAN")
-        assert result["old_name"] == "CAN Replay"
-        assert result["new_name"] == "CachedNewReplay"
-        # Old key evicted, new key present
-        assert (0, "CAN", "CAN Replay") not in _replay_cache
-        assert (0, "CAN", "CachedNewReplay") in _replay_cache
+@pytest.mark.parametrize("target_change", ["application", "platform", "access"])
+@pytest.mark.parametrize("action", ["configure", "start", "stop", "activate", "rename"])
+def test_mutations_resolve_current_replay_target(target_change: str, action: str) -> None:
+    original = _make_replay()
+    target = _make_replay()
+    app = _make_app(replays=[original])
+    start_replay(app, "CAN Replay", 0, "CAN")
+    original.reset_mock()
+    original.Activated = False
+
+    platform_index = 0
+    access_index = 0
+    if target_change == "application":
+        app = _make_app(replays=[target])
+    elif target_change == "platform":
+        platform_index = 1
+        system = app.BusNavigator.Systems.Item(0)
+        other_platform = _make_app(replays=[target]).BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        first_platform = system.BusPlatforms.Item(0)
+        system.BusPlatforms.Item.side_effect = lambda index: [first_platform, other_platform][index]
+    else:
+        access_index = 1
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        accesses = platform.CANBusSystem.PhysicalBusAccesses
+        first_access = accesses.Item(0)
+        other_access = _make_app(replays=[target]).BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        other_access = other_access.CANBusSystem.PhysicalBusAccesses.Item(0)
+        accesses.Item.side_effect = lambda index: [first_access, other_access][index]
+
+    indices = {"bus_platform_index": platform_index, "physical_bus_access_index": access_index}
+    if action == "configure":
+        configure_replay(app, "CAN Replay", 0, "CAN", "new.asc", **indices)
+        assert target.Configuration.LogFileFullPath == "new.asc"
+    elif action == "start":
+        start_replay(app, "CAN Replay", 0, "CAN", **indices)
+        target.Start.assert_called_once()
+    elif action == "stop":
+        stop_replay(app, "CAN Replay", 0, "CAN", **indices)
+        target.Stop.assert_called_once()
+    elif action == "activate":
+        set_replay_activated(app, "CAN Replay", 0, "CAN", True, **indices)
+        assert target.Activated is True
+    else:
+        rename_replay(app, "CAN Replay", "Renamed", 0, "CAN", **indices)
+        assert target.Name == "Renamed"
+
+    assert original.Name == "CAN Replay"
+    assert original.Activated is False
+    assert original.Configuration.LogFileFullPath != "new.asc"
+    original.Start.assert_not_called()
+    original.Stop.assert_not_called()
+
+
+def test_deleted_replay_is_not_mutated_through_a_stale_reference() -> None:
+    original = _make_replay()
+    start_replay(_make_app(replays=[original]), "CAN Replay", 0, "CAN")
+    original.reset_mock()
+    with pytest.raises(BridgeError):
+        start_replay(_make_app(), "CAN Replay", 0, "CAN")
+    original.Start.assert_not_called()
