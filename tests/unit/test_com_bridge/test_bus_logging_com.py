@@ -455,9 +455,15 @@ class TestListFilters:
         flt2 = _make_filter("F2")
         app = _make_app(filters=[flt1, flt2])
         result = list_filters(app, 0, "CAN")
-        assert result["total_filters"] == 2
+        assert result["total_count"] == 2
         assert result["filters"][0]["name"] == "F1"
         assert result["filters"][1]["name"] == "F2"
+
+    def test_result_validates_against_published_model(self) -> None:
+        from controldesk_mcp.models.bus_logging import BusFilterListResult
+
+        app = _make_app(filters=[_make_filter("F1")])
+        assert BusFilterListResult(**list_filters(app, 0, "CAN")).total_count == 1
 
 
 # ── remove_filter ─────────────────────────────────────────────────────────────

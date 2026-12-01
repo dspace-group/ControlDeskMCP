@@ -614,7 +614,7 @@ def list_filters(
         raise map_com_error(exc, interface="IBnFilters", method="Enumerate") from exc
 
     return {
-        "total_filters": len(items),
+        "total_count": len(items),
         "filters": items,
         "timestamp_utc": _utc_now(),
     }
