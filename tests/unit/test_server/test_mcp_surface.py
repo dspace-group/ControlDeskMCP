@@ -438,6 +438,26 @@ class TestResourceSurface:
             f"Resource template drift detected.\n  Added:   {sorted(added)}\n  Removed: {sorted(removed)}"
         )
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_every_resource_publishes_audience_and_priority(self, registered_mcp, mode: str) -> None:
+        async with Client(registered_mcp, mode=mode) as client:
+            resources = (await client.list_resources()).resources
+            templates = (await client.list_resource_templates()).resource_templates
+
+        published = {str(r.uri): r.annotations for r in resources}
+        published.update({t.uri_template: t.annotations for t in templates})
+        assert set(published) == EXPECTED_RESOURCE_URIS | EXPECTED_RESOURCE_TEMPLATES
+        missing = [
+            uri
+            for uri, annotations in published.items()
+            if annotations is None or not annotations.audience or annotations.priority is None
+        ]
+        assert missing == []
+        assert published["controldesk://server/connection-status"].priority > (
+            published["controldesk://server/info"].priority
+        )
+
 
 # ── Prompt surface ────────────────────────────────────────────────────────────
 

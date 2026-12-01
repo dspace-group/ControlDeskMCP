@@ -23,6 +23,9 @@ Domain / group taxonomy (set via meta={"domain": X, "group": Y} in each @mcp.too
   tool_window   (window_management)
   variable      (discovery, read, write, variable_descriptions)
 
+Annotations carry audience and priority only. lastModified is omitted because
+the catalogs are fixed once tools are registered at startup.
+
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
 No COM calls; all data is read from the in-process tool manager.
 """
@@ -30,6 +33,8 @@ No COM calls; all data is read from the in-process tool manager.
 from __future__ import annotations
 
 import json
+
+from mcp.types import Annotations
 
 from controldesk_mcp.server.app import mcp
 
@@ -106,7 +111,7 @@ def _tools_for_domain(domain: str) -> list[dict]:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.5),
 )
 def get_domain_list() -> str:
     """Return a JSON list of known tool domains."""
@@ -134,7 +139,7 @@ def get_domain_list() -> str:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.5),
 )
 def get_domain_tools(domain: str) -> str:
     """Return tool catalog for a single domain as JSON.
@@ -167,7 +172,7 @@ def get_domain_tools(domain: str) -> str:
         "within each domain. Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.4),
 )
 def get_tool_group_hierarchy() -> str:
     """Return the full domain→group→[tool] catalog as JSON."""
@@ -207,7 +212,7 @@ def get_tool_group_hierarchy() -> str:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.4),
 )
 def get_group_tools(domain: str, group: str) -> str:
     """Return tools for a specific domain/group combination as JSON."""

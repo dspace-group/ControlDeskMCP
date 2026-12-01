@@ -5,6 +5,9 @@ Resources registered (all read-only; none require a live ControlDesk connection)
   controldesk://server/tool-catalog      — full list of registered tools with descriptions
   controldesk://server/connection-status — live COM bridge state (reads in-memory state only)
 
+Annotations carry audience and priority only. lastModified is omitted: these
+values are fixed at startup or reflect live in-memory state.
+
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
 All config access goes through controldesk_mcp.config.settings.
 All bridge state queries go through the controldesk_mcp.com_bridge public API.
@@ -13,6 +16,8 @@ All bridge state queries go through the controldesk_mcp.com_bridge public API.
 from __future__ import annotations
 
 import json
+
+from mcp.types import Annotations
 
 import controldesk_mcp.com_bridge as com_bridge
 from controldesk_mcp.config.settings import get_settings
@@ -31,7 +36,7 @@ from controldesk_mcp.server.app import mcp
         "Use this to verify which server instance is running and its configuration."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["user", "assistant"], priority=0.3),
 )
 def get_server_info() -> str:
     """Return server configuration as a JSON string."""
@@ -65,7 +70,7 @@ def get_server_info() -> str:
         "Use this to discover available automation capabilities before calling tools."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.6),
 )
 def get_tool_catalog() -> str:
     """Return all registered tool names and descriptions as JSON.
@@ -93,7 +98,7 @@ def get_tool_catalog() -> str:
         "Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": False},
+    annotations=Annotations(audience=["user", "assistant"], priority=0.8),
 )
 def get_connection_status() -> str:
     """Return the current COM bridge state as JSON."""
