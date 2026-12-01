@@ -112,6 +112,21 @@ def build_envelope(
     )
 
 
+def unexpected_error_envelope(exc: Exception) -> ErrorEnvelope:
+    """Build a non-retryable ``BRIDGE_UNKNOWN`` envelope without the exception text.
+
+    Exception messages can contain caller-supplied names, paths, or values, so
+    only the exception type is reported.
+    """
+    return build_envelope(
+        BridgeOperationError(
+            f"Unexpected error ({type(exc).__name__}); the operation outcome is unknown.",
+            error_code="BRIDGE_UNKNOWN",
+            recovery_hint="Inspect the relevant ControlDesk state before deciding whether to retry.",
+        )
+    )
+
+
 def tool_error_result(
     exc: BridgeError,
     *,

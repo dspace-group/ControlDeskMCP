@@ -634,3 +634,29 @@ async def test_cancellation_records_the_outcome(mode, invocation_log):
 
     (record,) = _records(invocation_log)
     assert record["properties"]["OutcomeCode"] == "CANCELLED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("service", ["platform", "variable"])
+async def test_unexpected_service_errors_omit_exception_text_from_envelope(service, monkeypatch):
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.models.platform import PlatformRenameInput
+    from controldesk_mcp.models.variable import VariableFindInput
+    from controldesk_mcp.services import platform_service, variable_service
+
+    secret = "private-backend-detail sensitive-name"
+    monkeypatch.setattr(com_bridge, "dispatch", AsyncMock(side_effect=KeyError(secret)))
+
+    if service == "platform":
+        result = await platform_service.rename_platform(
+            PlatformRenameInput(platform_name="sensitive-name", new_name="sensitive-new")
+        )
+    else:
+        result = await variable_service.find_variable(VariableFindInput(identifier="sensitive-name"))
+
+    assert isinstance(result, ErrorEnvelope)
+    assert result.error_code == "BRIDGE_UNKNOWN"
+    assert result.retryable is False
+    assert "KeyError" in result.message
+    assert "sensitive" not in result.model_dump_json()
+    assert "private-backend-detail" not in result.model_dump_json()

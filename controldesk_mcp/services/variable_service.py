@@ -12,9 +12,9 @@ import re
 from dataclasses import asdict
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.config.settings import get_settings
-from controldesk_mcp.models.envelope_builder import build_envelope
+from controldesk_mcp.models.envelope_builder import build_envelope, unexpected_error_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.variable import (
     DataSetActivateReferencePageResult,
@@ -298,7 +298,7 @@ async def find_variable(params: VariableFindInput) -> VariableFindResult | Error
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_find unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_all_variables() -> VariableListAllResult | ErrorEnvelope:
@@ -311,7 +311,7 @@ async def list_all_variables() -> VariableListAllResult | ErrorEnvelope:
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_list_all unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def get_variable_info(params: VariableGetInfoInput) -> VariableGetInfoResult | ErrorEnvelope:
@@ -324,7 +324,7 @@ async def get_variable_info(params: VariableGetInfoInput) -> VariableGetInfoResu
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_get_info unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def read_scalar_variable(
@@ -348,7 +348,7 @@ async def read_scalar_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_read_scalar unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def write_scalar_variable(
@@ -373,7 +373,7 @@ async def write_scalar_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_write_scalar unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def read_curve_variable(
@@ -397,7 +397,7 @@ async def read_curve_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_read_curve unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def write_curve_variable(
@@ -423,7 +423,7 @@ async def write_curve_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_write_curve unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def read_map_variable(params: VariableReadMapInput) -> VariableReadMapResult | ErrorEnvelope:
@@ -445,7 +445,7 @@ async def read_map_variable(params: VariableReadMapInput) -> VariableReadMapResu
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_read_map unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def write_map_variable(
@@ -472,7 +472,7 @@ async def write_map_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_write_map unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_array_elements(
@@ -489,7 +489,7 @@ async def list_array_elements(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_list_array_elements unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def read_array_element(
@@ -509,7 +509,7 @@ async def read_array_element(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_read_array_element unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def write_array_element(
@@ -530,7 +530,7 @@ async def write_array_element(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_write_array_element unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_group_variables(
@@ -545,7 +545,7 @@ async def list_group_variables(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_list_group_variables unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def activate_working_page() -> DataSetActivateWorkingPageResult | ErrorEnvelope:
@@ -558,7 +558,7 @@ async def activate_working_page() -> DataSetActivateWorkingPageResult | ErrorEnv
         return build_envelope(exc)
     except Exception as exc:
         _log.error("data_set_activate_working_page unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def activate_reference_page() -> DataSetActivateReferencePageResult | ErrorEnvelope:
@@ -571,7 +571,7 @@ async def activate_reference_page() -> DataSetActivateReferencePageResult | Erro
         return build_envelope(exc)
     except Exception as exc:
         _log.error("data_set_activate_reference_page unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_variable_descriptions(
@@ -588,7 +588,7 @@ async def list_variable_descriptions(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_description_list unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def activate_variable_description(
@@ -608,7 +608,7 @@ async def activate_variable_description(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_description_activate unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def remove_variable_description(
@@ -628,7 +628,7 @@ async def remove_variable_description(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_description_remove unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def read_string_variable(
@@ -647,7 +647,7 @@ async def read_string_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_read_string unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def write_string_variable(
@@ -671,7 +671,7 @@ async def write_string_variable(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_write_string unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def dry_run_write(
@@ -712,4 +712,4 @@ async def dry_run_write(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("variable_dry_run_write unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)

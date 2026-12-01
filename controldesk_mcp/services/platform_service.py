@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.config.settings import get_settings
-from controldesk_mcp.models.envelope_builder import build_envelope
+from controldesk_mcp.models.envelope_builder import build_envelope, unexpected_error_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.platform import (
     PlatformAddInput,
@@ -84,7 +84,7 @@ async def list_platforms() -> PlatformListResult | ErrorEnvelope:
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_list unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def get_platform_info(params: PlatformGetInfoInput) -> PlatformGetInfoResult | ErrorEnvelope:
@@ -97,7 +97,7 @@ async def get_platform_info(params: PlatformGetInfoInput) -> PlatformGetInfoResu
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_get_info unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def add_platform(params: PlatformAddInput) -> PlatformAddResult | ErrorEnvelope:
@@ -112,7 +112,7 @@ async def add_platform(params: PlatformAddInput) -> PlatformAddResult | ErrorEnv
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_add unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def add_registered_platform(
@@ -129,7 +129,7 @@ async def add_registered_platform(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_add_registered unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def remove_platform(params: PlatformRemoveInput) -> PlatformRemoveResult | ErrorEnvelope:
@@ -142,7 +142,7 @@ async def remove_platform(params: PlatformRemoveInput) -> PlatformRemoveResult |
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_remove unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def register_hardware_platform(
@@ -163,7 +163,7 @@ async def register_hardware_platform(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_register_hardware unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def clear_registered_platforms(
@@ -188,7 +188,7 @@ async def clear_registered_platforms(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_clear_registered unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def refresh_platform_configuration(  # noqa: ARG001
@@ -203,7 +203,7 @@ async def refresh_platform_configuration(  # noqa: ARG001
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_refresh_configuration unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def refresh_interface_connections(
@@ -222,7 +222,7 @@ async def refresh_interface_connections(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_refresh_interface_connections unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def set_platform_enabled(
@@ -242,7 +242,7 @@ async def set_platform_enabled(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_set_enabled unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def add_variable_description(
@@ -262,7 +262,7 @@ async def add_variable_description(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_add_variable_description unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def configure_calibration_behavior(
@@ -283,7 +283,7 @@ async def configure_calibration_behavior(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_configure_calibration_behavior unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def set_api_version(
@@ -298,7 +298,7 @@ async def set_api_version(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_set_api_version unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def configure_transport(
@@ -321,7 +321,7 @@ async def configure_transport(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_configure_transport unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_interfaces(
@@ -336,7 +336,7 @@ async def list_interfaces(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_list_interfaces unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def select_interface_manual(
@@ -358,7 +358,7 @@ async def select_interface_manual(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_select_interface_manual unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def connect_platform(params: PlatformConnectInput) -> PlatformConnectResult | ErrorEnvelope:
@@ -377,7 +377,7 @@ async def connect_platform(params: PlatformConnectInput) -> PlatformConnectResul
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_connect unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def disconnect_platform(
@@ -398,7 +398,7 @@ async def disconnect_platform(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_disconnect unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def get_connection_state(
@@ -416,7 +416,7 @@ async def get_connection_state(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_get_connection_state unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_platform_types() -> PlatformListTypesResult | ErrorEnvelope:
@@ -425,7 +425,7 @@ async def list_platform_types() -> PlatformListTypesResult | ErrorEnvelope:
         return PlatformListTypesResult(**result)
     except Exception as exc:
         _log.error("platform_list_types unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def configure_platform(
@@ -450,7 +450,7 @@ async def configure_platform(
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_configure unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def rename_platform(params: PlatformRenameInput) -> PlatformRenameResult | ErrorEnvelope:
@@ -469,7 +469,7 @@ async def rename_platform(params: PlatformRenameInput) -> PlatformRenameResult |
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_rename unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def list_hardware_types() -> PlatformListHardwareTypesResult:
@@ -602,7 +602,7 @@ async def list_registered_hardware() -> PlatformListRegisteredHardwareResult | E
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_list_registered_hardware unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
 
 
 async def get_registered_info(index: int) -> PlatformGetRegisteredInfoResult | ErrorEnvelope:
@@ -623,4 +623,4 @@ async def get_registered_info(index: int) -> PlatformGetRegisteredInfoResult | E
         return build_envelope(exc)
     except Exception as exc:
         _log.error("platform_get_registered_info unexpected error (exception_type=%s)", type(exc).__name__)
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        return unexpected_error_envelope(exc)
