@@ -264,19 +264,26 @@ async def variable_write(
 ):
     # ── Dry-run: read current value and return diff without writing ────────────
     if params.dry_run:
-        name = params.variable_name or params.element_path
-        proposed = params.value if params.value is not None else params.function_values
+        action = params.action
+        if action == VariableWriteAction.array_element:
+            name, name_field = params.element_path, "element_path"
+        else:
+            name, name_field = params.variable_name, "variable_name"
+        if action in (VariableWriteAction.curve, VariableWriteAction.map):
+            proposed, value_field = params.function_values, "function_values"
+        else:
+            proposed, value_field = params.value, "value"
         if name is None or proposed is None:
             return ErrorEnvelope(
                 error_code="MISSING_PARAM",
                 category="INPUT_VALIDATION",
-                message=(
-                    "variable_name (or element_path) and value (or function_values) are required for dry_run=True."
-                ),
-                recovery_hint="Set the target variable identifier and the proposed value.",
+                message=f"{name_field} and {value_field} are required for action='{action.value}' with dry_run=True.",
+                recovery_hint=f"Set {name_field} and the proposed {value_field}.",
             )
+        if action == VariableWriteAction.string:
+            proposed = str(proposed)
         return await variable_service.dry_run_write(
-            action=params.action.value,
+            action=action.value,
             variable_name=name,
             proposed_value=proposed,
             value_format=params.value_format.value,

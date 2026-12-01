@@ -675,6 +675,54 @@ class TestVariableWrite:
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("action", "expected_name", "expected_value"),
+        [
+            (VariableWriteAction.scalar, "f_Kp_1", 0.5),
+            (VariableWriteAction.string, "f_Kp_1", "0.5"),
+            (VariableWriteAction.array_element, "XCP()://Vec[1]", 0.5),
+            (VariableWriteAction.curve, "f_Kp_1", [1.0, 2.0]),
+            (VariableWriteAction.map, "f_Kp_1", [1.0, 2.0]),
+        ],
+    )
+    async def test_dry_run_previews_the_fields_the_action_writes(self, action, expected_name, expected_value) -> None:
+        from controldesk_mcp.tools.variable_management.management import variable_write
+
+        with _patch_svc("dry_run_write", return_value=_ERROR) as preview:
+            await variable_write(
+                VariableWriteInput(
+                    action=action,
+                    variable_name="f_Kp_1",
+                    element_path="XCP()://Vec[1]",
+                    value=0.5,
+                    function_values=[1.0, 2.0],
+                    dry_run=True,
+                )
+            )
+
+        assert preview.await_args.kwargs["variable_name"] == expected_name
+        assert preview.await_args.kwargs["proposed_value"] == expected_value
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("action", "fields", "missing"),
+        [
+            (VariableWriteAction.array_element, {"variable_name": "f_Kp_1", "value": 0.5}, "element_path"),
+            (VariableWriteAction.curve, {"variable_name": "f_Kp_1", "value": 0.5}, "function_values"),
+            (VariableWriteAction.scalar, {"element_path": "XCP()://Vec[1]", "value": 0.5}, "variable_name"),
+        ],
+    )
+    async def test_dry_run_rejects_fields_the_action_does_not_write(self, action, fields, missing) -> None:
+        from controldesk_mcp.tools.variable_management.management import variable_write
+
+        with _patch_svc("dry_run_write", return_value=_ERROR) as preview:
+            result = await variable_write(VariableWriteInput(action=action, dry_run=True, **fields))
+
+        assert result["error_code"] == "MISSING_PARAM"
+        assert missing in result["message"]
+        preview.assert_not_awaited()
+
 
 # ── TestVariableList ──────────────────────────────────────────────────────────
 
