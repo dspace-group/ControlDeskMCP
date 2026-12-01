@@ -391,11 +391,18 @@ class TestDryRunWrite:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
 
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, com_result],
-        ) as dispatch:
+        with (
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                side_effect=[app_mock, com_result],
+            ) as dispatch,
+            patch(
+                "controldesk_mcp.services.variable_service._resolve_variable_name_for_write",
+                new_callable=AsyncMock,
+                return_value="Platform()://V",
+            ),
+        ):
             from controldesk_mcp.services.variable_service import dry_run_write
 
             result = await dry_run_write(action, "Platform()://V", proposed, "Converted")
@@ -414,10 +421,17 @@ class TestDryRunWrite:
             "Variable is a ValueBlock, not a Curve.", error_code="VARIABLE_TYPE_MISMATCH"
         )
 
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, mismatch],
+        with (
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                side_effect=[app_mock, mismatch],
+            ),
+            patch(
+                "controldesk_mcp.services.variable_service._resolve_variable_name_for_write",
+                new_callable=AsyncMock,
+                return_value="Platform()://Table",
+            ),
         ):
             from controldesk_mcp.services.variable_service import dry_run_write
 
@@ -426,6 +440,33 @@ class TestDryRunWrite:
         assert isinstance(result, ErrorEnvelope)
         assert result.error_code == "VARIABLE_TYPE_MISMATCH"
         assert result.retryable is False
+
+    @pytest.mark.asyncio
+    async def test_preview_of_a_read_only_variable_reports_not_writable(self) -> None:
+        not_writable = ErrorEnvelope(
+            error_code="VARIABLE_NOT_WRITABLE",
+            category="PRECONDITION",
+            message="Variable 'Error Activated' is not writable.",
+            retryable=False,
+        )
+
+        with (
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+            ) as dispatch,
+            patch(
+                "controldesk_mcp.services.variable_service._resolve_variable_name_for_write",
+                new_callable=AsyncMock,
+                return_value=not_writable,
+            ),
+        ):
+            from controldesk_mcp.services.variable_service import dry_run_write
+
+            result = await dry_run_write("scalar", "Platform()://Error Activated", 1, "Converted")
+
+        assert result is not_writable
+        dispatch.assert_not_awaited()
 
 
 class TestPhase2Resolution:

@@ -682,7 +682,14 @@ async def dry_run_write(
 ) -> VariableWriteDryRunResult | ErrorEnvelope:
     """Read the current value and return a diff without writing to the ECU."""
     try:
-        if not is_connection_path(variable_name):
+        if action != "array_element":
+            # Apply the write's resolution and writability gates so the preview
+            # fails exactly where the write would.
+            resolved_or_error = await _resolve_variable_name_for_write(variable_name)
+            if isinstance(resolved_or_error, ErrorEnvelope):
+                return resolved_or_error
+            variable_name = resolved_or_error
+        elif not is_connection_path(variable_name):
             resolved_or_error = await _resolve_variable_name_for_read(variable_name)
             if isinstance(resolved_or_error, ErrorEnvelope):
                 return resolved_or_error
