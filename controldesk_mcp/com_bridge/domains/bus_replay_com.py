@@ -55,8 +55,11 @@ def _get_physical_bus_access(
     except Exception as exc:
         raise BridgePreconditionError(
             f"System index {system_index} not found in BusNavigator.",
-            error_code="BRIDGE_BAD_INPUT",
-            recovery_hint="Check system_index; use 0 for transceiver, 1 for receiver.",
+            error_code="BRIDGE_SYSTEM_NOT_FOUND",
+            recovery_hint=(
+                "Check system_index (0 for transceiver, 1 for receiver) and that the active "
+                "experiment contains BusNavigator systems."
+            ),
         ) from exc
 
     try:

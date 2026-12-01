@@ -466,6 +466,26 @@ class TestListFilters:
         assert BusFilterListResult(**list_filters(app, 0, "CAN")).total_count == 1
 
 
+@pytest.mark.parametrize("domain", ["bus_logging_com", "bus_monitor_com", "bus_replay_com"])
+def test_missing_bus_system_reports_the_same_precondition_in_every_bus_domain(domain: str) -> None:
+    import importlib
+
+    module = importlib.import_module(f"controldesk_mcp.com_bridge.domains.{domain}")
+    list_fn = {
+        "bus_logging_com": "list_loggers",
+        "bus_monitor_com": "list_monitors",
+        "bus_replay_com": "list_replays",
+    }[domain]
+    app = MagicMock()
+    app.BusNavigator.Systems.Item.side_effect = RuntimeError("no systems")
+
+    with pytest.raises(BridgePreconditionError) as caught:
+        getattr(module, list_fn)(app, 0, "CAN")
+
+    assert caught.value.error_code == "BRIDGE_SYSTEM_NOT_FOUND"
+    assert "active experiment" in caught.value.recovery_hint
+
+
 # ── remove_filter ─────────────────────────────────────────────────────────────
 
 

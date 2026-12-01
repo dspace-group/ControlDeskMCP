@@ -160,7 +160,7 @@ class TestGetReplayState:
         app.BusNavigator.Systems.Item.side_effect = RuntimeError("System unavailable")
         with pytest.raises(BridgePreconditionError) as caught:
             get_replay_state(app, "Missing", 0, "CAN")
-        assert caught.value.error_code == "BRIDGE_BAD_INPUT"
+        assert caught.value.error_code == "BRIDGE_SYSTEM_NOT_FOUND"
         assert "system_index" in caught.value.recovery_hint
 
     def test_preserves_successful_named_lookup(self) -> None:
