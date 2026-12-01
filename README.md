@@ -296,6 +296,15 @@ Run the quality gate after changes:
 .\scripts\quality-gate.ps1
 ```
 
+The quality gate and Windows CI run every offline test under `tests/`,
+including MCP wire-protocol tests, and require at least 80% combined line and
+branch coverage of `controldesk_mcp`. CI tests Python 3.11, 3.12, and 3.13
+independently. To run just the tests with the same coverage gate:
+
+```powershell
+uv run pytest tests -m "not integration" --cov=controldesk_mcp --cov-report=term-missing:skip-covered
+```
+
 Start the MCP Inspector to browse tool schemas and test calls. Node.js 18 or
 newer must be available on `PATH`.
 

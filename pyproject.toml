@@ -68,3 +68,10 @@ log_cli_format = "%(message)s"
 markers = [
     "integration: marks tests requiring a live ControlDesk instance (deselect with -m 'not integration')",
 ]
+
+[tool.coverage.run]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+precision = 2

@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 Write-Host '--- Pytest ---' -ForegroundColor Cyan
-& uv run pytest tests/unit/ -q -m 'not integration'
+& uv run pytest tests -q -m 'not integration' --cov=controldesk_mcp --cov-report=term-missing:skip-covered
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host 'Quality gate passed.' -ForegroundColor Green
