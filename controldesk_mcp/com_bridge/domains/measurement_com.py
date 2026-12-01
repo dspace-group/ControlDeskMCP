@@ -507,6 +507,51 @@ def stop_measurement(app: Any) -> dict[str, Any]:
     return {"stopped": True, "timestamp_utc": _timestamp_utc()}
 
 
+def preview_start_measurement(app: Any) -> dict[str, Any]:
+    """Run start_measurement's read-only checks without calling Start."""
+    mdm = _current_measurement_management(app)
+    if _is_measuring(mdm):
+        return {
+            "measuring": True,
+            "would_execute": False,
+            "blocked_by": "MEASUREMENT_ALREADY_RUNNING",
+            "message": "Measurement is already running; Start would not be called.",
+        }
+    try:
+        _check_measurement_start_preconditions(app, mdm)
+    except BridgePreconditionError as exc:
+        return {
+            "measuring": False,
+            "would_execute": False,
+            "blocked_by": exc.error_code,
+            "message": str(exc).replace("Start was not attempted", "Start would not be called"),
+        }
+    return {
+        "measuring": False,
+        "would_execute": True,
+        "blocked_by": None,
+        "message": (
+            "Measurement is stopped, the signal list is not empty, and every platform reports Connected; "
+            "Start would be called. ControlDesk may still show dialogs or start online calibration."
+        ),
+    }
+
+
+def preview_stop_measurement(app: Any) -> dict[str, Any]:
+    """Run stop_measurement's read-only state check without calling Stop."""
+    measuring = _is_measuring(_current_measurement_management(app))
+    return {
+        "measuring": measuring,
+        "would_execute": measuring,
+        "blocked_by": None if measuring else "MEASUREMENT_NOT_RUNNING",
+        "message": (
+            "Measurement is running; Stop would be called. Stop and verify recorders first."
+            if measuring
+            else "Measurement is stopped; Stop would not be called."
+        ),
+    }
+
+
 def _measurement_configuration_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
     _log.warning(
         "Measurement configuration query failed on %s.%s (exception_type=%s)", interface, method, type(exc).__name__

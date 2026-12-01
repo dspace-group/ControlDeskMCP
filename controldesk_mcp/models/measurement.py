@@ -202,11 +202,29 @@ class MeasurementGetConfigurationInput(ToolInput):
 
 
 class MeasurementStartInput(ToolInput):
-    """Input for measurement_start (no parameters required)."""
+    """Input for measurement_start."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, runs the read-only state and precondition checks and returns a preview "
+            "without starting measurement. For example, set dry_run=True to preview a start."
+        ),
+        examples=[True],
+    )
 
 
 class MeasurementStopInput(ToolInput):
-    """Input for measurement_stop (no parameters required)."""
+    """Input for measurement_stop."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, reports whether measurement is running without stopping it. "
+            "For example, set dry_run=True to preview a stop."
+        ),
+        examples=[True],
+    )
 
 
 class MeasurementGetStateInput(ToolInput):

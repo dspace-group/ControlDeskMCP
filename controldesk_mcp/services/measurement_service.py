@@ -6,9 +6,12 @@ Calls: com_bridge.dispatch() exclusively — never imports win32com/comtypes.
 
 from __future__ import annotations
 
+from typing import Any
+
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
@@ -220,6 +223,41 @@ async def stop_measurement(
         return MeasurementStopResult(**result)
     except BridgeError as exc:
         return build_envelope(exc)
+
+
+async def _dry_run_measurement(preview: Any, tool: str, action: str) -> DryRunPreviewResult | ErrorEnvelope:
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        check = await com_bridge.dispatch(preview, app)
+    except BridgeError as exc:
+        return build_envelope(exc)
+    return DryRunPreviewResult(
+        tool=tool,
+        action=action,
+        target="measurement",
+        would_execute=check["would_execute"],
+        current_state={"measuring": check["measuring"], "blocked_by": check["blocked_by"]},
+        message=check["message"],
+    )
+
+
+async def dry_run_start_measurement(
+    params: MeasurementStartInput,  # noqa: ARG001
+) -> DryRunPreviewResult | ErrorEnvelope:
+    """Preview measurement_start using its read-only state and precondition checks."""
+    return await _dry_run_measurement(
+        com_bridge.domains.measurement_com.preview_start_measurement, "measurement_start", "start"
+    )
+
+
+async def dry_run_stop_measurement(
+    params: MeasurementStopInput,  # noqa: ARG001
+) -> DryRunPreviewResult | ErrorEnvelope:
+    """Preview measurement_stop using its read-only state check."""
+    return await _dry_run_measurement(
+        com_bridge.domains.measurement_com.preview_stop_measurement, "measurement_stop", "stop"
+    )
 
 
 async def get_measurement_state(

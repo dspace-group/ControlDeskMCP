@@ -39,6 +39,7 @@ from pathlib import Path
 
 from mcp.server.mcpserver import Context
 
+from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
     DataLoggerConfigureInput,
@@ -141,12 +142,18 @@ from controldesk_mcp.utils.pagination import paginate
         "partial-readiness dialog. "
         "A running or unknown measurement state prevents a repeat start. The returned platform "
         "list is an observed snapshot, or null if individual states could not be verified. "
-        "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation."
+        "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to run the same state and precondition checks without starting; "
+        "the preview cannot predict ControlDesk dialogs or guarantee the result."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_start(params: MeasurementStartInput) -> MeasurementStartResult | ErrorEnvelope:
+async def measurement_start(
+    params: MeasurementStartInput,
+) -> MeasurementStartResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await measurement_service.dry_run_start_measurement(params)
     return await measurement_service.start_measurement(params)
 
 
@@ -163,12 +170,17 @@ async def measurement_start(params: MeasurementStartInput) -> MeasurementStartRe
         "to allow final data to be written. Online calibration may remain started after measurement "
         "stops; check calibration_query(action='get_state'). A stopped or unknown measurement state prevents "
         "a repeat stop. Query measurement_query(action='get_state') and recorder states "
-        "before retrying an unconfirmed operation."
+        "before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to report whether measurement is running without stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_stop(params: MeasurementStopInput) -> MeasurementStopResult | ErrorEnvelope:
+async def measurement_stop(
+    params: MeasurementStopInput,
+) -> MeasurementStopResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await measurement_service.dry_run_stop_measurement(params)
     return await measurement_service.stop_measurement(params)
 
 

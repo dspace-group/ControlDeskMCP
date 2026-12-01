@@ -994,6 +994,46 @@ async def test_addon_measurement_input_is_available_at_startup_and_rejects_unkno
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("tool", ["controldesk_measurement_start", "controldesk_measurement_stop"])
+async def test_measurement_dry_run_previews_without_changing_state(mode, tool, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    mdm = MagicMock(IsMeasuring=False)
+    mdm.MeasurementConfiguration = SimpleNamespace(Signals=SimpleNamespace(Count=1))
+    platform = SimpleNamespace(Name="Platform", ConnectionState=0, MeasurementState=0)
+    platforms = SimpleNamespace(Count=1, Item=lambda index: platform)
+    app = SimpleNamespace(MeasurementDataManagement=mdm, ActiveExperiment=SimpleNamespace(Platforms=platforms))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        schema = next(t for t in (await client.list_tools()).tools if t.name == tool).input_schema
+        response = await client.call_tool(tool, {"params": {"dry_run": True}})
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["dry_run"] is True
+    assert payload["would_execute"] is tool.endswith("start")
+    assert payload["current_state"]["measuring"] is False
+    mdm.Start.assert_not_called()
+    mdm.Stop.assert_not_called()
+    params_schema = schema["properties"]["params"]
+    if "$ref" in params_schema:
+        params_schema = schema["$defs"][params_schema["$ref"].rsplit("/", 1)[-1]]
+    assert "dry_run" in params_schema["properties"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
     from controldesk_mcp.services import application_service
     from controldesk_mcp.tools.application.lifecycle import stop_controldesk

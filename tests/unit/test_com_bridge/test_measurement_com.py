@@ -10,6 +10,8 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     get_measurement_state,
     list_recordings,
     list_signals,
+    preview_start_measurement,
+    preview_stop_measurement,
     signal_add,
     start_measurement,
     stop_measurement,
@@ -157,6 +159,65 @@ def test_start_fails_when_measurement_signal_count_cannot_be_read() -> None:
     assert caught.value.com_method == "Count"
     assert caught.value.__cause__ is error
     mdm.Start.assert_not_called()
+
+
+def test_start_preview_reports_executable_start_without_calling_start() -> None:
+    app, mdm = _lifecycle_app([False])
+
+    result = preview_start_measurement(app)
+
+    assert result["would_execute"] is True
+    assert result["blocked_by"] is None
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("states", "signal_count", "connection_state", "blocked_by"),
+    [
+        ([True], 1, 0, "MEASUREMENT_ALREADY_RUNNING"),
+        ([False], 0, 0, "MEASUREMENT_SIGNAL_LIST_EMPTY"),
+        ([False], 1, 1, "MEASUREMENT_PLATFORM_NOT_CONNECTED"),
+        ([False], 1, None, "MEASUREMENT_PLATFORM_STATE_UNKNOWN"),
+    ],
+)
+def test_start_preview_reports_the_check_that_would_block_start(
+    states: list[object], signal_count: object, connection_state: object, blocked_by: str
+) -> None:
+    app, mdm = _lifecycle_app(
+        states,
+        [SimpleNamespace(Name="Platform", ConnectionState=connection_state, MeasurementState=0)],
+        signal_count=signal_count,
+    )
+
+    result = preview_start_measurement(app)
+
+    assert result["would_execute"] is False
+    assert result["blocked_by"] == blocked_by
+    assert "not attempted" not in result["message"]
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize("measuring", [True, False])
+def test_stop_preview_reports_state_without_calling_stop(measuring: bool) -> None:
+    app, mdm = _lifecycle_app([measuring])
+
+    result = preview_stop_measurement(app)
+
+    assert result["would_execute"] is measuring
+    assert result["blocked_by"] == (None if measuring else "MEASUREMENT_NOT_RUNNING")
+    mdm.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize("preview", [preview_start_measurement, preview_stop_measurement])
+def test_preview_raises_when_measurement_state_is_unknown(preview) -> None:
+    app, mdm = _lifecycle_app([None])
+
+    with pytest.raises(BridgeError) as caught:
+        preview(app)
+
+    assert caught.value.error_code == "MEASUREMENT_STATE_UNKNOWN"
+    mdm.Start.assert_not_called()
+    mdm.Stop.assert_not_called()
 
 
 @pytest.mark.parametrize(("method", "initial"), [("start", True), ("stop", False)])
