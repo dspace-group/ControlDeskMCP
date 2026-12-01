@@ -1196,6 +1196,41 @@ async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode, i
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_retryable_errors_from_state_changing_tools_report_unknown_outcome(mode):
+    import json
+
+    from controldesk_mcp.models.errors import ErrorEnvelope
+    from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
+
+    def disconnected() -> ErrorEnvelope:
+        return ErrorEnvelope(
+            error_code="COM_DISCONNECTED",
+            category="CONNECTION",
+            message="ControlDesk disconnected.",
+            retryable=True,
+            recovery_hint="Call controldesk_app_start_or_attach.",
+        )
+
+    server = MCPServer(name="mutation-retry-contract")
+    server.tool(name="mutate")(disconnected)
+    server.tool(name="read", annotations=AnnotationInfo(read_only=True))(disconnected)
+    server.tool(name="set", annotations=AnnotationInfo(idempotent=True))(disconnected)
+    async with Client(server, mode=mode) as client:
+        payloads = {
+            name: json.loads((await client.call_tool(name, {})).content[0].text) for name in ("mutate", "read", "set")
+        }
+
+    mutate = payloads["mutate"]
+    assert mutate["error_code"] == "COM_DISCONNECTED"
+    assert mutate["retryable"] is False
+    assert "inspect" in mutate["recovery_hint"].lower()
+    assert mutate["recovery_hint"].endswith("Call controldesk_app_start_or_attach.")
+    assert payloads["read"]["retryable"] is True
+    assert payloads["set"]["retryable"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_domain_error_is_json_over_stdio(mode):
     import json
     import os

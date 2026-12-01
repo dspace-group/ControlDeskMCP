@@ -136,26 +136,42 @@ class _DomainEnvelopeError(ToolError):
     """Distinguish a domain envelope from other SDK tool failures."""
 
 
-def _raise_error_envelope(result: Any) -> Any:
+_UNKNOWN_OUTCOME_HINT = (
+    "This tool may have changed ControlDesk state before the failure, so do not retry automatically; "
+    "inspect the relevant state first."
+)
+
+
+def _may_change_state(annotations: Any) -> bool:
+    if isinstance(annotations, dict):
+        return not annotations.get("readOnlyHint") and not annotations.get("idempotentHint")
+    return not getattr(annotations, "read_only_hint", None) and not getattr(annotations, "idempotent_hint", None)
+
+
+def _raise_error_envelope(result: Any, may_change_state: bool) -> Any:
     if isinstance(result, ErrorEnvelope):
+        if may_change_state and result.retryable:
+            # The failure may have followed a state change, so retrying is not known to be safe.
+            hint = f"{_UNKNOWN_OUTCOME_HINT} {result.recovery_hint}".strip()
+            result = result.model_copy(update={"retryable": False, "recovery_hint": hint})
         message = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
         record_tool_error(result.error_code)
         raise _DomainEnvelopeError(message)
     return result
 
 
-def _wrap_error_envelope(fn: Callable[..., Any]) -> Callable[..., Any]:
+def _wrap_error_envelope(fn: Callable[..., Any], may_change_state: bool) -> Callable[..., Any]:
     if inspect.iscoroutinefunction(fn):
 
         @wraps(fn)
         async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
-            return _raise_error_envelope(await fn(*args, **kwargs))
+            return _raise_error_envelope(await fn(*args, **kwargs), may_change_state)
 
         return async_wrapper
 
     @wraps(fn)
     def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
-        return _raise_error_envelope(fn(*args, **kwargs))
+        return _raise_error_envelope(fn(*args, **kwargs), may_change_state)
 
     return sync_wrapper
 
@@ -229,7 +245,7 @@ class MCPServer(_MCPServer):
         )
 
         def register_with_error_handling(fn: Callable[..., Any]) -> Callable[..., Any]:
-            register(_wrap_error_envelope(fn))
+            register(_wrap_error_envelope(fn, _may_change_state(annotations)))
             tool = self._tool_manager.get_tool(name or fn.__name__)
             if tool is None:
                 raise RuntimeError("Registered tool could not be found.")
