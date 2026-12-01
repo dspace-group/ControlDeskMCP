@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Manage-action enums ───────────────────────────────────────────────────────
 
@@ -45,28 +45,37 @@ class MainWindowState(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class AppStartOrAttachInput(BaseModel):
+class AppStartOrAttachInput(ToolInput):
     """Input for start_controldesk."""
 
     controldesk_version: str = Field(
         default="",
         description=(
             "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). "
-            "Leave empty to auto-detect the latest installed version."
+            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version."
         ),
         examples=["2026-A", "2025-B", ""],
+    )
+    attach_only: bool = Field(
+        default=False,
+        description=(
+            "If True, only attach to the requested or configured running instance; never launch or quit ControlDesk. "
+            "Cannot be combined with force_version_switch=True. Set make_visible=False to leave the window unchanged."
+        ),
+        examples=[True, False],
     )
     make_visible: bool = Field(
         default=True,
         description=(
-            "If True the main window becomes visible after attach. Set to False for headless/background automation."
+            "If True the main window becomes visible after attach. If False the server does not change its visibility."
         ),
         examples=[True, False],
     )
     initial_window_state: MainWindowState = Field(
         default=MainWindowState.Normal,
         description=(
-            "Initial window display state after making it visible. "
+            "Window display state to request after making it visible. "
+            "Normal does not explicitly change the state; no state is set when make_visible is False. "
             "One of: 'Normal', 'Maximized', 'Minimized', 'Hidden'."
         ),
         examples=["Normal", "Maximized"],
@@ -74,24 +83,25 @@ class AppStartOrAttachInput(BaseModel):
     force_version_switch: bool = Field(
         default=False,
         description=(
-            "When True and a different ControlDesk version is already running, "
-            "quit the running version and start the requested version. "
+            "When True and this MCP server is connected to a different ControlDesk version, "
+            "quit that connected instance and start the requested or configured version. "
             "Only set to True after the user has explicitly confirmed the switch. "
-            "Has no effect when controldesk_version is empty."
+            "When disconnected, this does not explicitly quit a detected instance; "
+            "starting another version may still affect it. Cannot be combined with attach_only=True."
         ),
         examples=[False, True],
     )
     dry_run: bool = Field(
         default=False,
         description=(
-            "When True, previews whether start_controldesk would need to quit a different "
-            "running ControlDesk version and whether the active project has unsaved changes, "
-            "without quitting or launching anything."
+            "When True, previews start/attach without quitting or launching anything. "
+            "For a connected version switch, reports whether the active project has unsaved "
+            "changes when that information is available."
         ),
     )
 
 
-class AppSetWindowVisibleInput(BaseModel):
+class AppSetWindowVisibleInput(ToolInput):
     """Input for app_set_window_visible."""
 
     visible: bool = Field(
@@ -100,7 +110,7 @@ class AppSetWindowVisibleInput(BaseModel):
     )
 
 
-class AppSetWindowStateInput(BaseModel):
+class AppSetWindowStateInput(ToolInput):
     """Input for app_set_window_state."""
 
     window_state: MainWindowState = Field(
@@ -112,7 +122,7 @@ class AppSetWindowStateInput(BaseModel):
     )
 
 
-class AppQuitInput(BaseModel):
+class AppQuitInput(ToolInput):
     """Input for stop_controldesk."""
 
     save_all_projects: bool = Field(
@@ -132,7 +142,7 @@ class AppQuitInput(BaseModel):
     )
 
 
-class AppSetWindowPositionInput(BaseModel):
+class AppSetWindowPositionInput(ToolInput):
     """Input for app_set_window_position."""
 
     left: int = Field(
@@ -161,7 +171,7 @@ class AppSetWindowPositionInput(BaseModel):
     )
 
 
-class AppSetFullscreenInput(BaseModel):
+class AppSetFullscreenInput(ToolInput):
     """Input for app_set_fullscreen."""
 
     enabled: bool = Field(
@@ -173,7 +183,7 @@ class AppSetFullscreenInput(BaseModel):
     )
 
 
-class AppGetLogsInput(BaseModel):
+class AppGetLogsInput(ToolInput):
     """Input for app_get_logs."""
 
     newest_first: bool = Field(
@@ -188,6 +198,12 @@ class AppGetLogsInput(BaseModel):
         description="Maximum number of log files to return.",
         examples=[20, 50, 100],
     )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Number of sorted log files to skip; pass next_offset from the previous page.",
+        examples=[0, 50],
+    )
     log_folder_override: str | None = Field(
         default=None,
         description=(
@@ -198,7 +214,7 @@ class AppGetLogsInput(BaseModel):
     )
 
 
-class AppWindowManageInput(BaseModel):
+class AppWindowManageInput(ToolInput):
     """Consolidated input for app_window_manage."""
 
     action: AppWindowManageAction = Field(
@@ -248,14 +264,18 @@ class AppWindowManageInput(BaseModel):
 
 
 class AppStartOrAttachResult(DictModelMixin, BaseModel):
-    """Successful response from start_controldesk."""
+    """Response from start_controldesk after connection, including partial success."""
 
     status: Literal["ok"] = "ok"
     action: Literal["launched", "attached"]
     is_new_instance: bool
-    controldesk_version: str
-    window_visible: bool
-    window_state: str
+    controldesk_version: str | None = Field(description="Observed ControlDesk version, or null if unavailable.")
+    window_visible: bool | None = Field(description="Observed window visibility, or null if unavailable.")
+    window_state: str | None = Field(description="Observed window state, or null if unavailable.")
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Warnings about post-connection steps that failed or returned unavailable metadata.",
+    )
     launched_at_utc: str | None = Field(
         default=None,
         description=(
@@ -349,7 +369,11 @@ class AppGetLogsResult(DictModelMixin, BaseModel):
     searched_folders: list[str]
     resolved_log_folders: list[str]
     files: list[AppLogFileEntry]
-    total_found: int
+    total_found: int = Field(description="Number of log files returned on this page.")
+    offset: int = Field(default=0, description="Number of sorted log files skipped before this page.")
+    total_available: int = Field(default=0, description="Number of matching log files across all pages.")
+    has_more: bool = Field(default=False, description="Whether more log files follow this page.")
+    next_offset: int | None = Field(default=None, description="Offset for the next page; null on the last page.")
     timestamp_utc: str
 
 

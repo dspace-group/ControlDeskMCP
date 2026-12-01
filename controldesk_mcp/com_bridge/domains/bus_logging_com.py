@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.error_handling.preconditions import missing_bus_system_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 _BUS_TYPE_PROPERTY: dict[str, str] = {
     "CAN": "CANBusSystem",
@@ -32,6 +33,19 @@ _ROLLING_TYPE_MAP: dict[str, int] = {
     "Time": 0,
     "Size": 1,
 }
+
+
+def _require_enum(value: str, allowed: dict[str, int], parameter: str) -> int:
+    """Reject unknown COM enum names instead of silently substituting a default."""
+    mapped = allowed.get(value)
+    if mapped is None:
+        choices = ", ".join(sorted(allowed))
+        raise BridgePreconditionError(
+            f"Invalid {parameter} '{value}'. Use one of: {choices}.",
+            error_code="BRIDGE_BAD_INPUT",
+            recovery_hint=f"Pass {parameter} as one of: {choices}.",
+        )
+    return mapped
 
 
 def _utc_now() -> str:
@@ -54,11 +68,7 @@ def _get_physical_bus_access(
     try:
         system = bus_nav.Systems.Item(system_index)
     except Exception as exc:
-        raise BridgePreconditionError(
-            f"System index {system_index} not found in BusNavigator.",
-            error_code="BRIDGE_BAD_INPUT",
-            recovery_hint="Check system_index; use 0 for transceiver, 1 for receiver.",
-        ) from exc
+        raise missing_bus_system_error(app, system_index) from exc
 
     bus_prop = _BUS_TYPE_PROPERTY.get(bus_type)
     if bus_prop is None:
@@ -94,9 +104,49 @@ def _get_logger_by_name(loggers: Any, logger_name: str) -> Any:
         raise map_com_error(exc, interface="IBnLoggers", method="Item") from exc
     raise BridgePreconditionError(
         f"Logger '{logger_name}' not found.",
-        error_code="BRIDGE_BAD_INPUT",
+        error_code="BRIDGE_LOGGER_NOT_FOUND",
         recovery_hint=(f"Create the logger first with bus_logger_create(logger_name='{logger_name}')."),
     )
+
+
+def _read_logger_state(logger: Any) -> str:
+    try:
+        state_raw = logger.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnLogger", method="State") from exc
+
+    state_text = str(state_raw).strip().lower()
+    if state_raw == 1 or state_text in {"1", "running"}:
+        return "Running"
+    if state_raw == 0 or state_text in {"0", "stopped"}:
+        return "Stopped"
+    raise BridgePreconditionError(
+        f"Logger state '{state_raw}' is not recognized.",
+        error_code="BRIDGE_LOGGER_STATE_UNKNOWN",
+        recovery_hint="Query the logger state and verify it is Running or Stopped before retrying.",
+    )
+
+
+def _unknown_logger_outcome(exc: Exception, operation: str, method: str) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface="IBnLogger", method=method)
+    error = BridgeOperationError(
+        f"Logger {operation} did not return a confirmed result; the logger state may have changed: {mapped}",
+        error_code=f"BUS_LOGGER_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the logger state on the selected physical bus access before retrying.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
+def _unconfirmed_logger_outcome(operation: str, logger_name: str) -> BridgeOperationError:
+    error = BridgeOperationError(
+        f"Logger '{logger_name}' {operation} was invoked but its expected state was not confirmed.",
+        error_code=f"BUS_LOGGER_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the logger state and activation on the selected physical bus access before retrying.",
+    )
+    error.com_interface, error.com_method = "IBnLogger", "State"
+    return error
 
 
 # ── Logger CRUD ────────────────────────────────────────────────────────────────
@@ -146,6 +196,10 @@ def configure_logger(
 ) -> dict[str, Any]:
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
+    rolling_int = (
+        _require_enum(file_rolling_type, _ROLLING_TYPE_MAP, "file_rolling_type") if file_rolling_enabled else None
+    )
+    axis_int = _require_enum(time_axis_mode, _TIME_AXIS_MAP, "time_axis_mode")
     try:
         cfg = lgr.Configuration
         cfg.LogFileFullPath = log_file_full_path
@@ -155,13 +209,11 @@ def configure_logger(
         cfg.Continuous = continuous_ring_mode
         cfg.FileRollingEnabled = file_rolling_enabled
         if file_rolling_enabled:
-            rolling_int = _ROLLING_TYPE_MAP.get(file_rolling_type, 0)
             cfg.FileRollingType = rolling_int
             if file_rolling_type == "Size":
                 cfg.FileRollingSize = file_rolling_interval_seconds
             else:
                 cfg.FileRollingTime = file_rolling_interval_seconds
-        axis_int = _TIME_AXIS_MAP.get(time_axis_mode, 1)
         cfg.TimeAxis = axis_int
     except Exception as exc:
         raise map_com_error(exc, interface="IBnLogger", method="Configuration") from exc
@@ -190,17 +242,28 @@ def start_logger(
 ) -> dict[str, Any]:
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
+    state = _read_logger_state(lgr)
+    if state == "Running":
+        raise BridgePreconditionError(
+            f"Logger '{logger_name}' is already running.",
+            error_code="BRIDGE_LOGGER_ALREADY_RUNNING",
+            recovery_hint="Query the logger state; do not start a running logger.",
+        )
     try:
         lgr.Activated = True
         lgr.Start()
+        state = _read_logger_state(lgr)
+        activated = bool(lgr.Activated)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnLogger", method="Start") from exc
+        raise _unknown_logger_outcome(exc, "start", "Start") from exc
+    if state != "Running" or not activated:
+        raise _unconfirmed_logger_outcome("start", logger_name)
 
     return {
         "started": True,
         "logger_name": logger_name,
-        "state": "Running",
-        "activated": True,
+        "state": state,
+        "activated": activated,
         "timestamp_utc": _utc_now(),
     }
 
@@ -218,14 +281,18 @@ def stop_logger(
     try:
         lgr.Stop()
         lgr.Activated = False
+        state = _read_logger_state(lgr)
+        activated = bool(lgr.Activated)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnLogger", method="Stop") from exc
+        raise _unknown_logger_outcome(exc, "stop", "Stop") from exc
+    if state != "Stopped" or activated:
+        raise _unconfirmed_logger_outcome("stop", logger_name)
 
     return {
         "stopped": True,
         "logger_name": logger_name,
-        "state": "Stopped",
-        "activated": False,
+        "state": state,
+        "activated": activated,
         "timestamp_utc": _utc_now(),
     }
 
@@ -241,19 +308,18 @@ def get_logger_state(
     pba = _get_physical_bus_access(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
     lgr = _get_logger_by_name(pba.Loggers, logger_name)
     try:
-        state_raw = lgr.State
+        state_str = _read_logger_state(lgr)
         activated = bool(lgr.Activated)
         file_path = str(lgr.Configuration.LogFileFullPath)
     except Exception as exc:
+        if isinstance(exc, BridgeError):
+            raise
         raise map_com_error(exc, interface="IBnLogger", method="State") from exc
-
-    is_running = state_raw == 1 or str(state_raw).lower() == "running"
-    state_str = "Running" if is_running else "Stopped"
 
     return {
         "logger_name": logger_name,
         "state": state_str,
-        "is_running": is_running,
+        "is_running": state_str == "Running",
         "activated": activated,
         "log_file_path": file_path,
         "timestamp_utc": _utc_now(),
@@ -273,17 +339,18 @@ def list_loggers(
         items: list[dict[str, Any]] = []
         for i in range(loggers_com.Count):
             lgr = loggers_com.Item(i)
-            state_raw = lgr.State
-            is_running = state_raw == 1 or str(state_raw).lower() == "running"
+            state = _read_logger_state(lgr)
             items.append(
                 {
                     "name": str(lgr.Name),
-                    "state": "Running" if is_running else "Stopped",
+                    "state": state,
                     "activated": bool(lgr.Activated),
                     "log_file_path": str(lgr.Configuration.LogFileFullPath),
                 }
             )
     except Exception as exc:
+        if isinstance(exc, BridgeError):
+            raise
         raise map_com_error(exc, interface="IBnLoggers", method="Enumerate") from exc
 
     return {
@@ -544,7 +611,7 @@ def list_filters(
         raise map_com_error(exc, interface="IBnFilters", method="Enumerate") from exc
 
     return {
-        "total_filters": len(items),
+        "total_count": len(items),
         "filters": items,
         "timestamp_utc": _utc_now(),
     }

@@ -233,20 +233,10 @@ Server → Host:  initialize result(protocolVersion, capabilities, serverInfo)
 Host → Server:  initialized (notification)
 ```
 
-Server capabilities declared:
-
-```json
-{
-    "protocolVersion": "2024-11-05",
-    "capabilities": {
-        "tools": { "listChanged": false },
-        "logging": {}
-    },
-    "serverInfo": { "name": "ControlDesk MCP Server", "version": "0.1.0" }
-}
-```
-
-`listChanged: false` — the tool list is static at startup; no dynamic registration at runtime.
+All tools are registered before the server accepts requests. The tool list is
+sorted by name and remains stable for the lifetime of the process; the server
+does not rely on `tools/list_changed` notifications or client-specific refresh
+behavior for tool availability.
 
 ### Startup Validation (lifespan hook)
 
@@ -262,11 +252,18 @@ Failure raises `RuntimeError` during lifespan startup — server exits before ac
 
 ```
 Host sends tool call
-    → 1. Schema presence check (unknown field → protocol error -32601)
-    → 2. Pydantic type coercion (type mismatch → ValidationError -32602)
-    → 3. Pydantic field validators (constraint violated → ValidationError -32602)
+    → 1. Unknown tool or malformed call → JSON-RPC invalid params (-32602)
+    → 2. Pydantic validation and field validators
+         (invalid known-tool input → non-retryable INVALID_ARGUMENT tool error)
     → Tool logic runs (Layer 2+)
 ```
+
+Unknown outer and model fields are rejected. Arguments are
+validated in strict JSON mode against the published schema before the SDK's
+lenient validation, so wrongly typed values (for example `"false"` for a
+boolean, `"5"` for an integer, or a JSON-encoded string in place of an object)
+are rejected instead of coerced. Enum value strings, integers for numbers, and
+`null` for nullable fields remain valid.
 
 Required shape for every tool input model:
 
@@ -324,18 +321,20 @@ Every tool argument must be **descriptive, unambiguous snake_case**:
 | ------------- | ---------------- | ----------------------------- |
 | `-32700`      | Parse error      | Malformed JSON                |
 | `-32600`      | Invalid Request  | Not valid JSON-RPC 2.0        |
-| `-32601`      | Method not found | Unknown tool name             |
-| `-32602`      | Invalid params   | Pydantic `ValidationError`    |
+| `-32601`      | Method not found | Unknown JSON-RPC method       |
+| `-32602`      | Invalid params   | Unknown tool or malformed tool-call parameters |
 | `-32603`      | Internal error   | Unhandled exception in server |
 
 Domain errors (COM failures, preconditions) are **never** protocol errors — they use `isError: true` in the `result` body. See [error-handling.md](error-handling.md).
+Known-tool input validation failures also use `isError: true` with an
+`INVALID_ARGUMENT` JSON envelope.
 
 ### Transport Configuration
 
 | Setting         | Default     | Description                                  |
 | --------------- | ----------- | -------------------------------------------- |
 | `MCP_TRANSPORT` | `stdio`     | Transport type: `stdio` or `streamable-http` |
-| `MCP_HOST`      | `127.0.0.1` | HTTP host (ignored for stdio)                |
+| `MCP_HOST`      | `127.0.0.1` | Loopback-only HTTP host (ignored for stdio)   |
 | `MCP_PORT`      | `8000`      | HTTP port (ignored for stdio)                |
 | `LOG_LEVEL`     | `INFO`      | Python log level for stderr output           |
 
@@ -343,68 +342,19 @@ Domain errors (COM failures, preconditions) are **never** protocol errors — th
 
 ## 5. Tools Layer (L2)
 
-### Tool Category System
+### Stable Tool Surface
 
-Tools use `MCPToolCategory` to control registration and context window costs:
+All 93 tools are registered at server startup and remain available until
+shutdown. `tools/list` is sorted by tool name and does not change during a
+server process, so clients do not need to support `tools/list_changed` to
+discover an operation. Existing `*_discover` tools and domain catalog resources
+provide optional, domain-focused guidance; they do not activate or evict tools.
 
-| Category                  | `lazy_loading` | When registered                              |
-| ------------------------- | -------------- | -------------------------------------------- |
-| `MAIN`                    | N/A            | Always — at server start                     |
-| `ADD_ON` (eager)          | `False`        | Always — at server start                     |
-| `ADD_ON` (lazy)           | `True`         | **Never** — deferred; described by Meta-tool |
-| `SEARCH` (Meta/Discovery) | N/A            | Only when ≥1 lazy ADD_ON exists in domain    |
+The legacy `MCPToolCategory` and `lazy_loading` decorator arguments remain
+accepted for source compatibility, but no longer affect registration. Tool
+definitions still carry domain/group metadata for catalogs and documentation.
 
-The META tool (`<domain>_discover`) returns a catalogue of all lazy ADD_ON tools. The LLM calls it once to learn what operations exist, then calls the specific manage-tool.
-
-See [tool-design.md](tool-design.md) for the full consolidation pattern and categorisation rules.
-
-### TTL-Based Eviction
-
-Once an ADD_ON domain is activated (via `<domain>_discover`), its tools are registered in the LLM context. Left unchecked, every activated domain accumulates in the context window for the entire session. The TTL eviction mechanism reclaims that context automatically.
-
-**How it works:**
-
-1. Every tool call updates a `_tool_last_used[tool_name]` timestamp (`time.monotonic()`).
-2. Each SEARCH (`<domain>_discover`) call triggers `mcp.evict_stale_domains(ttl_seconds, ctx)` before activating any new domain.
-3. `evict_stale_domains` checks every currently-active ADD_ON domain. If the most-recent tool call for that domain is older than `tool_ttl_seconds`, the domain is evicted:
-    - All its ADD_ON tools are removed from FastMCP's tool manager.
-    - The `(fn, kwargs)` pairs are moved back to `_deferred_addon_tools` so the domain can be re-activated on the next discover call.
-    - A `tools/list_changed` notification is sent to the client so it re-fetches the tool list.
-
-**Stateful domain protection:**
-
-Domains with long-lived background COM state are **never** auto-evicted, regardless of idle time:
-
-| Protected domain | Reason                                  |
-| ---------------- | --------------------------------------- |
-| `BUS_LOGGING`    | Logger may be running in the background |
-| `BUS_MONITOR`    | Monitor captures live frames            |
-| `BUS_REPLAY`     | Replay actively transmits frames        |
-| `MEASUREMENT`    | Measurement session active              |
-| `RECORDER`       | Recorder writing to MF4 file            |
-
-**Configuration (`settings.py`):**
-
-| Setting            | Default | Description                               |
-| ------------------ | ------- | ----------------------------------------- |
-| `tool_ttl_enabled` | `True`  | Enable/disable TTL eviction               |
-| `tool_ttl_seconds` | `120.0` | Inactivity threshold in seconds (min: 30) |
-
-**Lifecycle (eviction + re-activation):**
-
-```
-LLM calls <domain>_discover
-    → evict_stale_domains() runs first
-        → stale ADD_ON domains removed, tools/list_changed sent
-    → requested domain tools activated
-        → tools/list_changed sent
-LLM calls ADD_ON tool
-    → _tool_last_used[tool_name] = time.monotonic()  ← resets TTL
-LLM idles > 120 s without touching a domain
-    → next discover call evicts that domain
-```
-
-MAIN tools and SEARCH tools are **never** evicted — they remain registered for the entire session.
+See [tool-design.md](tool-design.md) for the tool grouping and categorisation rules.
 
 ### Tool Annotations
 
@@ -512,7 +462,7 @@ async def lifespan(app):
 COM_PROG_ID = "ControlDeskNG.Application.2026-A"
 ```
 
-Always use the version-pinned ProgID. If `DISP_E_MEMBERNOTFOUND` is raised on a known method at startup → wrong ControlDesk version is running → classified as `CD_VERSION_MISMATCH`.
+Always use the version-pinned ProgID. `DISP_E_MEMBERNOTFOUND` does not identify the running ControlDesk release. It can also come from a wrong call kind, wrong arguments, or late-bound property/method ambiguity, so the bridge reports it as `COM_MEMBER_NOT_FOUND`, not as a version mismatch.
 
 ### Connection State Machine
 
@@ -561,7 +511,7 @@ pywintypes.com_error
     │
     ├── hresult in RETRYABLE_SET → CdBlockedByUiError or CdConnectionError
     ├── facility == FACILITY_RPC (1) → CdConnectionError
-    ├── facility == FACILITY_DISPATCH (2) → CdVersionError
+    ├── facility == FACILITY_DISPATCH (2) → CdOperationError (COM_DISPATCH_ERROR)
     ├── facility == FACILITY_WIN32 (7) → CdSystemError
     └── default → CdOperationError
                   (use IErrorInfo Description — richest text available)
@@ -575,7 +525,8 @@ RPC_E_DISCONNECTED    = 0x80010108  # ControlDesk process died
 RPC_E_SERVERFAULT     = 0x80010105  # Exception from COM server
 RPC_E_WRONGTHREAD     = 0x8001010E  # Bug in bridge — wrong apartment
 CO_E_SERVER_STOPPING  = 0x80004007  # ControlDesk shutting down
-DISP_E_MEMBERNOTFOUND = 0x80020003  # Version mismatch
+DISP_E_MEMBERNOTFOUND = 0x80020003  # Member call not accepted; not proof of a version mismatch
+TYPE_E_CANTLOADLIBRARY = 0x80029C4A # Registered type library cannot be loaded
 DISP_E_EXCEPTION      = 0x80020009  # ControlDesk app-level error — read IErrorInfo
 ```
 
@@ -650,15 +601,9 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
         "content": [
             {
                 "type": "text",
-                "text": "## ControlDesk Error\n**Code:** `COM_DISCONNECTED`\n..."
+                "text": "{\"error_code\":\"DOMAIN_FAILURE\",\"category\":\"PRECONDITION\",\"message\":\"Target is not connected.\",\"detail\":\"\",\"hresult\":null,\"com_interface\":null,\"com_method\":null,\"retryable\":false,\"recovery_hint\":\"Connect to the target before retrying.\",\"correlation_id\":\"\"}"
             }
         ],
-        "structuredContent": {
-            "error_code": "COM_DISCONNECTED",
-            "category": "CONNECTION",
-            "retryable": true,
-            "recovery_hint": "Call controldesk_app_start_or_attach to re-establish the COM connection."
-        },
         "isError": true
     }
 }
@@ -682,7 +627,9 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 | `controldesk_mcp/com_bridge/error_handling/guard.py`           | COM Guard: STA executor, `asyncio.timeout`, retry                                                           |
 | `controldesk_mcp/com_bridge/error_handling/circuit_breaker.py` | Per-interface CLOSED/OPEN/HALF-OPEN circuit breaker                                                         |
 | `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version/process detection on the local machine                                                  |
-| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_PROG_ID`, `COM_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`                          |
+| `controldesk_mcp/server/observability.py`                      | Invocation records (keyed input hash, outcome, duration), W3C trace continuation, and the `mcp.server.operation.duration` metric (no-op unless the host installs an OpenTelemetry SDK meter provider) |
+| `controldesk_mcp/server/replay.py`                             | `replay_calls`: replays recorded tool calls in-process; only `readOnlyHint` tools or `dry_run=true` calls execute, all others are reported as skipped |
+| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_STATE_CHANGE_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`; `COM_TIMEOUT_MS` is currently not wired to dispatch |
 | `AGENTS.md`                                                    | AI agent context: STA rules, ProgID, mock setup, test markers                                               |
 
 ---

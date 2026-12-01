@@ -1,0 +1,474 @@
+"""Offline tests for the measurement-state COM bridge."""
+
+from types import SimpleNamespace
+from unittest.mock import MagicMock, PropertyMock
+
+import pytest
+
+from controldesk_mcp.com_bridge.domains.measurement_com import (
+    get_configuration,
+    get_measurement_state,
+    list_recordings,
+    list_signals,
+    preview_start_measurement,
+    preview_stop_measurement,
+    signal_add,
+    start_measurement,
+    stop_measurement,
+)
+from controldesk_mcp.com_bridge.errors import BridgeError
+
+
+def _lifecycle_app(
+    states: list[object],
+    platforms: list[object] | None = None,
+    signal_count: object = 1,
+) -> tuple[SimpleNamespace, MagicMock]:
+    mdm = MagicMock()
+    type(mdm).IsMeasuring = PropertyMock(side_effect=states)
+    mdm.MeasurementConfiguration = SimpleNamespace(Signals=SimpleNamespace(Count=signal_count))
+    items = (
+        [SimpleNamespace(Name="Platform", ConnectionState=0, MeasurementState=0)] if platforms is None else platforms
+    )
+    for platform in items:
+        if not hasattr(platform, "ConnectionState"):
+            platform.ConnectionState = 0
+    collection = SimpleNamespace(Count=len(items), Item=items.__getitem__)
+    app = SimpleNamespace(MeasurementDataManagement=mdm, ActiveExperiment=SimpleNamespace(Platforms=collection))
+    return app, mdm
+
+
+def test_start_reports_only_observed_measuring_platforms() -> None:
+    app, mdm = _lifecycle_app(
+        [False, True],
+        [
+            SimpleNamespace(Name="Running", MeasurementState=1),
+            SimpleNamespace(Name="Stopped", MeasurementState=0),
+        ],
+    )
+
+    result = start_measurement(app)
+
+    mdm.Start.assert_called_once()
+    assert result["started"] is True
+    assert result["platforms_measuring"] == ["Running"]
+    assert "Stopped" in result["warnings"][0]
+
+
+@pytest.mark.parametrize("state", [None, "Unknown", True, 2, 1.0])
+def test_start_does_not_report_unverified_platforms_as_measuring(state: object) -> None:
+    app, mdm = _lifecycle_app([False, True], [SimpleNamespace(Name="Platform", MeasurementState=state)])
+
+    result = start_measurement(app)
+
+    mdm.Start.assert_called_once()
+    assert result["started"] is True
+    assert result["platforms_measuring"] is None
+    assert result["warnings"]
+
+
+def test_start_fails_closed_when_active_experiment_is_unavailable() -> None:
+    app, _ = _lifecycle_app([False, True])
+    app.ActiveExperiment = None
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
+
+
+@pytest.mark.parametrize("count", [-1, None, 1.0, True])
+def test_start_fails_closed_on_invalid_platform_count(count: object) -> None:
+    app, _ = _lifecycle_app([False, True])
+    app.ActiveExperiment.Platforms.Count = count
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
+
+
+def test_start_fails_when_measurement_signal_list_is_empty() -> None:
+    app, mdm = _lifecycle_app([False], signal_count=0)
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_SIGNAL_LIST_EMPTY"
+    assert "Start was not attempted" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+def test_repeated_start_is_rejected_before_other_precondition_reads() -> None:
+    app, mdm = _lifecycle_app([True], signal_count=0)
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_ALREADY_RUNNING"
+    mdm.Start.assert_not_called()
+
+
+def test_start_fails_when_experiment_platform_is_disconnected() -> None:
+    app, mdm = _lifecycle_app(
+        [False],
+        [SimpleNamespace(Name="Disconnected", ConnectionState=1, MeasurementState=0)],
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_NOT_CONNECTED"
+    assert "Disconnected" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize("connection_state", [None, "Unknown", 2, True])
+def test_start_fails_closed_when_platform_connection_state_is_unknown(connection_state: object) -> None:
+    app, mdm = _lifecycle_app(
+        [False],
+        [SimpleNamespace(Name="Platform", ConnectionState=connection_state, MeasurementState=0)],
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.error_code == "MEASUREMENT_PLATFORM_STATE_UNKNOWN"
+    assert "Start was not attempted" in str(caught.value)
+    mdm.Start.assert_not_called()
+
+
+def test_start_fails_when_measurement_signal_count_cannot_be_read() -> None:
+    app, mdm = _lifecycle_app([False])
+    error = Exception(-2147417848, "COM disconnected")
+
+    class FailingSignals:
+        def __getattr__(self, name: str) -> object:
+            if name == "Count":
+                raise error
+            raise AttributeError(name)
+
+    mdm.MeasurementConfiguration.Signals = FailingSignals()
+
+    with pytest.raises(BridgeError) as caught:
+        start_measurement(app)
+
+    assert caught.value.com_interface == "IXaMeasurementSignals"
+    assert caught.value.com_method == "Count"
+    assert caught.value.__cause__ is error
+    mdm.Start.assert_not_called()
+
+
+def test_start_preview_reports_executable_start_without_calling_start() -> None:
+    app, mdm = _lifecycle_app([False])
+
+    result = preview_start_measurement(app)
+
+    assert result["would_execute"] is True
+    assert result["blocked_by"] is None
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("states", "signal_count", "connection_state", "blocked_by"),
+    [
+        ([True], 1, 0, "MEASUREMENT_ALREADY_RUNNING"),
+        ([False], 0, 0, "MEASUREMENT_SIGNAL_LIST_EMPTY"),
+        ([False], 1, 1, "MEASUREMENT_PLATFORM_NOT_CONNECTED"),
+        ([False], 1, None, "MEASUREMENT_PLATFORM_STATE_UNKNOWN"),
+    ],
+)
+def test_start_preview_reports_the_check_that_would_block_start(
+    states: list[object], signal_count: object, connection_state: object, blocked_by: str
+) -> None:
+    app, mdm = _lifecycle_app(
+        states,
+        [SimpleNamespace(Name="Platform", ConnectionState=connection_state, MeasurementState=0)],
+        signal_count=signal_count,
+    )
+
+    result = preview_start_measurement(app)
+
+    assert result["would_execute"] is False
+    assert result["blocked_by"] == blocked_by
+    assert "not attempted" not in result["message"]
+    mdm.Start.assert_not_called()
+
+
+@pytest.mark.parametrize("measuring", [True, False])
+def test_stop_preview_reports_state_without_calling_stop(measuring: bool) -> None:
+    app, mdm = _lifecycle_app([measuring])
+
+    result = preview_stop_measurement(app)
+
+    assert result["would_execute"] is measuring
+    assert result["blocked_by"] == (None if measuring else "MEASUREMENT_NOT_RUNNING")
+    mdm.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize("preview", [preview_start_measurement, preview_stop_measurement])
+def test_preview_raises_when_measurement_state_is_unknown(preview) -> None:
+    app, mdm = _lifecycle_app([None])
+
+    with pytest.raises(BridgeError) as caught:
+        preview(app)
+
+    assert caught.value.error_code == "MEASUREMENT_STATE_UNKNOWN"
+    mdm.Start.assert_not_called()
+    mdm.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize(("method", "initial"), [("start", True), ("stop", False)])
+def test_lifecycle_does_not_repeat_when_already_in_requested_state(method: str, initial: bool) -> None:
+    app, mdm = _lifecycle_app([initial])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == ("MEASUREMENT_ALREADY_RUNNING" if initial else "MEASUREMENT_NOT_RUNNING")
+    assert caught.value.retryable is False
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["start", "stop"])
+@pytest.mark.parametrize("state", [None, "False", 2])
+def test_lifecycle_fails_closed_when_initial_state_is_unknown(method: str, state: object) -> None:
+    app, mdm = _lifecycle_app([state])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == "MEASUREMENT_STATE_UNKNOWN"
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["start", "stop"])
+def test_lifecycle_does_not_mutate_if_initial_state_read_fails(method: str) -> None:
+    error = Exception(-2147417848, "COM disconnected")
+    app, mdm = _lifecycle_app([error])
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_method == "IsMeasuring"
+    getattr(mdm, method.capitalize()).assert_not_called()
+
+
+@pytest.mark.parametrize(("method", "initial"), [("start", False), ("stop", True)])
+@pytest.mark.parametrize("failure", ["mutation", "post_read", "post_unknown", "unconfirmed"])
+def test_lifecycle_unconfirmed_outcome_is_not_retryable(method: str, initial: bool, failure: str) -> None:
+    error = Exception(-2147417848, "COM disconnected")
+    states = [initial, error if failure == "post_read" else None if failure == "post_unknown" else initial]
+    app, mdm = _lifecycle_app(states)
+    if failure == "mutation":
+        getattr(mdm, method.capitalize()).side_effect = error
+
+    with pytest.raises(BridgeError) as caught:
+        (start_measurement if method == "start" else stop_measurement)(app)
+
+    assert caught.value.error_code == "MEASUREMENT_OPERATION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert "state" in caught.value.recovery_hint.lower()
+    if failure in ("mutation", "post_read"):
+        assert caught.value.hresult == 0x80010108
+    getattr(mdm, method.capitalize()).assert_called_once()
+
+
+def test_stop_confirms_state_on_current_measurement_manager() -> None:
+    start_app, start_mdm = _lifecycle_app([False, True])
+    stop_app, stop_mdm = _lifecycle_app([True, False])
+
+    start_measurement(start_app)
+    result = stop_measurement(stop_app)
+
+    assert result["stopped"] is True
+    stop_mdm.Stop.assert_called_once()
+    start_mdm.Stop.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("raw", "state", "is_measuring"),
+    [
+        (True, "Measuring", True),
+        (False, "NotMeasuring", False),
+        (-1, "Measuring", True),
+        (1, "Measuring", True),
+        (0, "NotMeasuring", False),
+    ],
+)
+def test_known_measurement_states(raw: bool | int, state: str, is_measuring: bool) -> None:
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(IsMeasuring=raw))
+
+    result = get_measurement_state(app)
+
+    assert result["state"] == state
+    assert result["is_measuring"] is is_measuring
+
+
+@pytest.mark.parametrize("raw", ["Unknown", "False", "", None, 2, -2, 0.0])
+def test_unknown_measurement_states_are_not_reported_as_stopped(raw: object) -> None:
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(IsMeasuring=raw))
+
+    with pytest.raises(BridgeError) as caught:
+        get_measurement_state(app)
+
+    assert caught.value.error_code == "MEASUREMENT_STATE_UNKNOWN"
+    assert caught.value.retryable is False
+
+
+@pytest.mark.parametrize(
+    ("attribute", "interface", "method"),
+    [
+        ("MeasurementDataManagement", "IXaApplication", "MeasurementDataManagement"),
+        ("IsMeasuring", "IXaMeasurementDataManagement", "IsMeasuring"),
+    ],
+)
+def test_com_failure_preserves_cause_and_location(attribute: str, interface: str, method: str) -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    obj = MagicMock()
+    setattr(type(obj), attribute, PropertyMock(side_effect=error))
+    app = obj if attribute == "MeasurementDataManagement" else SimpleNamespace(MeasurementDataManagement=obj)
+
+    with pytest.raises(BridgeError) as caught:
+        get_measurement_state(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80029C4A
+    assert "Type library cannot be loaded" in str(caught.value)
+    assert caught.value.com_interface == interface
+    assert caught.value.com_method == method
+
+
+def test_configuration_com_failure_preserves_hresult_and_member() -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    config = MagicMock()
+    setattr(type(config), "Buffer", PropertyMock(side_effect=error))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config),
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        get_configuration(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == "IXaMeasurementConfiguration"
+    assert caught.value.com_method == "Buffer"
+
+
+def test_configuration_platform_failure_is_not_silently_ignored() -> None:
+    error = Exception(-2147467259, "Platform collection unavailable")
+    config = MagicMock()
+    config.Buffer = SimpleNamespace(Size=1.0, WarningEnabled=False, WarningTime=3.0)
+    config.Signals = SimpleNamespace(Count=0)
+    setattr(type(config), "Platforms", PropertyMock(side_effect=error))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config),
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        get_configuration(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_interface == "IXaMeasurementConfiguration"
+    assert caught.value.com_method == "Platforms"
+
+
+def test_configuration_and_signal_operations_use_documented_signal_members() -> None:
+    signal = SimpleNamespace(
+        Identifier=SimpleNamespace(Path="Platform(10ms)://Labels/Signal"),
+        VariableName="Labels/Signal",
+        PlatformName="Platform",
+        RasterName="10ms",
+        IsConnected=True,
+        Active=True,
+        RecordingEnabled=False,
+    )
+    signals = SimpleNamespace(Count=1, Item=lambda index: signal, Add=lambda path: signal)
+    platforms = SimpleNamespace(Count=1, Item=lambda index: SimpleNamespace(Name="Platform"))
+    config = SimpleNamespace(
+        Buffer=SimpleNamespace(Size=60.0, WarningEnabled=False, WarningTime=10.0),
+        Signals=signals,
+        Platforms=platforms,
+    )
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+
+    configuration = get_configuration(app)
+    assert configuration["signal_count"] == 1
+    assert configuration["signals"] == [
+        {"connection_path": "Platform(10ms)://Labels/Signal", "platform_name": "Platform", "raster_name": "10ms"}
+    ]
+    assert configuration["platforms_connected"] == ["Platform"]
+
+    listed = list_signals(app)
+    assert listed["signals"][0]["connection_path"] == "Platform(10ms)://Labels/Signal"
+    assert listed["signals"][0]["variable_name"] == "Labels/Signal"
+
+    added = signal_add(app, "Platform(10ms)://Labels/Signal")
+    assert added["variable_name"] == "Labels/Signal"
+
+
+def _recording_app(identifiers: list[object]) -> SimpleNamespace:
+    signals = SimpleNamespace(Count=len(identifiers), Item=identifiers.__getitem__)
+    recording = SimpleNamespace(
+        FileName="recording.mf4",
+        RecordingDateTime="2026-11-28",
+        Length=2.5,
+        Signals=signals,
+    )
+    measurements = SimpleNamespace(Count=1, Item=lambda index: recording)
+    return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(Measurements=measurements))
+
+
+def test_recording_signals_use_documented_identifier_path() -> None:
+    app = _recording_app(
+        [
+            SimpleNamespace(Path="Platform(10ms)://Signal1"),
+            SimpleNamespace(Path="Platform(5ms)://Signal2"),
+        ]
+    )
+
+    result = list_recordings(app)
+
+    assert result["total_count"] == 1
+    assert result["recordings"][0]["signal_count"] == 2
+    assert result["recordings"][0]["signals"] == ["Platform(10ms)://Signal1", "Platform(5ms)://Signal2"]
+
+
+def test_recording_signal_failure_is_not_reported_as_empty_list() -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    identifier = MagicMock()
+    setattr(type(identifier), "Path", PropertyMock(side_effect=error))
+
+    with pytest.raises(BridgeError) as caught:
+        list_recordings(_recording_app([identifier]))
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == "IXaVariableIdentifier"
+    assert caught.value.com_method == "Path"
+
+
+def test_missing_recording_signal_is_not_silently_skipped() -> None:
+    with pytest.raises(BridgeError, match="Signal identifier at index 0"):
+        list_recordings(_recording_app([None]))
+
+
+def test_recording_signal_collection_failure_preserves_location() -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    signals = MagicMock()
+    setattr(type(signals), "Count", PropertyMock(side_effect=error))
+    app = _recording_app([])
+    app.MeasurementDataManagement.Measurements.Item(0).Signals = signals
+
+    with pytest.raises(BridgeError) as caught:
+        list_recordings(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == "IXaMeasurementSignalIdentifiers"
+    assert caught.value.com_method == "Count"

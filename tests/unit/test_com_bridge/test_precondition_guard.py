@@ -30,7 +30,7 @@ class TestCheckExperimentActive:
     def test_recovery_hint_references_tool(self) -> None:
         with pytest.raises(BridgePreconditionError) as exc_info:
             check_experiment_active(False)
-        assert "experiment_load_and_activate" in exc_info.value.recovery_hint
+        assert "project_experiment_manage(action='activate')" in exc_info.value.recovery_hint
 
 
 class TestCheckPlatformConnected:

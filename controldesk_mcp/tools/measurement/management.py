@@ -9,7 +9,7 @@ Tools implemented (domain: measurement):
                           configure_buffer, configure_settings,
                           signal_add, signal_remove, list_signals
 
-  ADD_ON lazy (access via measurement_discover):
+  Additional operations (optional catalog: measurement_discover):
     GROUP: RASTERS
       measurement_raster_manage — Raster operations: raster_add, raster_list, raster_remove
 
@@ -27,7 +27,7 @@ Tools implemented (domain: measurement):
                            start, stop, list, remove
 
   META / Discovery:
-    measurement_discover — Returns catalogue of all lazy add-on tools
+    measurement_discover — Returns an optional catalogue of additional measurement tools
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.measurement_service.
@@ -39,51 +39,79 @@ from pathlib import Path
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
     DataLoggerConfigureInput,
+    DataLoggerConfigureResult,
     DataLoggerCreateInput,
+    DataLoggerCreateResult,
     DataLoggerListInput,
+    DataLoggerListResult,
     DataLoggerManageAction,
     DataLoggerManageInput,
     DataLoggerRemoveInput,
+    DataLoggerRemoveResult,
     DataLoggerStartInput,
+    DataLoggerStartResult,
     DataLoggerStopInput,
+    DataLoggerStopResult,
     MeasurementBookmarkAddInput,
+    MeasurementBookmarkAddResult,
     MeasurementBookmarkListInput,
+    MeasurementBookmarkListResult,
     MeasurementBookmarkRemoveInput,
+    MeasurementBookmarkRemoveResult,
     MeasurementConfigureBufferInput,
+    MeasurementConfigureBufferResult,
     MeasurementConfigureSettingsInput,
+    MeasurementConfigureSettingsResult,
     MeasurementDiscoverResult,
     MeasurementExportRecordingInput,
+    MeasurementExportRecordingResult,
     MeasurementGetConfigurationInput,
+    MeasurementGetConfigurationResult,
     MeasurementGetStateInput,
+    MeasurementGetStateResult,
     MeasurementImportRecordingInput,
+    MeasurementImportRecordingResult,
     MeasurementListRecordingsInput,
+    MeasurementListRecordingsResult,
     MeasurementListSignalsInput,
+    MeasurementListSignalsResult,
     MeasurementManageAction,
     MeasurementManageInput,
     MeasurementQueryAction,
     MeasurementQueryInput,
     MeasurementRasterAddInput,
+    MeasurementRasterAddResult,
     MeasurementRasterListInput,
+    MeasurementRasterListResult,
     MeasurementRasterManageAction,
     MeasurementRasterManageInput,
     MeasurementRasterRemoveInput,
+    MeasurementRasterRemoveResult,
     MeasurementSignalAddInput,
+    MeasurementSignalAddResult,
     MeasurementSignalRemoveInput,
+    MeasurementSignalRemoveResult,
     MeasurementStartInput,
+    MeasurementStartResult,
     MeasurementStopInput,
+    MeasurementStopResult,
     RecordingManageAction,
     RecordingManageInput,
     ToolActionEntry,
     TriggerConditionTimeLimitInput,
+    TriggerConditionTimeLimitResult,
     TriggerConditionTriggerBasedInput,
+    TriggerConditionTriggerBasedResult,
     TriggerManageAction,
     TriggerManageInput,
     TriggerRuleCreateInput,
+    TriggerRuleCreateResult,
     TriggerRuleRemoveInput,
+    TriggerRuleRemoveResult,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -102,19 +130,30 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_measurement_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts measurement on all connected platforms. The measurement process begins "
-        "sampling all configured signals at their specified raster rates into the measurement "
-        "buffer. This must be called BEFORE recorder_main_start to ensure data is being "
-        "buffered. "
-        "Preconditions: online calibration must be running; at least one platform "
-        "must be connected. "
-        "Do not call if measurement is already running — calling again while active returns "
-        "an error and does not restart or reset measurement."
+        "Requests measurement on all devices and checks the global state afterward. "
+        "The ControlDesk UI may activate online calibration and prompt for memory synchronization. "
+        "In one 2026-B CAN-monitoring test, calibration was started after the COM call and remained "
+        "active after measurement stopped; behavior may vary. Check calibration and platform states "
+        "before and after starting. The measurement signal list must contain at least "
+        "one signal, and every platform in the active experiment must report Connected. If either "
+        "precondition is not met or its state is unknown, Start is not called; errors are "
+        "MEASUREMENT_SIGNAL_LIST_EMPTY, MEASUREMENT_PLATFORM_NOT_CONNECTED, or "
+        "MEASUREMENT_PLATFORM_STATE_UNKNOWN. This MCP tool cannot confirm ControlDesk's "
+        "partial-readiness dialog. "
+        "A running or unknown measurement state prevents a repeat start. The returned platform "
+        "list is an observed snapshot, or null if individual states could not be verified. "
+        "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to run the same state and precondition checks without starting; "
+        "the preview cannot predict ControlDesk dialogs or guarantee the result."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_start(params: MeasurementStartInput) -> object:
+async def measurement_start(
+    params: MeasurementStartInput,
+) -> MeasurementStartResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await measurement_service.dry_run_start_measurement(params)
     return await measurement_service.start_measurement(params)
 
 
@@ -125,14 +164,23 @@ async def measurement_start(params: MeasurementStartInput) -> object:
     name="controldesk_measurement_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops measurement on all platforms. All recorders are stopped automatically. "
-        "This should be called AFTER recorder_main_stop to allow final data to be written. "
-        "Preconditions: measurement must be running (started via measurement_start)."
+        "Requests measurement stop for all devices and checks the global state afterward. "
+        "Stopping measurement in the ControlDesk UI also stops a running recording; "
+        "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
+        "to allow final data to be written. Online calibration may remain started after measurement "
+        "stops; check calibration_query(action='get_state'). A stopped or unknown measurement state prevents "
+        "a repeat stop. Query measurement_query(action='get_state') and recorder states "
+        "before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to report whether measurement is running without stopping it."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_stop(params: MeasurementStopInput) -> object:
+async def measurement_stop(
+    params: MeasurementStopInput,
+) -> MeasurementStopResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await measurement_service.dry_run_stop_measurement(params)
     return await measurement_service.stop_measurement(params)
 
 
@@ -149,15 +197,24 @@ async def measurement_stop(params: MeasurementStopInput) -> object:
         "'configure_settings' — set data pool path and auto-save behavior; "
         "'signal_add' — add a variable signal (requires connection_path; replay risk: "
         "calling 'signal_add' again with the same connection_path may fail with a duplicate-signal "
-        "error, so check measurement_query(action='list_signals') first); "
+        "error, so check measurement_query(action='list_signals') first). The returned is_connected "
+        "means the signal is used by an instrument on a layout, not that its platform is connected; "
         "'signal_remove' — remove a signal (requires connection_path). "
-        "Use measurement_discover to query state/configuration/signals (measurement_query) and for "
-        "raster management, trigger rules, recordings, bookmarks, and data loggers."
+        "Use measurement_query for state, configuration, and signals. measurement_discover "
+        "provides an optional catalog of rasters, triggers, recordings, bookmarks, and data loggers."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_manage(params: MeasurementManageInput) -> object:
+async def measurement_manage(
+    params: MeasurementManageInput,
+) -> (
+    MeasurementConfigureBufferResult
+    | MeasurementConfigureSettingsResult
+    | MeasurementSignalAddResult
+    | MeasurementSignalRemoveResult
+    | ErrorEnvelope
+):
     if params.action == MeasurementManageAction.configure_buffer:
         if params.buffer_size_seconds is None:
             return ErrorEnvelope(
@@ -213,7 +270,7 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via measurement_discover
+# Measurement query and additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MEASUREMENT_QUERY ───────────────────────────────────────────────────────────
@@ -222,20 +279,23 @@ async def measurement_manage(params: MeasurementManageInput) -> object:
 
 @mcp.tool(
     name="controldesk_measurement_query",
-    tool_category=MCPToolCategory.ADD_ON,
-    lazy_loading=True,
+    tool_category=MCPToolCategory.MAIN,
     description=(
         "Read-only queries for measurement state and signals (readOnlyHint=true). "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Measuring/NotMeasuring); "
-        "'get_configuration' — get buffer size, signal count, and platform connectivity; "
-        "'list_signals' — enumerate configured signals with metadata (paginated). "
-        "Use measurement_discover to activate this tool."
+        "'get_configuration' — get buffer size, signal count, and measurement-platform names "
+        "in the legacy platforms_connected field, which does not report platform connection state; "
+        "'list_signals' — enumerate configured signals with metadata (paginated); is_connected "
+        "indicates use by an instrument on a layout, not platform connection state. "
+        "Use platform_query(action='get_connection_state') for platform connectivity."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_query(params: MeasurementQueryInput) -> object:
+async def measurement_query(
+    params: MeasurementQueryInput,
+) -> MeasurementGetStateResult | MeasurementGetConfigurationResult | MeasurementListSignalsResult | ErrorEnvelope:
     if params.action == MeasurementQueryAction.get_state:
         return await measurement_service.get_measurement_state(MeasurementGetStateInput())
     if params.action == MeasurementQueryAction.get_configuration:
@@ -246,8 +306,6 @@ async def measurement_query(params: MeasurementQueryInput) -> object:
     )
     if isinstance(result, ErrorEnvelope):
         return result
-    from controldesk_mcp.models.measurement import MeasurementListSignalsResult
-
     return MeasurementListSignalsResult(**paginate(result.model_dump(), params.offset, params.limit, "signals"))
 
 
@@ -267,12 +325,14 @@ async def measurement_query(params: MeasurementQueryInput) -> object:
         "'raster_list' — list all configured rasters; "
         "'raster_remove' — remove a raster "
         "(requires platform_name, raster_name; measurement must NOT be running). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def measurement_raster_manage(params: MeasurementRasterManageInput) -> object:
+async def measurement_raster_manage(
+    params: MeasurementRasterManageInput,
+) -> MeasurementRasterAddResult | MeasurementRasterListResult | MeasurementRasterRemoveResult | ErrorEnvelope:
     if params.action == MeasurementRasterManageAction.raster_add:
         if params.platform_name is None:
             return ErrorEnvelope(
@@ -300,8 +360,6 @@ async def measurement_raster_manage(params: MeasurementRasterManageInput) -> obj
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementRasterListResult
-
         return MeasurementRasterListResult(**paginate(result.model_dump(), params.offset, params.limit, "rasters"))
     # raster_remove
     if params.platform_name is None:
@@ -349,7 +407,15 @@ async def measurement_raster_manage(params: MeasurementRasterManageInput) -> obj
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.TRIGGERS),
 )
-async def trigger_manage(params: TriggerManageInput) -> object:
+async def trigger_manage(
+    params: TriggerManageInput,
+) -> (
+    TriggerRuleCreateResult
+    | TriggerRuleRemoveResult
+    | TriggerConditionTimeLimitResult
+    | TriggerConditionTriggerBasedResult
+    | ErrorEnvelope
+):
     if params.action == TriggerManageAction.rule_create:
         if params.rule_name is None:
             return ErrorEnvelope(
@@ -453,7 +519,7 @@ async def trigger_manage(params: TriggerManageInput) -> object:
     description=(
         "Manages recordings in the data pool and measurement bookmarks. "
         "Set 'action' to specify what to do: "
-        "'list_recordings' — list all completed recordings with metadata; "
+        "'list_recordings' — list opened measurements in the data pool with metadata and signal paths; "
         "'export_recording' — export a recording to an MF4 file "
         "(requires recording_index, export_path); "
         "'import_recording' — import an MF4 file into the data pool (requires import_path); "
@@ -461,20 +527,28 @@ async def trigger_manage(params: TriggerManageInput) -> object:
         "measurement must be running); "
         "'bookmark_list' — list bookmarks from a recording (requires recording_index); "
         "'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
 )
-async def recording_manage(params: RecordingManageInput) -> object:
+async def recording_manage(
+    params: RecordingManageInput,
+) -> (
+    MeasurementListRecordingsResult
+    | MeasurementExportRecordingResult
+    | MeasurementImportRecordingResult
+    | MeasurementBookmarkAddResult
+    | MeasurementBookmarkListResult
+    | MeasurementBookmarkRemoveResult
+    | ErrorEnvelope
+):
     if params.action == RecordingManageAction.list_recordings:
         result = await measurement_service.list_recordings(
             MeasurementListRecordingsInput(limit=params.limit, offset=params.offset)
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementListRecordingsResult
-
         return MeasurementListRecordingsResult(
             **paginate(result.model_dump(), params.offset, params.limit, "recordings")
         )
@@ -555,8 +629,6 @@ async def recording_manage(params: RecordingManageInput) -> object:
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import MeasurementBookmarkListResult
-
         return MeasurementBookmarkListResult(**paginate(result.model_dump(), params.offset, params.limit, "bookmarks"))
     # bookmark_remove
     if params.recording_index is None:
@@ -600,12 +672,22 @@ async def recording_manage(params: RecordingManageInput) -> object:
         "'stop' — stop writing and finalize the output file (requires logger_name); "
         "'list' — list all data loggers with state and file configuration; "
         "'remove' — remove a logger registration (requires logger_name; stop first). "
-        "Use measurement_discover to access this tool."
+        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),
 )
-async def data_logger_manage(params: DataLoggerManageInput) -> object:
+async def data_logger_manage(
+    params: DataLoggerManageInput,
+) -> (
+    DataLoggerCreateResult
+    | DataLoggerConfigureResult
+    | DataLoggerStartResult
+    | DataLoggerStopResult
+    | DataLoggerListResult
+    | DataLoggerRemoveResult
+    | ErrorEnvelope
+):
     if params.action == DataLoggerManageAction.create:
         if params.logger_name is None:
             return ErrorEnvelope(
@@ -662,8 +744,6 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
         )
         if isinstance(result, ErrorEnvelope):
             return result
-        from controldesk_mcp.models.measurement import DataLoggerListResult
-
         return DataLoggerListResult(**paginate(result.model_dump(), params.offset, params.limit, "loggers"))
     # remove
     if params.logger_name is None:
@@ -677,7 +757,7 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 8 — measurement_discover ─────────────────────────────────────────────
@@ -687,8 +767,8 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
     name="controldesk_measurement_discover",
     tool_category=MCPToolCategory.SEARCH,
     description=(
-        "Returns a catalogue of all available measurement operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "Returns a catalogue of measurement query and additional operations. "
+        "Call this tool first when you need to manage "
         "trigger rules, recording files, bookmarks, or data loggers. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -696,10 +776,6 @@ async def data_logger_manage(params: DataLoggerManageInput) -> object:
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
 async def measurement_discover(ctx: Context) -> MeasurementDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.MEASUREMENT, ctx)
     return MeasurementDiscoverResult(
         tools=[
             ToolActionEntry(

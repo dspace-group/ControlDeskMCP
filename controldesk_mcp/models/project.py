@@ -14,23 +14,23 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
     """Reject relative paths and directory-traversal segments."""
     p = Path(v)
     if not p.is_absolute():
-        raise ValueError(f"{field_name} must be an absolute path.")
+        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
     if ".." in p.parts:
-        raise ValueError(f"{field_name} must not contain '..' segments.")
+        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
     return v
 
 
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class ProjectRootAddInput(BaseModel):
+class ProjectRootAddInput(ToolInput):
     """Input for project_root_add."""
 
     path: str = Field(
@@ -39,7 +39,7 @@ class ProjectRootAddInput(BaseModel):
     )
 
 
-class ProjectRootActivateInput(BaseModel):
+class ProjectRootActivateInput(ToolInput):
     """Input for project_root_activate."""
 
     path: str = Field(
@@ -48,7 +48,7 @@ class ProjectRootActivateInput(BaseModel):
     )
 
 
-class ProjectRootRemoveInput(BaseModel):
+class ProjectRootRemoveInput(ToolInput):
     """Input for project_root_remove."""
 
     path: str = Field(
@@ -57,7 +57,7 @@ class ProjectRootRemoveInput(BaseModel):
     )
 
 
-class ProjectCreateInput(BaseModel):
+class ProjectCreateInput(ToolInput):
     """Input for project_create."""
 
     name: str = Field(
@@ -66,7 +66,7 @@ class ProjectCreateInput(BaseModel):
     )
 
 
-class ProjectOpenInput(BaseModel):
+class ProjectOpenInput(ToolInput):
     """Input for project_open."""
 
     name: str = Field(
@@ -75,7 +75,7 @@ class ProjectOpenInput(BaseModel):
     )
 
 
-class ProjectCloseInput(BaseModel):
+class ProjectCloseInput(ToolInput):
     """Input for project_close."""
 
     save: bool = Field(
@@ -85,7 +85,7 @@ class ProjectCloseInput(BaseModel):
     )
 
 
-class ProjectRemoveInput(BaseModel):
+class ProjectRemoveInput(ToolInput):
     """Input for project_remove."""
 
     name: str = Field(
@@ -99,7 +99,7 @@ class ProjectRemoveInput(BaseModel):
     )
 
 
-class ProjectBackupInput(BaseModel):
+class ProjectBackupInput(ToolInput):
     """Input for project_backup."""
 
     backup_path: str = Field(
@@ -113,7 +113,7 @@ class ProjectBackupInput(BaseModel):
         return _validate_abs_path("backup_path", v)
 
 
-class ProjectOpenFromBackupInput(BaseModel):
+class ProjectOpenFromBackupInput(ToolInput):
     """Input for project_open_from_backup."""
 
     backup_path: str = Field(
@@ -133,12 +133,12 @@ class ProjectOpenFromBackupInput(BaseModel):
     )
     overwrite: bool = Field(
         default=False,
-        description="If True and a project with the same name already exists, overwrite it.",
-        examples=[False, True],
+        description="Must be False: overwriting an existing project during restore is not supported.",
+        examples=[False],
     )
 
 
-class ProjectExistsInput(BaseModel):
+class ProjectExistsInput(ToolInput):
     """Input for project_exists."""
 
     name: str = Field(
@@ -147,7 +147,7 @@ class ProjectExistsInput(BaseModel):
     )
 
 
-class ExperimentCreateInput(BaseModel):
+class ExperimentCreateInput(ToolInput):
     """Input for experiment_create."""
 
     name: str = Field(
@@ -156,12 +156,14 @@ class ExperimentCreateInput(BaseModel):
     )
     activate: bool = Field(
         default=True,
-        description=("If True the new experiment becomes the active experiment immediately after creation."),
-        examples=[True, False],
+        description=(
+            "Must be True: ControlDesk always activates new experiments. The previous experiment is not autosaved."
+        ),
+        examples=[True],
     )
 
 
-class ExperimentActivateInput(BaseModel):
+class ExperimentActivateInput(ToolInput):
     """Input for experiment_activate."""
 
     name: str = Field(
@@ -170,7 +172,7 @@ class ExperimentActivateInput(BaseModel):
     )
 
 
-class ExperimentRemoveInput(BaseModel):
+class ExperimentRemoveInput(ToolInput):
     """Input for experiment_remove."""
 
     name: str = Field(
@@ -184,7 +186,7 @@ class ExperimentRemoveInput(BaseModel):
     )
 
 
-class ExperimentExportInput(BaseModel):
+class ExperimentExportInput(ToolInput):
     """Input for experiment_export."""
 
     export_path: str = Field(
@@ -198,7 +200,7 @@ class ExperimentExportInput(BaseModel):
         return _validate_abs_path("export_path", v)
 
 
-class ExperimentImportInput(BaseModel):
+class ExperimentImportInput(ToolInput):
     """Input for experiment_import."""
 
     import_path: str = Field(
@@ -221,7 +223,7 @@ class ExperimentImportInput(BaseModel):
     )
 
 
-class ExperimentRenameInput(BaseModel):
+class ExperimentRenameInput(ToolInput):
     """Input for experiment_rename."""
 
     new_name: str = Field(
@@ -230,7 +232,7 @@ class ExperimentRenameInput(BaseModel):
     )
 
 
-class ExperimentSaveAsInput(BaseModel):
+class ExperimentSaveAsInput(ToolInput):
     """Input for experiment_save_as."""
 
     new_name: str = Field(
@@ -239,17 +241,17 @@ class ExperimentSaveAsInput(BaseModel):
     )
 
 
-class ProjectConfigureSettingsInput(BaseModel):
+class ProjectConfigureSettingsInput(ToolInput):
     """Input for project_configure_settings."""
 
     auto_save: bool | None = Field(
         default=None,
-        description="Enable or disable auto-save for the active project. None = no change.",
+        description="Unsupported project auto-save setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     open_last_experiment_on_startup: bool | None = Field(
         default=None,
-        description=("If True the last active experiment is reopened when the project is opened. None = no change."),
+        description="Unsupported project startup setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
 
@@ -275,7 +277,7 @@ class ProjectRootActivateResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectRootListInput(BaseModel):
+class ProjectRootListInput(ToolInput):
     """Input for project_root_list."""
 
     limit: int = Field(
@@ -316,7 +318,9 @@ class ProjectCreateResult(DictModelMixin, BaseModel):
 
     status: Literal["ok"] = "ok"
     name: str
-    path: str
+    path: str | None = Field(
+        description="Project directory, or null when ControlDesk created the project but did not report its path.",
+    )
     created: bool
     timestamp_utc: str
 
@@ -412,7 +416,7 @@ class ExperimentActivateResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ExperimentListInput(BaseModel):
+class ExperimentListInput(ToolInput):
     """Input for experiment_list."""
 
     limit: int = Field(
@@ -469,7 +473,9 @@ class ExperimentImportResult(DictModelMixin, BaseModel):
     """Successful response from experiment_import."""
 
     status: Literal["ok"] = "ok"
-    name: str
+    name: str | None = Field(
+        description="Imported experiment name, or null when ControlDesk imported it but did not report its name.",
+    )
     imported: bool
     timestamp_utc: str
 
@@ -500,7 +506,7 @@ class ProjectConfigureSettingsResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectListInput(BaseModel):
+class ProjectListInput(ToolInput):
     """Input for project_list."""
 
     limit: int = Field(
@@ -527,7 +533,7 @@ class ProjectListResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ProjectListRecentInput(BaseModel):
+class ProjectListRecentInput(ToolInput):
     """Input for project_list_recent."""
 
     limit: int = Field(
@@ -612,7 +618,7 @@ class ExperimentIoManageAction(str, Enum):
 # ── Manage-tool input models ──────────────────────────────────────────────────
 
 
-class ProjectRootManageInput(BaseModel):
+class ProjectRootManageInput(ToolInput):
     """Input for project_root_manage."""
 
     action: ProjectRootManageAction = Field(
@@ -633,7 +639,7 @@ class ProjectRootManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ProjectManageInput(BaseModel):
+class ProjectManageInput(ToolInput):
     """Input for project_manage (core lifecycle operations)."""
 
     action: ProjectManageAction = Field(
@@ -645,7 +651,7 @@ class ProjectManageInput(BaseModel):
             "'remove' — remove a project (requires name; optional: delete_from_disk); "
             "'exists' — check if a project exists (requires name); "
             "'get_info' — get metadata about the active project; "
-            "'configure' — configure project settings (optional: auto_save, open_last_experiment_on_startup); "
+            "'configure' — unsupported; configure project settings manually in ControlDesk; "
             "'list' — list all projects with pagination. "
             "For backup/restore use project_backup_manage."
         )
@@ -667,19 +673,19 @@ class ProjectManageInput(BaseModel):
     )
     auto_save: bool | None = Field(
         default=None,
-        description="Enable or disable project auto-save. None = no change. Used by: configure.",
+        description="Unsupported project auto-save setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     open_last_experiment_on_startup: bool | None = Field(
         default=None,
-        description=("Reopen last active experiment on project load. None = no change. Used by: configure."),
+        description="Unsupported project startup setting; configure it manually in ControlDesk.",
         examples=[True, False, None],
     )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ProjectBackupManageInput(BaseModel):
+class ProjectBackupManageInput(ToolInput):
     """Input for project_backup_manage."""
 
     action: ProjectBackupManageAction = Field(
@@ -706,12 +712,12 @@ class ProjectBackupManageInput(BaseModel):
     )
     overwrite: bool = Field(
         default=False,
-        description="If True overwrite an existing project with the same name. Used by: restore.",
-        examples=[False, True],
+        description="Must be False for restore: overwriting existing projects is not supported.",
+        examples=[False],
     )
 
 
-class ExperimentManageInput(BaseModel):
+class ExperimentManageInput(ToolInput):
     """Input for experiment_manage (core lifecycle operations)."""
 
     action: ExperimentManageAction = Field(
@@ -722,7 +728,7 @@ class ExperimentManageInput(BaseModel):
             "'list' — list all experiments with pagination; "
             "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
             "'get_info' — get metadata about the active experiment. "
-            "For export/import/rename/save_as use experiment_io_manage."
+            "For export/import/rename/save_as use project_experiment_io_manage."
         )
     )
     name: str | None = Field(
@@ -732,8 +738,10 @@ class ExperimentManageInput(BaseModel):
     )
     activate: bool = Field(
         default=True,
-        description="Auto-activate after creation. Used by: create.",
-        examples=[True, False],
+        description=(
+            "Must be True for create: new experiments are always activated without autosaving the previous one."
+        ),
+        examples=[True],
     )
     delete_from_disk: bool = Field(
         default=False,
@@ -744,7 +752,7 @@ class ExperimentManageInput(BaseModel):
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class ExperimentIoManageInput(BaseModel):
+class ExperimentIoManageInput(ToolInput):
     """Input for experiment_io_manage (I/O and copy operations)."""
 
     action: ExperimentIoManageAction = Field(

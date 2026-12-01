@@ -52,7 +52,7 @@ flowchart TD
     TIMEOUT["⏱️ TimeoutError<br/>→ CdTimeoutError"]
     COM_ERR{"COM error?"}
     RPC_ERR["RPC 0x8001...<br/>→ CdConnectionError"]
-    DISP_ERR["FACILITY_DISPATCH<br/>→ CdVersionError"]
+    DISP_ERR["FACILITY_DISPATCH<br/>→ CdOperationError"]
     OTHER_ERR["Other HRESULT<br/>→ CdOperationError"]
     SUCCESS["✅ Success<br/>return result"]
 
@@ -90,7 +90,7 @@ flowchart TD
 
 ### Layer 1 — Input Validation
 
-**What:** Pydantic model bound to every `@mcp.tool()` input. Arguments are validated and coerced before any code runs.
+**What:** Pydantic model bound to every `@mcp.tool()` input. Arguments are validated in strict JSON mode against the published schema before any code runs; wrongly typed values are rejected rather than coerced.
 
 **Why:**
 - Eliminates `DISP_E_TYPEMISMATCH` / `DISP_E_BADPARAMCOUNT` COM errors before they happen.
@@ -108,12 +108,17 @@ class MeasurementStartInput(BaseModel):
 
 ### Layer 2 — Precondition Guard
 
-**What:** Explicit domain-state checks before any COM call. Reads cached server state (experiment loaded, platform connected, measurement running).
+**What:** Domain-specific checks before selected mutations. Some checks read
+current COM state on the STA thread immediately before the action; they are
+snapshots, not locks, and coverage is not yet complete.
 
 **Why:**
 - Precondition failures are **not COM errors** — wrapping them in HRESULT classification loses context.
 - Avoids a round-trip COM call that would fail anyway.
 - Error codes here are deterministic and not retryable until the user fixes domain state.
+- Unknown safety metadata fails closed where the relevant guard is implemented.
+  A mutation that returns no confirmed outcome is non-retryable and requires
+  inspecting the target state before another attempt.
 
 **Checks performed:**
 
@@ -198,34 +203,17 @@ result = await asyncio.get_event_loop().run_in_executor(sta_executor, com_call)
 
 Any modal dialog (error box, warning, confirmation) in ControlDesk **blocks the COM call on the STA thread**. From Python the call simply hangs — `com_error` is never raised.
 
-**Solution:** Wrap `run_in_executor` with `asyncio.timeout`:
+The bridge's `dispatch()` uses `asyncio.wait_for` and defaults to 8000 ms.
+Platform connect/disconnect and measurement/calibration start/stop instead use
+`COM_STATE_CHANGE_TIMEOUT_MS`, default 60000 ms; launch and hardware
+registration have separate settings. `COM_TIMEOUT_MS` is currently not wired
+to dispatch.
 
-```python
-@asynccontextmanager
-async def com_guard(ctx, *, interface: str, method: str, timeout_ms: int = 8000):
-    corr_id = str(uuid.uuid4())
-    try:
-        async with asyncio.timeout(timeout_ms / 1000):
-            yield   # COM call happens here on STA thread
-    except asyncio.TimeoutError:
-        raise CdTimeoutError(
-            f"{interface}.{method} exceeded {timeout_ms} ms — "
-            "ControlDesk may be waiting for user input.",
-            recovery_hint=(
-                "Set Platform.DisplayStatusInformation = False before long operations, "
-                "or dismiss any open ControlDesk dialog."
-            ),
-            correlation_id=corr_id,
-        )
-    except pywintypes.com_error as e:
-        raise _classify(e, interface, method, corr_id) from e
-```
-
-**Disable UI dialogs proactively** (call once after attaching):
-```python
-for platform in app.ActiveExperiment.Platforms:
-    platform.DisplayStatusInformation = False
-```
+A timeout cancels queued work where possible, but cannot stop a COM call that
+has started. The timeout is non-retryable by default: wait for ControlDesk and
+inspect the relevant state before considering another call. Do not globally
+change dialog settings as a timeout workaround; any such state change needs
+explicit approval.
 
 **Signals that UI blocking is happening:**
 - `RPC_E_CALL_REJECTED` (`0x80010001`) — STA message pump is busy (dialog open).
@@ -247,8 +235,8 @@ def _classify(e: pywintypes.com_error, iface, method, corr_id) -> CdError:
         return CdConnectionError(desc, hresult=hr, ...)
     if facility == 1:                     # FACILITY_RPC
         return CdConnectionError(desc, hresult=hr, ...)
-    if facility == 2:                     # FACILITY_DISPATCH — version mismatch
-        return CdVersionError(desc, hresult=hr, ...)
+    if facility == 2:                     # FACILITY_DISPATCH — not proof of a version mismatch
+        return CdOperationError(desc, hresult=hr, ...)
     if hr == 0x80020009:                  # DISP_E_EXCEPTION — read IErrorInfo
         return CdOperationError(desc, hresult=hr, ...)
     return CdOperationError(desc, hresult=hr, ...)
@@ -271,17 +259,21 @@ Wait: 1000 ms +/- 200 ms jitter ->  Attempt 3
 | `base_delay_ms` | 500 |
 | `jitter_ms` | +/- 200 |
 
-**Retryable errors:** `CdBlockedByUiError`, `CdConnectionError` (transient), `CdTimeoutError`.  
-**Non-retryable:** `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
+**Retryable errors:** `CdBlockedByUiError`, `CdConnectionError` (transient).
+
+**Non-retryable:** `CdTimeoutError` by default, `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
 
 ---
 
 ### Layer 5 — Error Envelope Builder
 
-**What:** Converts any `CdError` subclass into a Pydantic `ErrorEnvelope`. Produces a markdown card for human clients and a structured JSON payload for LLM agents via `structuredContent`.
+**What:** Converts a `CdError` into a Pydantic `ErrorEnvelope`. The MCP server registration adapter translates a returned envelope into the SDK's `ToolError`, which produces `isError: true` and JSON-serialized envelope text in the tool result.
 
 **Why:**
-- `structuredContent` lets the LLM parse `category`, `retryable`, and `recovery_hint` without screen-scraping markdown.
+- The JSON envelope in tool-result text lets clients parse `category`, `retryable`, and `recovery_hint`.
+- Domain envelopes are directly parseable JSON in tool-result text. This path
+  does not populate `structuredContent`; unrelated SDK `ToolError` handling is
+  unchanged.
 - `correlation_id` links the MCP error to an `ILoLog` entry in ControlDesk's own log.
 - `recovery_hint` makes every error actionable without human intervention.
 - Single Pydantic model is serialisable, testable, and version-stable.
@@ -293,20 +285,42 @@ class ErrorEnvelope(BaseModel):
     message:        str                  # one-sentence human description
     detail:         str                  # HRESULT hex + IErrorInfo text
     hresult:        int | None           # raw HRESULT (unsigned), None if not COM
-    interface:      str | None           # COM interface name
-    method:         str | None           # COM method name
+    com_interface:  str | None           # COM interface name
+    com_method:     str | None           # COM method name
     retryable:      bool                 # True = LLM may retry
     recovery_hint:  str                  # actionable instruction
     correlation_id: str                  # UUID -> ILoLog entry
 ```
 
-```python
-return CallToolResult(
-    content=[TextContent(type="text", text=markdown_card)],
-    structuredContent=envelope.model_dump(),
-    isError=True,
-)
-```
+The MCP registration adapter raises `ToolError` with the JSON-serialized
+envelope. The SDK sets `isError: true`; callers of the underlying domain
+functions still receive the `ErrorEnvelope` object directly.
+
+Unknown tool names and malformed tool-call requests are protocol errors, not
+domain errors: the server returns JSON-RPC `-32602`. Unknown names are not
+echoed; refresh the tool list before correcting the request.
+
+Known-tool input failures return a non-retryable `INVALID_ARGUMENT` envelope.
+Its detail names affected fields and safe expected constraints; rejected
+values and mapping keys are omitted. Unknown parameter names are reported.
+Both outer tool arguments and nested `ToolInput` models reject unknown fields.
+Unexpected execution or output-conversion failures return non-retryable
+`TOOL_OUTCOME_UNKNOWN`; inspect ControlDesk state before considering a retry.
+Unexpected failures caught inside the platform and variable services return
+non-retryable `BRIDGE_UNKNOWN` through `unexpected_error_envelope`, which
+reports only the exception type, never its message. Mapped COM
+errors keep the ControlDesk `IErrorInfo` description but omit non-COM
+exception text; the calibration and measurement post-call
+state-read messages interpolate only such sanitized `BridgeError` text.
+
+Tools whose annotations are neither read-only nor idempotent can change state
+before a failure. For them the server turns any `retryable=true` domain
+envelope (for example `COM_DISCONNECTED` or `COM_UI_BLOCKING`) into
+`retryable=false`. It keeps the `error_code` and prefixes `recovery_hint`
+with an instruction to inspect state before retrying. Read-only and idempotent
+tools keep the mapped flag. Consolidated tools that mix read and write actions
+are annotated as state-changing, so their read actions are also reported
+conservatively until mixed actions are split.
 
 ---
 
@@ -316,12 +330,15 @@ return CallToolResult(
 CdError                          # base: retryable=False
 +-- CdConnectionError            # retryable=True  -- RPC disconnect / server stop
 +-- CdBlockedByUiError           # retryable=True  -- RPC_E_CALL_REJECTED / dialog
-+-- CdTimeoutError               # retryable=True  -- asyncio.TimeoutError
++-- CdTimeoutError               # retryable=False -- asyncio.TimeoutError
 +-- CdPreconditionError          # retryable=False -- domain state not ready
 +-- CdOperationError             # retryable=False -- DISP_E_EXCEPTION / E_FAIL
-+-- CdVersionError               # retryable=False -- DISP_E_MEMBERNOTFOUND
++-- CdVersionError               # retryable=False -- explicit release mismatch
 +-- CdCircuitOpenError           # retryable=True  -- circuit breaker OPEN
 ```
+
+The `retryable=True` defaults above apply as mapped. State-changing tools
+report them as `retryable=false`; see the previous section.
 
 ---
 
@@ -329,10 +346,17 @@ CdError                          # base: retryable=False
 
 | Reason | Benefit |
 |--------|---------|
-| **Type coercion** | Converts `"10"` to `10` automatically; no hand-written parsing |
+| **Schema enforcement** | Strict JSON-mode validation rejects `"10"` for an integer or `"false"` for a boolean; no hand-written parsing |
 | **JSON Schema generation** | LLM agents see the exact input contract for every tool |
 | **Structured error reports** | Validation failure output says exactly which field and why |
 | **Rust core** | Sub-millisecond validation; no performance cost on tool calls |
+
+Inputs that do not match the published JSON schema are
+rejected as non-retryable `INVALID_ARGUMENT` errors before any service call.
+This includes JSON-encoded strings sent in place of objects or arrays, which
+the SDK previously parsed for some clients. Enum value strings, integers for
+numbers, and `null` for nullable fields remain valid. Integral floats such as
+`5.0` are rejected for integer fields.
 
 ---
 
@@ -345,14 +369,18 @@ CdError                          # base: retryable=False
 | `CD_PLATFORM_DISCONNECTED` | `PRECONDITION` | — | No | Call `controldesk_platform_connect` |
 | `CD_MEASUREMENT_ACTIVE` | `PRECONDITION` | — | No | Stop measurement first |
 | `CD_CALIBRATION_NOT_STARTED` | `PRECONDITION` | — | No | Call `controldesk_calibration_start` |
+| `DEVICE_NOT_ONLINE` | `PRECONDITION` | Any, with IErrorInfo "must be in online mode" | No | Start measurement (signals) or online calibration (parameters), then retry |
 | `CD_WRONG_BITNESS` | `PRECONDITION` | — | No | Use 64-bit Python |
 | `CIRCUIT_OPEN` | `CIRCUIT` | — | Yes | Wait cool-down; call `controldesk_app_start_or_attach` |
-| `COM_TIMEOUT` | `TIMEOUT` | — | Yes | Dismiss dialog; set `DisplayStatusInformation=False` |
-| `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | Yes | Dismiss dialog; set `DisplayStatusInformation=False` |
+| `COM_TIMEOUT` | `TIMEOUT` | — | No | The operation may still be running or may have changed state; inspect state before retrying |
+| `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | Yes | Dismiss the dialog and verify operation state before retrying |
 | `COM_DISCONNECTED` | `CONNECTION` | `0x80010108` | Yes | Call `controldesk_app_start_or_attach` |
 | `COM_SERVER_STOPPING` | `CONNECTION` | `0x80004007` | Yes | Wait and call `controldesk_app_start_or_attach` |
 | `COM_WRONG_THREAD` | `CONNECTION` | `0x8001010E` | No | STA executor not initialised — server config error |
-| `CD_VERSION_MISMATCH` | `VERSION` | `0x80020003`, `0x80020006` | No | Verify ControlDesk version matches ProgID |
+| `COM_MEMBER_NOT_FOUND` | `OPERATION` | `0x80020003` | No | Check the member name, call kind, and arguments against the installed automation interface |
+| `COM_UNKNOWN_NAME` | `OPERATION` | `0x80020006` | No | Check the member name against the installed automation interface |
+| `COM_DISPATCH_ERROR` | `OPERATION` | Other `FACILITY_DISPATCH` HRESULTs | No | Inspect the HRESULT and the installed automation interface |
+| `COM_TYPE_LIBRARY_UNAVAILABLE` | `SYSTEM` | `0x80029C4A` | No | Repair the ControlDesk installation or COM registration |
 | `CD_OPERATION_FAILED` | `OPERATION` | `0x80004005`, `0x80020009` | No | Check ControlDesk Messages pane; use `correlation_id` |
 | `CD_INVALID_ARGUMENT` | `OPERATION` | `0x80070057` | No | Fix the parameter value |
 | `CD_ACCESS_DENIED` | `SYSTEM` | `0x80070005` | No | Check dSPACE license and user rights |
@@ -360,6 +388,22 @@ CdError                          # base: retryable=False
 | `CD_NOT_LICENSED` | `SYSTEM` | `0x80040112` | No | Install correct dSPACE license |
 | `CD_OBJECT_INVALID` | `OPERATION` | `0x80020009` + `"Object is invalid"` | No | COM object released; re-acquire via `app.ActiveExperiment` |
 | `CD_UNKNOWN` | `UNKNOWN` | any | No | Inspect dSPACE Log via `correlation_id` |
+
+Variable setter failures return `VARIABLE_WRITE_OUTCOME_UNKNOWN` because the
+setter, or an earlier step of a curve or map write, may have changed values.
+The message includes the mapped cause, including `DEVICE_NOT_ONLINE` for an
+explicit "must be in online mode" error. Inspect the target values and state
+before retrying; offline parameter reads can reflect mirrored memory only.
+
+Initialization-only writes return `VARIABLE_APPLICATION_STATE_UNKNOWN` without
+calling the setter when the named platform has sub-platforms or its exposed
+sub-platform count cannot be read. The parent platform's real-time application
+state does not establish which application owns the variable or a common axis.
+
+Curve and map reads and writes return `VARIABLE_TYPE_MISMATCH` (non-retryable)
+without accessing values when the variable reports a different known type, for
+example a `ValueBlock` table. The recovery hint names the matching `read_type`
+or `action`. An unreadable type falls through to the COM call.
 
 ### HRESULT Quick Reference
 
@@ -374,7 +418,7 @@ CdError                          # base: retryable=False
 | `RPC_E_DISCONNECTED` | `0x80010108` | RPC | ControlDesk process closed |
 | `RPC_E_WRONGTHREAD` | `0x8001010E` | RPC | COM called from wrong thread — STA executor missing |
 | `RPC_E_SERVERFAULT` | `0x80010105` | RPC | Exception propagated from COM server |
-| `DISP_E_MEMBERNOTFOUND` | `0x80020003` | DISPATCH | Method not found — version mismatch |
+| `DISP_E_MEMBERNOTFOUND` | `0x80020003` | DISPATCH | Member call not accepted — not proof of a version mismatch |
 | `DISP_E_TYPEMISMATCH` | `0x80020005` | DISPATCH | Wrong argument type |
 | `DISP_E_UNKNOWNNAME` | `0x80020006` | DISPATCH | Property name not recognised |
 | `DISP_E_EXCEPTION` | `0x80020009` | DISPATCH | **ControlDesk app-level error — read `IErrorInfo.Description`** |
@@ -414,7 +458,7 @@ CdError                          # base: retryable=False
     -> asyncio.TimeoutError caught
     -> raise CdTimeoutError(
            message="IXaMeasurementConfiguration.Start exceeded 8000 ms",
-           recovery_hint="Dismiss dialog or set DisplayStatusInformation=False",
+           recovery_hint="The operation may still be running or may have changed state; check state before retrying.",
            correlation_id="f3a1b2c4-..."
        )
     -> writes ILoLog entry with correlation_id="f3a1b2c4-..."
@@ -423,8 +467,8 @@ CdError                          # base: retryable=False
     -> ErrorEnvelope(
            error_code="COM_TIMEOUT",
            category="TIMEOUT",
-           retryable=True,
-           recovery_hint="Dismiss dialog or set DisplayStatusInformation=False",
+           retryable=False,
+           recovery_hint="The operation may still be running or may have changed state; check state before retrying.",
            correlation_id="f3a1b2c4-..."
        )
 ```
@@ -433,18 +477,14 @@ CdError                          # base: retryable=False
 ```json
 {
   "isError": true,
-  "content": [{ "type": "text", "text": "## Error: COM_TIMEOUT\n**Retryable:** true\n**Hint:** Dismiss dialog or set DisplayStatusInformation=False\n**Correlation ID:** f3a1b2c4-..." }],
-  "structuredContent": {
-    "error_code": "COM_TIMEOUT",
-    "category": "TIMEOUT",
-    "retryable": true,
-    "recovery_hint": "Dismiss dialog or set DisplayStatusInformation=False",
-    "correlation_id": "f3a1b2c4-..."
-  }
+  "content": [{
+    "type": "text",
+    "text": "Error executing tool controldesk_measurement_start: {\"error_code\":\"COM_TIMEOUT\",\"category\":\"TIMEOUT\",\"message\":\"Start timed out.\",\"retryable\":false,\"recovery_hint\":\"The operation may still be running or may have changed state; check state before retrying.\",\"correlation_id\":\"f3a1b2c4-...\"}"
+  }]
 }
 ```
 
-**Agent next action:** Reads `retryable=true` + `recovery_hint`. Calls `set_display_status_information(enabled=False)`, then retries `controldesk_measurement_start`.
+**Agent next action:** Parses `retryable=false` and the `recovery_hint`. Waits for ControlDesk to respond and checks the measurement state before deciding whether another operation is appropriate.
 
 ---
 

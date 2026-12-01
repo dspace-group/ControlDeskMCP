@@ -7,7 +7,7 @@ Tools implemented (domain: variable management):
     variable_read   — Read a variable (scalar/curve/map/array_element/string)
     variable_write  — Write a variable (scalar/array_element/string/curve/map)
 
-  ADD_ON lazy (access via variable_discover):
+  Additional operations (optional catalog: variable_discover):
     GROUP: DISCOVERY
       variable_list              — List ops: list_all, list_array_elements, list_group_variables
     GROUP: PAGE_MANAGEMENT
@@ -16,7 +16,7 @@ Tools implemented (domain: variable management):
       variable_description_manage — Description ops: list, activate, remove
 
   META / Discovery:
-    variable_discover — Returns a catalogue of all lazy add-on tools and their actions
+    variable_discover — Returns an optional catalogue of variable management tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.variable_service.
@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.models.variable import (
@@ -102,12 +101,15 @@ from controldesk_mcp.utils.pagination import paginate
         "tool to use next. "
         "If the variable is a Curve, Map, or Array, the response indicates so and recommends "
         "using specialized read/write tools. "
-        "Preconditions: the platform must be connected and a variable description must be "
-        "loaded (use platform_manage(action='add_variable_description') to load one). "
-        "Online calibration is NOT required to find/inspect variables — it is only "
-        "required to read or write actual ECU values via variable_read/variable_write. "
-        "To list all variables or browse groups in the variable description, call "
-        "variable_discover first, then use variable_list."
+        "For multi-application SDF platforms, all application sub-platforms are searched; a "
+        "unique name matching different variables in several applications returns "
+        "BRIDGE_VARIABLE_AMBIGUOUS, so use the full connection path instead. found=false is "
+        "returned only when no active variable description contains the variable. "
+        "An active variable description is required; online calibration is not required "
+        "to find or inspect variables. Parameter value access may use mirrored memory "
+        "unless the target platform is connected and online calibration is started. "
+        "To list all variables or browse groups in the variable description, use variable_list "
+        "directly; variable_discover provides an optional catalog overview."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -123,14 +125,18 @@ async def variable_find(params: VariableFindInput) -> VariableFindResult | Error
     name="controldesk_variable_read",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Reads the current value of a variable from the ECU. "
+        "Reads a variable through ControlDesk. "
         "Set read_type to specify the variable kind: "
         "'scalar' — numeric Parameter or Measurement value (requires variable_name); "
         "'curve' — 1-D lookup table, returns axis + function values (requires variable_name); "
         "'map' — 2-D lookup table, returns X-axis, Y-axis, function matrix (requires variable_name); "
         "'array_element' — single element of an array variable (requires element_path); "
         "'string' — ECU string label or calibration identifier (requires variable_name). "
-        "Preconditions: online calibration must be running; variable must be readable."
+        "The variable must be readable. Parameter reads can return host mirrored-memory values "
+        "when the platform is disconnected or online calibration is stopped; these are not "
+        "necessarily the values on the hardware or VEOS. Connect the target platform and start "
+        "online calibration for it to access target memory. The tool does not verify value origin. "
+        "Measurement signals may require a running measurement."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.READ),
@@ -213,7 +219,7 @@ async def variable_read(
     name="controldesk_variable_write",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Writes a new value to a variable on the ECU working page. "
+        "Writes a new value to a variable through ControlDesk. "
         "Set 'action' to specify the write type: "
         "'scalar' — numeric Parameter (requires variable_name and value); "
         "'array_element' — single element of a parameter array (requires element_path and value); "
@@ -222,12 +228,25 @@ async def variable_read(
         "axis_values optional); "
         "'map' — 2-D lookup table (requires variable_name and function_values 2-D list; "
         "x_axis_values, y_axis_values optional). "
-        "Preconditions: online calibration running; working data set activated "
-        "(call variable_discover first, then data_set_manage(action='activate_working_page')); "
-        "variable must be writable. "
-        "Dry-run: set dry_run=True to preview the change without writing to the ECU — the tool "
-        "reads the current value and returns a diff (current_value, proposed_value, would_change) "
-        "without modifying any ECU state. Use this before committing high-impact changes."
+        "When the platform is disconnected or online calibration is stopped, parameter writes "
+        "can affect only ControlDesk's host mirrored memory, not hardware or VEOS. "
+        "A written=true result confirms that the ControlDesk setter returned; it does not "
+        "independently confirm delivery to the hardware or VEOS. For target-memory writes, "
+        "connect the target platform and start online calibration for it; the global calibration "
+        "state alone does not confirm the individual platform state. The tool does not verify "
+        "the target's online state. On two-page devices activate the working page "
+        "(data_set_manage affects all eligible platforms). "
+        "Variable and any common axis must be writable. Initialization-only variables require the "
+        "real-time application to be confirmed stopped; stopped online calibration alone is insufficient. "
+        "Initialization-only writes on platforms with sub-platforms return VARIABLE_APPLICATION_STATE_UNKNOWN "
+        "without writing because the owning application's state cannot be verified from the parent platform. "
+        "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
+        "Array element writes require a verifiable parent and a single trailing index. "
+        "A setter failure returns VARIABLE_WRITE_OUTCOME_UNKNOWN and values may have changed; "
+        "inspect the target and ControlDesk state before retrying. "
+        "Dry-run: set dry_run=True to read the scalar value path and return a diff without writing. "
+        "The current value may be mirrored; the preview may fail for curves or maps and does not "
+        "preview axis changes, validate permissions, or verify runtime safety."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.WRITE),
@@ -245,19 +264,26 @@ async def variable_write(
 ):
     # ── Dry-run: read current value and return diff without writing ────────────
     if params.dry_run:
-        name = params.variable_name or params.element_path
-        proposed = params.value if params.value is not None else params.function_values
+        action = params.action
+        if action == VariableWriteAction.array_element:
+            name, name_field = params.element_path, "element_path"
+        else:
+            name, name_field = params.variable_name, "variable_name"
+        if action in (VariableWriteAction.curve, VariableWriteAction.map):
+            proposed, value_field = params.function_values, "function_values"
+        else:
+            proposed, value_field = params.value, "value"
         if name is None or proposed is None:
             return ErrorEnvelope(
                 error_code="MISSING_PARAM",
                 category="INPUT_VALIDATION",
-                message=(
-                    "variable_name (or element_path) and value (or function_values) are required for dry_run=True."
-                ),
-                recovery_hint="Set the target variable identifier and the proposed value.",
+                message=f"{name_field} and {value_field} are required for action='{action.value}' with dry_run=True.",
+                recovery_hint=f"Set {name_field} and the proposed {value_field}.",
             )
+        if action == VariableWriteAction.string:
+            proposed = str(proposed)
         return await variable_service.dry_run_write(
-            action=params.action.value,
+            action=action.value,
             variable_name=name,
             proposed_value=proposed,
             value_format=params.value_format.value,
@@ -346,11 +372,23 @@ async def variable_write(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via variable_discover
+# Additional tools; see variable_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: DISCOVERY ──────────────────────────────────────────────────────────
 # ── Tool 4 — variable_list ────────────────────────────────────────────────────
+
+
+def _paginate_by_type(result: VariableListAllResult, offset: int, limit: int) -> VariableListAllResult:
+    """Paginate the flattened variable list while keeping the by_type grouping per page."""
+    flat = [(var_type, entry) for var_type, entries in result.by_type.items() for entry in entries]
+    page = paginate(flat, offset, limit)
+    by_type: dict[str, list] = {}
+    for var_type, entry in page["items"]:
+        by_type.setdefault(var_type, []).append(entry)
+    page["by_type"] = by_type
+    del page["items"]
+    return VariableListAllResult(**page)
 
 
 @mcp.tool(
@@ -361,12 +399,13 @@ async def variable_write(
         "List operations for variables. "
         "Set 'action' to specify what to list: "
         "'list_all' — enumerate all variables grouped by type (Parameter, Measurement, "
-        "Curve, Map, etc.); "
+        "Curve, Map, etc.; use offset/limit for pagination over the flattened list); "
         "'list_array_elements' — list all sub-elements of an array variable "
         "(requires variable_name; use offset/limit for pagination); "
         "'list_group_variables' — list variables in a specific group path "
         "(group_path defaults to root; use offset/limit for pagination). "
-        "Preconditions: online calibration must be running."
+        "An active variable description is required; online calibration is not required "
+        "to inspect variable metadata."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -375,7 +414,10 @@ async def variable_list(
     params: VariableListInput,
 ) -> VariableListAllResult | VariableListArrayElementsResult | VariableListGroupVariablesResult | ErrorEnvelope:
     if params.action == VariableListAction.list_all:
-        return await variable_service.list_all_variables()
+        result = await variable_service.list_all_variables()
+        if isinstance(result, ErrorEnvelope):
+            return result
+        return _paginate_by_type(result, params.offset, params.limit)
 
     if params.action == VariableListAction.list_array_elements:
         if params.variable_name is None:
@@ -418,15 +460,15 @@ async def variable_list(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages ECU memory page activation for calibration sessions. "
+        "Activates data sets on all active variable descriptions that expose them. "
         "Set 'action' to specify which page to activate: "
-        "'activate_working_page' — activate the working (RAM) page; mandatory before any "
-        "variable_write operation; live parameter edits take effect immediately; "
-        "'activate_reference_page' — activate the reference (flash) page; read-only snapshot "
-        "of factory calibration; use for comparison only; writes are not supported. "
-        "Preconditions: online calibration must be running; variable description must be loaded."
+        "'activate_working_page' — activate the working data set; for devices with separate "
+        "reference and working pages, select the working page before writing; "
+        "'activate_reference_page' — activate the reference data set for comparison. "
+        "Activation may affect multiple platforms. An active variable description and "
+        "available data sets are required."
     ),
-    annotations=AnnotationInfo(read_only=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PAGE_MANAGEMENT),
 )
 async def data_set_manage(
@@ -514,7 +556,7 @@ async def variable_description_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 7 — variable_discover ────────────────────────────────────────────────
@@ -525,7 +567,7 @@ async def variable_description_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available variable management operations "
-        "that are not loaded by default. ALWAYS call this tool first when you need to: "
+        "for an overview. Call this tool when you need to: "
         "list all variables or signals in the active variable description, "
         "browse variable groups, list variable descriptions, activate a variable description, "
         "or manage data set pages. "
@@ -535,10 +577,6 @@ async def variable_description_manage(
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
 )
 async def variable_discover(ctx: Context) -> VariableDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.VARIABLE, ctx)
     return VariableDiscoverResult(
         tools=[
             ToolActionEntry(

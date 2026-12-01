@@ -3,8 +3,29 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ToolInput(BaseModel):
+    """Tool arguments reject unrecognized fields instead of ignoring them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def action_field(model: type[BaseModel], name: str, actions: str, **kwargs: Any) -> Any:
+    """Return a consolidated-input Field documented from a per-action model's field.
+
+    Defaults to ``default=None``; pass ``default=...`` to preserve a different existing default.
+    """
+    source = model.model_fields[name]
+    kwargs.setdefault("default", None)
+    return Field(description=f"For {actions}. {source.description}", examples=source.examples, **kwargs)
+
+
+class ToolInputValidationError(ValueError):
+    """Input validation error whose message contains no supplied values."""
 
 
 class DictModelMixin:

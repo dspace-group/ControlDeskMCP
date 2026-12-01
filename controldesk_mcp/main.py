@@ -13,6 +13,7 @@ Inspection flags (no ControlDesk connection required):
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import sys
 
 from mcp.server.transport_security import TransportSecuritySettings
@@ -87,6 +88,18 @@ def _run_inspection(args: argparse.Namespace) -> None:
             print(f"  {name}")  # noqa: T201
 
 
+def _validate_local_http_host(host: str) -> None:
+    """Reject HTTP bind addresses that are not unambiguously loopback."""
+    if host.casefold() == "localhost":
+        return
+    try:
+        is_loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = False
+    if not is_loopback:
+        raise SystemExit("Streamable HTTP is restricted to localhost. Set MCP_HOST to 127.0.0.1, ::1, or localhost.")
+
+
 def main() -> None:
     """Start the MCP server with transport from settings."""
     args = _parse_args()
@@ -99,21 +112,12 @@ def main() -> None:
     _log.debug("Starting with transport=%s", cfg.mcp_transport)
 
     if cfg.mcp_transport == "streamable-http":
-        if cfg.mcp_host != "127.0.0.1":
-            _log.warning(
-                "[SECURITY] MCP transport is streamable-http on non-localhost host '%s'. "
-                "No authentication is configured. Restrict access via firewall or add "
-                "API key middleware.",
-                cfg.mcp_host,
-            )
-        transport_security = None
-        if cfg.mcp_host not in ("127.0.0.1", "localhost", "::1"):
-            transport_security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+        _validate_local_http_host(cfg.mcp_host)
         mcp.run(
             transport="streamable-http",
             host=cfg.mcp_host,
             port=cfg.mcp_port,
-            transport_security=transport_security,
+            transport_security=TransportSecuritySettings(),
         )
     else:
         mcp.run(transport="stdio")

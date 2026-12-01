@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
 from controldesk_mcp.com_bridge.domains import project_com
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -118,6 +118,22 @@ class TestProjectRootAdd:
 
 
 class TestProjectRootActivate:
+    def test_dynamic_dispatch_uses_method_not_property(self) -> None:
+        pythoncom = pytest.importorskip("pythoncom")
+        dynamic = pytest.importorskip("win32com.client.dynamic")
+        build = pytest.importorskip("win32com.client.build")
+        ole = MagicMock()
+        ole.GetIDsOfNames.return_value = 7
+        ole.Invoke.return_value = None
+        root = dynamic.CDispatch(ole, build.DispatchItem())
+        app = MagicMock()
+        app.ProjectRoots.Item.return_value = root
+
+        result = project_com.project_root_activate(app, "C:\\Root")
+
+        assert result["activated"] is True
+        ole.Invoke.assert_called_once_with(7, 0, pythoncom.DISPATCH_METHOD, 1)
+
     def test_activates_root_on_success(self) -> None:
         root = MagicMock()
         app = MagicMock()
@@ -158,6 +174,18 @@ class TestProjectRootList:
         result = project_com.project_root_list(app)
         assert result == []
 
+    def test_project_count_failure_is_not_reported_as_zero(self) -> None:
+        root = MagicMock()
+        root.PathName = "C:\\Root1"
+        type(root.Projects).Count = PropertyMock(side_effect=Exception("count unavailable"))
+        app = MagicMock()
+        app.ProjectRoots.Count = 1
+        app.ProjectRoots.Item.return_value = root
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.project_root_list(app)
+        assert (exc.value.com_interface, exc.value.com_method) == ("IXaProjects", "Count")
+
 
 # ── project_root_remove ───────────────────────────────────────────────────────
 
@@ -192,6 +220,15 @@ class TestProjectCreate:
         assert result["name"] == "NewProject"
         assert result["created"] is True
 
+    def test_unreadable_path_after_creation_is_null_not_empty(self) -> None:
+        proj = _make_project("NewProject")
+        type(proj).DirectoryName = PropertyMock(side_effect=Exception("path unavailable"))
+        app = _make_app(active_root=_make_root())
+        app.ActiveProjectRoot.Projects.Add.return_value = proj
+
+        result = project_com.project_create(app, "NewProject")
+        assert result == {"name": "NewProject", "path": None, "created": True}
+
     def test_raises_when_no_active_root(self) -> None:
         app = _make_app(active_root=None)
         with pytest.raises(BridgePreconditionError):
@@ -202,15 +239,47 @@ class TestProjectCreate:
 
 
 class TestProjectOpen:
+    def test_count_failure_is_not_reported_as_zero_or_retried(self) -> None:
+        project = MagicMock()
+        active = _make_project()
+        type(active.Experiments).Count = PropertyMock(side_effect=RuntimeError("count failed"))
+        project.Open.return_value = active
+        app = _make_app(active_root=_make_root())
+        app.ActiveProjectRoot.Projects.Item.return_value = project
+
+        with pytest.raises(BridgeOperationError, match=r"IXaExperiments\.Count"):
+            project_com.project_open(app, "TestProject")
+
+        project.Open.assert_called_once_with(False)
+
+    def test_dynamic_dispatch_passes_explicit_auto_save_argument(self) -> None:
+        pythoncom = pytest.importorskip("pythoncom")
+        dynamic = pytest.importorskip("win32com.client.dynamic")
+        build = pytest.importorskip("win32com.client.build")
+        ole = MagicMock()
+        ole.GetIDsOfNames.return_value = 8
+        active = _make_project()
+        active.Experiments.Count = 4
+        ole.Invoke.return_value = active
+        project = dynamic.CDispatch(ole, build.DispatchItem())
+        app = _make_app(active_root=_make_root())
+        app.ActiveProjectRoot.Projects.Item.return_value = project
+
+        result = project_com.project_open(app, "TestProject")
+
+        assert result["experiment_count"] == 4
+        ole.Invoke.assert_called_once_with(8, 0, pythoncom.DISPATCH_METHOD, 1, False)
+
     def test_opens_project_on_success(self) -> None:
         proj = MagicMock()
         root = _make_root()
         app = _make_app(active_root=root, active_project=_make_project("TestProject"))
         app.ActiveProjectRoot.Projects.Item.return_value = proj
         app.ActiveProject.Experiments.Count = 3
+        proj.Open.return_value = app.ActiveProject
 
         result = project_com.project_open(app, "TestProject")
-        proj.Open.assert_called_once()
+        proj.Open.assert_called_once_with(False)
         assert result["name"] == "TestProject"
         assert result["open"] is True
         assert result["experiment_count"] == 3
@@ -309,10 +378,24 @@ class TestProjectOpenFromBackup:
         restored = MagicMock()
         restored.Name = "RestoredProject"
         app = MagicMock()
-        app.Projects.OpenFromBackup.return_value = restored
+        app.ActiveProjectRoot.Projects.OpenFromBackup.return_value = restored
         result = project_com.project_open_from_backup(app, "C:\\Backups\\proj.zip", "RestoredProject", False)
+        app.ActiveProjectRoot.Projects.OpenFromBackup.assert_called_once_with(
+            "C:\\Backups\\proj.zip", "RestoredProject", False
+        )
         assert result["restored"] is True
         assert result["name"] == "RestoredProject"
+
+    def test_rejects_overwrite_without_accessing_com(self) -> None:
+        app = MagicMock()
+        with pytest.raises(BridgePreconditionError, match="Overwriting"):
+            project_com.project_open_from_backup(app, "C:\\Backups\\proj.zip", "ExistingProject", True)
+        assert app.mock_calls == []
+
+    def test_requires_active_root(self) -> None:
+        app = _make_app(active_root=None)
+        with pytest.raises(BridgePreconditionError, match="No active project root"):
+            project_com.project_open_from_backup(app, "C:\\Backups\\proj.zip", "NewProject", False)
 
 
 # ── project_exists ────────────────────────────────────────────────────────────
@@ -349,6 +432,19 @@ class TestProjectGetInfo:
         assert result["is_modified"] is True
         assert result["experiment_count"] == 3
 
+    @pytest.mark.parametrize(
+        ("member", "interface"),
+        [("DirectoryName", "IXaProject"), ("IsModified", "IXaProject")],
+    )
+    def test_unreadable_metadata_raises_instead_of_default(self, member: str, interface: str) -> None:
+        proj = _make_project()
+        setattr(type(proj), member, PropertyMock(side_effect=Exception("unavailable")))
+        app = _make_app(active_project=proj)
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.project_get_info(app)
+        assert (exc.value.com_interface, exc.value.com_method) == (interface, member)
+
     def test_raises_when_no_active_project(self) -> None:
         app = _make_app(active_project=None)
         with pytest.raises(BridgePreconditionError):
@@ -363,14 +459,15 @@ class TestExperimentCreate:
         proj = _make_project()
         app = _make_app(active_project=proj)
         result = project_com.experiment_create(app, "Experiment1", activate=True)
-        app.ActiveProject.Experiments.Add.assert_called_once_with("Experiment1", True)
+        app.ActiveProject.Experiments.Add.assert_called_once_with("Experiment1", False)
         assert result == {"name": "Experiment1", "created": True, "is_active": True}
 
-    def test_creates_experiment_not_activated(self) -> None:
+    def test_rejects_inactive_creation_before_mutating(self) -> None:
         proj = _make_project()
         app = _make_app(active_project=proj)
-        result = project_com.experiment_create(app, "Experiment1", activate=False)
-        assert result["is_active"] is False
+        with pytest.raises(BridgePreconditionError, match="always activates"):
+            project_com.experiment_create(app, "Experiment1", activate=False)
+        proj.Experiments.Add.assert_not_called()
 
     def test_raises_when_no_active_project(self) -> None:
         app = _make_app(active_project=None)
@@ -388,7 +485,7 @@ class TestExperimentActivate:
         app = _make_app(active_project=proj)
         app.ActiveProject.Experiments.Item.return_value = exp
         result = project_com.experiment_activate(app, "Experiment1")
-        exp.Activate.assert_called_once()
+        exp.Activate.assert_called_once_with(False)
         assert result == {"activated": True, "name": "Experiment1"}
 
     def test_raises_when_experiment_not_found(self) -> None:
@@ -434,6 +531,29 @@ class TestExperimentList:
 
 
 class TestExperimentRemove:
+    def test_failed_active_query_blocks_removal(self) -> None:
+        proj = _make_project()
+        app = _make_app(active_project=proj)
+        exp = proj.Experiments.Item.return_value
+        type(exp).Active = PropertyMock(side_effect=RuntimeError("active query failed"))
+
+        with pytest.raises(BridgeOperationError, match=r"IXaExperiment\.Active"):
+            project_com.experiment_remove(app, "Experiment1", delete_from_disk=True)
+
+        exp.Remove.assert_not_called()
+
+    @pytest.mark.parametrize("active", [None, "False", 2, 0.0])
+    def test_unknown_state_blocks_removal(self, active: object) -> None:
+        proj = _make_project()
+        app = _make_app(active_project=proj)
+        exp = proj.Experiments.Item.return_value
+        exp.Active = active
+
+        with pytest.raises(BridgePreconditionError, match="active state is unknown"):
+            project_com.experiment_remove(app, "Experiment1", delete_from_disk=True)
+
+        exp.Remove.assert_not_called()
+
     def test_removes_experiment(self) -> None:
         proj = _make_project()
         app = _make_app(active_project=proj)
@@ -461,6 +581,15 @@ class TestExperimentGetInfo:
         result = project_com.experiment_get_info(app)
         assert result["name"] == "Experiment1"
         assert result["platform_count"] == 2
+
+    def test_platform_count_failure_is_not_reported_as_zero(self) -> None:
+        exp = _make_experiment()
+        type(exp.Platforms).Count = PropertyMock(side_effect=Exception("count unavailable"))
+        app = _make_app(active_experiment=exp)
+
+        with pytest.raises(BridgeOperationError) as exc:
+            project_com.experiment_get_info(app)
+        assert (exc.value.com_interface, exc.value.com_method) == ("IXaPlatforms", "Count")
 
     def test_raises_when_no_active_experiment(self) -> None:
         app = _make_app(active_experiment=None)
@@ -544,29 +673,12 @@ class TestExperimentSaveAs:
 
 
 class TestProjectConfigureSettings:
-    def test_sets_auto_save(self) -> None:
-        proj = _make_project()
-        proj.GeneralSettings = MagicMock()
-        app = _make_app(active_project=proj)
-        result = project_com.project_configure_settings(app, auto_save=True, open_last_experiment_on_startup=None)
-        assert proj.GeneralSettings.AutoSave == True  # noqa: E712
-        assert result == {"configured": True}
-
-    def test_sets_open_last_experiment(self) -> None:
-        proj = _make_project()
-        proj.GeneralSettings = MagicMock()
-        app = _make_app(active_project=proj)
-        result = project_com.project_configure_settings(app, auto_save=None, open_last_experiment_on_startup=True)
-        assert proj.GeneralSettings.OpenLastExperimentOnStartup == True  # noqa: E712
-        assert result == {"configured": True}
-
-    def test_no_change_when_none(self) -> None:
-        proj = _make_project()
-        app = _make_app(active_project=proj)
-        result = project_com.project_configure_settings(app, auto_save=None, open_last_experiment_on_startup=None)
-        assert result == {"configured": True}
-
-    def test_raises_when_no_active_project(self) -> None:
-        app = _make_app(active_project=None)
-        with pytest.raises(BridgePreconditionError):
-            project_com.project_configure_settings(app, auto_save=True, open_last_experiment_on_startup=None)
+    @pytest.mark.parametrize(("auto_save", "open_last"), [(True, None), (None, True), (None, None)])
+    def test_rejects_unverified_settings_without_accessing_com(
+        self, auto_save: bool | None, open_last: bool | None
+    ) -> None:
+        app = MagicMock()
+        with pytest.raises(BridgePreconditionError, match="not exposed") as exc:
+            project_com.project_configure_settings(app, auto_save, open_last)
+        assert exc.value.error_code == "PROJECT_SETTINGS_UNSUPPORTED"
+        assert app.mock_calls == []

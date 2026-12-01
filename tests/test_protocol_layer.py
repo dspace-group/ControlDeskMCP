@@ -1,7 +1,1599 @@
 """Tests for Layer 1 input validation — Pydantic model enforcement."""
 
+from unittest.mock import AsyncMock
+
 import pytest
+from mcp import Client
 from pydantic import ValidationError
+
+from controldesk_mcp.server.server import MCPServer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "auto", "2026-07-28"])
+async def test_server_identity_and_capabilities_are_discoverable(mode):
+    import json
+
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = await client.list_tools()
+        resource = await client.read_resource("controldesk://server/info")
+        resource_version = json.loads(resource.contents[0].text)["server_version"]
+        if mode == "2026-07-28":
+            info = tools.meta["io.modelcontextprotocol/serverInfo"]
+            advertised_version = info["version"]
+        else:
+            assert client.server_info is not None
+            advertised_version = client.server_info.version
+        if mode == "auto":
+            assert client.session.initialize_result is None
+            assert client.session.discover_result is not None
+            assert "2026-07-28" in client.session.discover_result.supported_versions
+            assert client.server_capabilities.tools is not None
+            assert client.server_capabilities.resources is not None
+
+    assert advertised_version == resource_version
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_configured_server_version_matches_stdio_identity(mode):
+    import json
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import UNSUPPORTED_PROTOCOL_VERSION
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    env["SERVER_VERSION"] = "1.2.3"
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                with pytest.raises(MCPError) as exc_info:
+                    await session.send_discover("2099-01-01")
+                assert exc_info.value.code == UNSUPPORTED_PROTOCOL_VERSION
+                await session.discover()
+                assert session.initialize_result is None
+            assert session.server_info is not None
+            version = session.server_info.version
+            resource = await session.read_resource("controldesk://server/info")
+
+    assert version == json.loads(resource.contents[0].text)["server_version"] == "1.2.3"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unknown_tool_is_a_protocol_error(mode):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS
+
+    server = MCPServer(name="unknown-tool-contract")
+    async with Client(server, mode=mode) as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.call_tool("unknown-sensitive-name", {"params": {"value": "sensitive"}})
+
+    assert exc_info.value.code == INVALID_PARAMS
+    assert "unknown" in exc_info.value.message.lower()
+    assert "sensitive" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"arguments": {}},
+        {"name": 123, "arguments": {}},
+        {"name": "controldesk_app_discover", "arguments": "not-an-object"},
+    ],
+)
+async def test_malformed_tool_requests_are_protocol_errors(mode, params):
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS, CallToolResult, Request
+
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        with pytest.raises(MCPError) as exc_info:
+            await client.session.send_request(Request(method="tools/call", params=params), CallToolResult)
+
+    assert exc_info.value.code == INVALID_PARAMS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unknown_and_malformed_requests_over_stdio(mode):
+    import json
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+    from mcp.shared.exceptions import MCPError
+    from mcp_types import INVALID_PARAMS, CallToolResult, Request
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                await session.discover()
+            with pytest.raises(MCPError) as unknown:
+                await session.call_tool("unknown-sensitive-name", {"params": {"value": "sensitive"}})
+            with pytest.raises(MCPError) as malformed:
+                await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
+            valid = await session.call_tool("controldesk_app_discover", {})
+            invalid = await session.call_tool("controldesk_app_discover", {"unexpected": "sensitive-extra-value"})
+            coerced = await session.call_tool(
+                "controldesk_measurement_query", {"params": {"action": "get_state", "limit": "5"}}
+            )
+        stderr.seek(0)
+        logs = stderr.read()
+
+    assert unknown.value.code == malformed.value.code == INVALID_PARAMS
+    assert "sensitive" not in str(unknown.value)
+    assert "sensitive" not in logs
+    assert not valid.is_error
+    assert invalid.is_error
+    assert "unexpected" in invalid.content[0].text
+    assert "sensitive-extra-value" not in invalid.content[0].text
+    assert json.loads(invalid.content[0].text)["error_code"] == "INVALID_ARGUMENT"
+    assert coerced.is_error
+    coerced_error = json.loads(coerced.content[0].text)
+    assert coerced_error["error_code"] == "INVALID_ARGUMENT"
+    assert coerced_error["detail"].startswith("params.limit:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("params", "parameter", "reason"),
+    [
+        ({}, "action", "required"),
+        ({"action": "get_state", "limti": 10}, "limti", "Extra inputs"),
+        ({"action": "get_state", "limit": "invalid"}, "limit", "integer"),
+        ({"action": "get_state", "limit": 0}, "limit", "greater than or equal to 1"),
+        ({"action": "unknown"}, "action", "get_state"),
+    ],
+)
+async def test_measurement_invalid_inputs_are_tool_errors(mode, params, parameter, reason, monkeypatch):
+    import json
+
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_query
+
+    service = AsyncMock()
+    monkeypatch.setattr(measurement_service, "get_measurement_state", service)
+    server = MCPServer(name="measurement-input-contract")
+    server.tool(name="measurement_query")(measurement_query)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("measurement_query", {"params": params})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    payload = json.loads(text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert payload["category"] == "INPUT_VALIDATION"
+    assert payload["retryable"] is False
+    assert parameter in payload["detail"]
+    assert reason in payload["detail"]
+    service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_validation_errors_do_not_echo_rejected_values(mode):
+    import json
+
+    from pydantic import field_validator
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Input(ToolInput):
+        value: str
+
+        @field_validator("value")
+        @classmethod
+        def reject_value(cls, value: str) -> str:
+            raise ValueError(f"Rejected secret: {value}")
+
+    server = MCPServer(name="validation-privacy-contract")
+    tool = AsyncMock()
+
+    @server.tool(name="validate")
+    async def validate(params: Input) -> str:
+        await tool(params)
+        return "ok"
+
+    secret = "sensitive-value-123"
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("validate", {"params": {"value": secret}})
+
+    assert result.is_error
+    assert secret not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "value" in payload["detail"]
+    tool.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("key", ["sensitive-map-key", "action"])
+async def test_validation_errors_do_not_echo_mapping_keys(mode, key, monkeypatch):
+    import json
+
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import trigger_manage
+
+    create = AsyncMock()
+    monkeypatch.setattr(measurement_service, "create_trigger_rule", create)
+    server = MCPServer(name="mapping-validation-privacy")
+    server.tool(name="trigger_manage")(trigger_manage)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "trigger_manage",
+            {"params": {"action": "rule_create", "signal_mappings": {key: 123}}},
+        )
+
+    assert result.is_error
+    assert key not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert "signal_mappings" in payload["detail"]
+    assert "string" in payload["detail"].lower()
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_validation_error_identifies_list_element_without_its_value(mode):
+    import json
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Input(ToolInput):
+        values: list[int]
+
+    server = MCPServer(name="list-validation-privacy")
+
+    @server.tool(name="validate")
+    async def validate(params: Input) -> str:
+        return "ok"
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("validate", {"params": {"values": [1, "sensitive-value"]}})
+
+    assert result.is_error
+    assert "sensitive-value" not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert "params.values.1" in payload["detail"]
+    assert "integer" in payload["detail"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_path_validation_preserves_safe_expected_constraint(mode, monkeypatch):
+    import json
+
+    from controldesk_mcp.services import recorder_service
+    from controldesk_mcp.tools.recorder.management import recorder_config_manage
+
+    export = AsyncMock()
+    monkeypatch.setattr(recorder_service, "export_recorder", export)
+    server = MCPServer(name="path-validation-contract")
+    server.tool(name="recorder_config_manage")(recorder_config_manage)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "recorder_config_manage",
+            {"params": {"action": "export", "full_path": "sensitive-relative-path"}},
+        )
+
+    assert result.is_error
+    assert "sensitive-relative-path" not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "full_path" in payload["detail"]
+    assert "absolute path" in payload["detail"]
+    export.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypatch):
+    from controldesk_mcp.models.measurement import MeasurementGetStateResult
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_query
+
+    service = AsyncMock(
+        return_value=MeasurementGetStateResult(
+            state="Measuring", is_measuring=True, timestamp_utc="2024-01-01T00:00:00Z"
+        )
+    )
+    monkeypatch.setattr(measurement_service, "get_measurement_state", service)
+    server = MCPServer(name="measurement-valid-contract")
+    server.tool(name="measurement_query")(measurement_query)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("measurement_query", {"params": {"action": "get_state"}})
+
+    assert result.is_error is False
+    service.assert_awaited_once()
+    assert service.call_args.args[0].model_dump() == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_replay_start_failure_is_non_retryable_unknown_outcome(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    replay = SimpleNamespace(
+        Activated=False,
+        Start=Mock(side_effect=RuntimeError(-2147417848, "COM disconnected")),
+        State=0,
+    )
+    physical_bus_access = SimpleNamespace(Replays=SimpleNamespace(Item=Mock(return_value=replay)))
+    app = SimpleNamespace(
+        BusNavigator=SimpleNamespace(
+            Systems=SimpleNamespace(
+                Item=Mock(
+                    return_value=SimpleNamespace(
+                        BusPlatforms=SimpleNamespace(
+                            Item=Mock(
+                                return_value=SimpleNamespace(
+                                    CANBusSystem=SimpleNamespace(
+                                        PhysicalBusAccesses=SimpleNamespace(Item=Mock(return_value=physical_bus_access))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_bus_replay_manage",
+            {"params": {"action": "start", "system_index": 0, "bus_type": "CAN", "replay_name": "Replay"}},
+        )
+
+    assert response.is_error
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "BUS_REPLAY_START_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert payload["com_interface"] == "IBnReplay"
+    assert payload["com_method"] == "Start"
+    assert "inspect the replay" in payload["recovery_hint"].lower()
+    replay.Start.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    replay = SimpleNamespace(Activated=True, Start=Mock(), State=1)
+    physical_bus_access = SimpleNamespace(Replays=SimpleNamespace(Item=Mock(return_value=replay)))
+    app = SimpleNamespace(
+        BusNavigator=SimpleNamespace(
+            Systems=SimpleNamespace(
+                Item=Mock(
+                    return_value=SimpleNamespace(
+                        BusPlatforms=SimpleNamespace(
+                            Item=Mock(
+                                return_value=SimpleNamespace(
+                                    CANBusSystem=SimpleNamespace(
+                                        PhysicalBusAccesses=SimpleNamespace(Item=Mock(return_value=physical_bus_access))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_bus_replay_manage",
+            {"params": {"action": "start", "system_index": 0, "bus_type": "CAN", "replay_name": "Replay"}},
+        )
+
+    assert response.is_error
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "BUS_REPLAY_ALREADY_RUNNING"
+    assert payload["retryable"] is False
+    replay.Start.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action"),
+    [
+        ("controldesk_ecu_diagnostics_link_setup", "configure_logical_link"),
+        ("controldesk_ecu_diagnostics_link_manage", "configure_link"),
+    ],
+)
+@pytest.mark.parametrize("condition", ["unsupported", "connected", "mutation_failure"])
+async def test_diagnostic_link_configuration_errors_reach_mcp(mode, tool, action, condition, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    link = Mock()
+    link.Select.side_effect = RuntimeError(-2147417848, "COM disconnected")
+    selection = SimpleNamespace(LogicalLinks=SimpleNamespace(Item=lambda name: link), Update=Mock())
+    platform = SimpleNamespace(
+        Type=27, ConnectionState=0 if condition == "connected" else 1, LogicalLinkSelection=selection
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda name: platform)))
+    get_connection = Mock(return_value=SimpleNamespace(get_app=lambda: app))
+    monkeypatch.setattr(com_bridge, "get_connection", get_connection)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    params = {
+        "action": action,
+        "platform_name": "Diagnostic2",
+        "link_name": "Link",
+        "protocol": "ISO_14229_UDS",
+        "physical_connection": "LIN" if condition == "unsupported" else "CAN",
+    }
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": params})
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text)
+    assert payload["retryable"] is False
+    if condition == "unsupported":
+        assert payload["error_code"] == "BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION"
+        get_connection.assert_not_called()
+        link.Select.assert_not_called()
+    elif condition == "connected":
+        assert payload["error_code"] == "BRIDGE_DIAG_PLATFORM_CONNECTED"
+        link.Select.assert_not_called()
+        selection.Update.assert_not_called()
+    else:
+        assert payload["error_code"] == "DIAG_LINK_CONFIGURATION_OUTCOME_UNKNOWN"
+        assert payload["hresult"] == 0x80010108
+        assert payload["com_method"] == "Select"
+        assert "may have changed" in payload["recovery_hint"]
+        link.Select.assert_called_once()
+        selection.Update.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    "tool", ["controldesk_ecu_diagnostics_link_setup", "controldesk_ecu_diagnostics_vehicle_manage"]
+)
+async def test_diagnostic_vehicle_selection_unknown_outcome_reaches_mcp(mode, tool, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    vehicle = SimpleNamespace(Select=Mock(side_effect=RuntimeError(-2147417848, "COM disconnected")))
+    db = SimpleNamespace(
+        VehicleSelection=SimpleNamespace(Vehicles=SimpleNamespace(Item=lambda _name: vehicle)),
+        Update=Mock(),
+    )
+    platform = SimpleNamespace(Type=27, ActiveDiagnosticsDatabase=db)
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _name: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            tool,
+            {"params": {"action": "select_vehicle", "platform_name": "Diagnostic2", "vehicle_name": "Vehicle"}},
+        )
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text)
+    assert payload["error_code"] == "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert payload["hresult"] == 0x80010108
+    assert payload["com_method"] == "Select"
+    assert "may have changed" in payload["recovery_hint"]
+    vehicle.Select.assert_called_once()
+    db.Update.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_odx_import_reports_total_separately_from_unknown_added_count(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    files = SimpleNamespace(Count=7, AddFilesFromDirectory=Mock())
+    settings = SimpleNamespace(DisplayStatusInformation=True)
+    db = SimpleNamespace(DatabaseFiles=files, OptimizeDatabaseEnabled=False, Update=Mock())
+    platform = SimpleNamespace(Type=27, GeneralSettings=settings, ActiveDiagnosticsDatabase=db)
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_ecu_diagnostics_setup",
+            {"params": {"action": "add_odx_directory", "platform_name": "Diagnostic2", "directory_path": r"C:\ODX"}},
+        )
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert response.structured_content["result"] == payload
+    assert payload["files_added"] is None
+    assert payload["database_file_count"] == 7
+    assert any("number of files added" in warning for warning in payload["warnings"])
+    files.AddFilesFromDirectory.assert_called_once_with(r"C:\ODX")
+    assert settings.DisplayStatusInformation is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "kind"),
+    [
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicle"),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", "link"),
+    ],
+)
+async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, action, kind, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Item:
+        ShortName = "Name"
+        LongName = ""
+        Description = ""
+        DisplayName = ""
+
+        @property
+        def IsSelected(self):  # noqa: N802
+            raise RuntimeError(-2147417848, "COM disconnected")
+
+    collection = SimpleNamespace(Count=1, Item=lambda _index: Item())
+    if kind == "vehicle":
+        platform = SimpleNamespace(
+            Type=27,
+            ActiveDiagnosticsDatabase=SimpleNamespace(VehicleSelection=SimpleNamespace(Vehicles=collection)),
+        )
+    else:
+        platform = SimpleNamespace(Type=27, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": {"action": action, "platform_name": "Diagnostic2"}})
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text)
+    assert payload["hresult"] == 0x80010108
+    assert payload["com_method"] == "IsSelected"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "kind"),
+    [
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicles"),
+        ("controldesk_ecu_diagnostics_link_setup", "list_vehicles", "vehicles"),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", "logical_links"),
+        ("controldesk_ecu_diagnostics_link_setup", "list_logical_links", "logical_links"),
+        ("controldesk_ecu_diagnostics_setup", "list_odx_files", "files"),
+        ("controldesk_ecu_diagnostics_db_manage", "list_files", "files"),
+    ],
+)
+async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    def item(index):
+        if kind == "files":
+            return rf"C:\ODX\file{index}.odx"
+        return SimpleNamespace(ShortName=f"N{index}", LongName="", Description="", DisplayName="", IsSelected=False)
+
+    collection = SimpleNamespace(Count=3, Item=item)
+    db = SimpleNamespace(DatabaseFiles=collection, VehicleSelection=SimpleNamespace(Vehicles=collection))
+    platform = SimpleNamespace(
+        Type=27, ActiveDiagnosticsDatabase=db, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection)
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    base = {"action": action, "platform_name": "Diagnostic2"}
+    async with Client(mcp, mode=mode) as client:
+        paged = await client.call_tool(tool, {"params": {**base, "offset": 1, "limit": 1}})
+        full = await client.call_tool(tool, {"params": base})
+        invalid = await client.call_tool(tool, {"params": {**base, "limit": 0}})
+
+    page = json.loads(paged.content[0].text)
+    assert paged.is_error is False
+    assert len(page[kind]) == 1
+    assert (page["count"], page["offset"], page["total_available"], page["has_more"], page["next_offset"]) == (
+        1,
+        1,
+        3,
+        True,
+        2,
+    )
+    everything = json.loads(full.content[0].text)
+    assert (len(everything[kind]), everything["count"], everything["has_more"]) == (3, 3, False)
+    assert invalid.is_error is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    writes = []
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+
+    def invoke(_dispid, _lcid, flags, _result, value):
+        if flags != pythoncom.INVOKE_PROPERTYPUTREF:
+            raise pythoncom.com_error(-2147352573, "Unsupported property invocation", None, None)
+        writes.append(value)
+
+    ole.Invoke.side_effect = invoke
+    instrument = dynamic.CDispatch(ole, build.DispatchItem())
+    instrument.__dict__["TypeString"] = "Display"
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {"params": {"action": "connect", "instrument_name": "Display1", "variable_path": "Platform()://signal_A"}},
+        )
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["connected"] is True
+    assert payload["variable_path"] == "Platform()://signal_A"
+    assert writes == ["Platform()://signal_A"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_plotter_axis_selection_reaches_mcp_in_both_protocol_modes(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Signals:
+        def __init__(self):
+            self.items = []
+
+        @property
+        def Count(self):  # noqa: N802
+            return len(self.items)
+
+        def Item(self, index):  # noqa: N802
+            return self.items[index]
+
+        def Add(self):  # noqa: N802
+            signal = SimpleNamespace(MainVariable=None)
+            self.items.append(signal)
+            return signal
+
+    class Axes:
+        def __init__(self):
+            self.items = []
+
+        @property
+        def Count(self):  # noqa: N802
+            return len(self.items)
+
+        def Item(self, index):  # noqa: N802
+            return self.items[index]
+
+        def Add(self):  # noqa: N802
+            axis = SimpleNamespace(Signals=Signals())
+            self.items.append(axis)
+            return axis
+
+    axes = Axes()
+    instrument = SimpleNamespace(TypeString="Time Plotter", ActivePlot=SimpleNamespace(YAxes=axes))
+    instruments = SimpleNamespace(Item=lambda _name: instrument)
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        add_axis = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "connect",
+                    "instrument_name": "Plotter1",
+                    "variable_path": "Platform()://signal_A",
+                }
+            },
+        )
+        reuse_axis = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "connect",
+                    "instrument_name": "Plotter1",
+                    "variable_path": "Platform()://signal_B",
+                    "axis_index": 0,
+                }
+            },
+        )
+
+    assert add_axis.is_error is False
+    assert reuse_axis.is_error is False
+    assert json.loads(add_axis.content[0].text)["connected"] is True
+    assert json.loads(reuse_axis.content[0].text)["connected"] is True
+    assert len(axes.items) == 1
+    assert [signal.MainVariable for signal in axes.items[0].Signals.items] == [
+        "Platform()://signal_A",
+        "Platform()://signal_B",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class Instrument:
+        TypeString = "Display"
+        Position = SimpleNamespace(X=0, Y=0, Width=100, Height=50)
+
+        @property
+        def MainVariable(self):  # noqa: N802
+            raise RuntimeError(-2147417848, "COM disconnected")
+
+    instruments = SimpleNamespace(Item=lambda _name: Instrument())
+    app = SimpleNamespace(LayoutManagement=SimpleNamespace(ActiveLayout=SimpleNamespace(Instruments=instruments)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_query", {"params": {"action": "get_info", "instrument_name": "Display1"}}
+        )
+
+    assert response.is_error
+    text = response.content[0].text
+    payload = json.loads(text)
+    assert payload["error_code"] == "COM_DISCONNECTED"
+    assert payload["hresult"] == 0x80010108
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_variable_array_disconnect_reaches_untyped_com_through_mcp(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    pythoncom = pytest.importorskip("pythoncom")
+    dynamic = pytest.importorskip("win32com.client.dynamic")
+    build = pytest.importorskip("win32com.client.build")
+    ole = MagicMock()
+    ole.GetIDsOfNames.return_value = 1
+    ole.Invoke.return_value = None
+    row = dynamic.CDispatch(ole, build.DispatchItem())
+    row.__dict__["MainVariable"] = "Platform()://signal_A"
+    rows = SimpleNamespace(Count=1, Item=lambda _index: row)
+    instrument = SimpleNamespace(TypeString="Variable Array", Rows=rows)
+    app = SimpleNamespace(
+        LayoutManagement=SimpleNamespace(
+            ActiveLayout=SimpleNamespace(Instruments=SimpleNamespace(Item=lambda _: instrument))
+        )
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(
+            "controldesk_instrument_signal_manage",
+            {
+                "params": {
+                    "action": "disconnect",
+                    "instrument_name": "Array1",
+                    "variable_path": "Platform()://signal_A",
+                }
+            },
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text)["disconnected"] is True
+    assert ole.GetIDsOfNames.call_args.args[-1] == "Delete"
+    assert [c.args[2] for c in ole.Invoke.call_args_list] == [pythoncom.DISPATCH_METHOD]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_success_outputs_match_published_schemas(mode, monkeypatch):
+    import json
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.measurement import (
+        DataLoggerCreateResult,
+        MeasurementBookmarkRemoveResult,
+        MeasurementConfigureBufferResult,
+        MeasurementGetStateResult,
+        MeasurementRasterAddResult,
+        MeasurementStartResult,
+        MeasurementStopResult,
+        TriggerRuleRemoveResult,
+    )
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import measurement_service
+
+    timestamp = "2024-01-01T00:00:00Z"
+    cases = (
+        (
+            "controldesk_measurement_start",
+            "start_measurement",
+            {},
+            MeasurementStartResult(started=True, platforms_measuring=["VEOS"], timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_stop",
+            "stop_measurement",
+            {},
+            MeasurementStopResult(stopped=True, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_manage",
+            "configure_buffer",
+            {"action": "configure_buffer", "buffer_size_seconds": 10},
+            MeasurementConfigureBufferResult(
+                configured=True,
+                buffer_size_seconds=10,
+                warning_enabled=False,
+                warning_time_seconds=3,
+                timestamp_utc=timestamp,
+            ),
+        ),
+        (
+            "controldesk_measurement_query",
+            "get_measurement_state",
+            {"action": "get_state"},
+            MeasurementGetStateResult(state="Measuring", is_measuring=True, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_raster_manage",
+            "add_raster",
+            {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5},
+            MeasurementRasterAddResult(
+                added=True, platform_name="VEOS", raster_name="5ms", raster_interval_ms=5, timestamp_utc=timestamp
+            ),
+        ),
+        (
+            "controldesk_measurement_trigger_manage",
+            "remove_trigger_rule",
+            {"action": "rule_remove", "rule_name": "trigger"},
+            TriggerRuleRemoveResult(removed=True, rule_name="trigger", timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_recording_manage",
+            "remove_bookmark",
+            {"action": "bookmark_remove", "recording_index": 0, "bookmark_index": 0},
+            MeasurementBookmarkRemoveResult(removed=True, recording_index=0, bookmark_index=0, timestamp_utc=timestamp),
+        ),
+        (
+            "controldesk_measurement_data_logger_manage",
+            "create_data_logger",
+            {"action": "create", "logger_name": "logger"},
+            DataLoggerCreateResult(created=True, logger_name="logger", timestamp_utc=timestamp),
+        ),
+    )
+    for _, method, _, expected in cases:
+        monkeypatch.setattr(measurement_service, method, AsyncMock(return_value=expected))
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        for name, method, params, expected in cases:
+            assert tools[name].output_schema is not None, name
+            result = await client.call_tool(name, {"params": params})
+            assert result.is_error is False, (name, result.content)
+            assert result.structured_content == {"result": expected.model_dump(mode="json")}
+            assert json.loads(result.content[0].text) == expected.model_dump(mode="json")
+            getattr(measurement_service, method).assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
+    import json
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.measurement import MeasurementListSignalsResult
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import measurement_service
+
+    monkeypatch.setattr(
+        measurement_service,
+        "list_signals",
+        AsyncMock(return_value=MeasurementListSignalsResult(total_count=2, signals=[{"name": "a"}, {"name": "b"}])),
+    )
+    async with Client(mcp, mode=mode) as client:
+        await client.list_tools()
+        result = await client.call_tool(
+            "controldesk_measurement_query",
+            {"params": {"action": "list_signals", "limit": 1, "offset": 0}},
+        )
+
+    assert result.is_error is False
+    page = result.structured_content["result"]
+    assert page["signals"] == [{"name": "a"}]
+    assert page["total_count"] == 2
+    assert page["has_more"] is True
+    assert page["next_offset"] == 1
+    assert json.loads(result.content[0].text) == page
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_action_error_remains_a_tool_error_with_schema(mode):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        await client.list_tools()
+        result = await client.call_tool(
+            "controldesk_measurement_manage",
+            {"params": {"action": "signal_add"}},
+        )
+
+    assert result.is_error is True
+    assert "MISSING_PARAM" in result.content[0].text
+    assert "connection_path" in result.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_addon_measurement_input_is_available_at_startup_and_rejects_unknown_fields(mode, monkeypatch):
+    from controldesk_mcp.services import measurement_service
+    from controldesk_mcp.tools.measurement.management import measurement_raster_manage
+
+    service = AsyncMock()
+    monkeypatch.setattr(measurement_service, "add_raster", service)
+    server = MCPServer(name="measurement-deferred-contract")
+    server.tool(name="raster_manage", lazy_loading=True)(measurement_raster_manage)
+
+    async with Client(server, mode=mode) as client:
+        assert "raster_manage" in {tool.name for tool in (await client.list_tools()).tools}
+        result = await client.call_tool(
+            "raster_manage",
+            {"params": {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5, "unexpected": True}},
+        )
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "unexpected" in text
+    assert "Extra inputs" in text
+    service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("tool", ["controldesk_measurement_start", "controldesk_measurement_stop"])
+async def test_measurement_dry_run_previews_without_changing_state(mode, tool, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    mdm = MagicMock(IsMeasuring=False)
+    mdm.MeasurementConfiguration = SimpleNamespace(Signals=SimpleNamespace(Count=1))
+    platform = SimpleNamespace(Name="Platform", ConnectionState=0, MeasurementState=0)
+    platforms = SimpleNamespace(Count=1, Item=lambda index: platform)
+    app = SimpleNamespace(MeasurementDataManagement=mdm, ActiveExperiment=SimpleNamespace(Platforms=platforms))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        schema = next(t for t in (await client.list_tools()).tools if t.name == tool).input_schema
+        response = await client.call_tool(tool, {"params": {"dry_run": True}})
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["dry_run"] is True
+    assert payload["would_execute"] is tool.endswith("start")
+    assert payload["current_state"]["measuring"] is False
+    mdm.Start.assert_not_called()
+    mdm.Stop.assert_not_called()
+    params_schema = schema["properties"]["params"]
+    if "$ref" in params_schema:
+        params_schema = schema["$defs"][params_schema["$ref"].rsplit("/", 1)[-1]]
+    assert "dry_run" in params_schema["properties"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock()
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-input-contract")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("app_stop", {"params": {"dryrun": True}})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "dryrun" in text
+    assert "Extra inputs" in text
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misplaced_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
+    from controldesk_mcp.models.application import AppQuitResult
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock(return_value=AppQuitResult(timestamp_utc="2024-01-01T00:00:00Z"))
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-outer-input-contract")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("app_stop", {"params": {}, "dry_run": True})
+
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+    assert tool.input_schema["additionalProperties"] is False
+    assert result.is_error is True
+    assert "dry_run" in result.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_hardware_clear_actions_do_not_force_driver_reset_by_default(mode, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    management = MagicMock()
+    app = SimpleNamespace(PlatformManagement=management)
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    tool_name = "controldesk_platform_hardware_manage"
+    async with Client(mcp, mode=mode) as client:
+        schema = next(t for t in (await client.list_tools()).tools if t.name == tool_name).input_schema
+        clear = await client.call_tool(tool_name, {"params": {"action": "clear_registered", "confirm": True}})
+        refresh = await client.call_tool(tool_name, {"params": {"action": "refresh_interface_connections"}})
+
+    assert clear.is_error is False
+    assert refresh.is_error is False
+    management.ClearSystem.assert_called_once_with(False)
+    management.RefreshInterfaceConnections.assert_called_once_with(False)
+    params_schema = schema["properties"]["params"]
+    if "$ref" in params_schema:
+        params_schema = schema["$defs"][params_schema["$ref"].rsplit("/", 1)[-1]]
+    assert params_schema["properties"]["force_driver_reset"]["default"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_verified_zero_based_indexes_reject_negative_values(mode, monkeypatch):
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    names = {"system_index", "bus_platform_index", "physical_bus_access_index", "recording_index", "bookmark_index"}
+
+    def fail_dispatch(*args, **kwargs):
+        raise AssertionError("validation must reject the input before COM dispatch")
+
+    monkeypatch.setattr(com_bridge, "dispatch", fail_dispatch)
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        rejected = await client.call_tool(
+            "controldesk_bus_monitor_query", {"params": {"action": "list", "system_index": -1}}
+        )
+        registry = await client.call_tool(
+            "controldesk_platform_hardware_manage", {"params": {"action": "get_registered_info", "index": -1}}
+        )
+
+    published = []
+    for tool in tools:
+        for definition in [tool.input_schema, *tool.input_schema.get("$defs", {}).values()]:
+            for name, prop in definition.get("properties", {}).items():
+                if name in names or (tool.name == "controldesk_platform_hardware_manage" and name == "index"):
+                    variants = [prop, *prop.get("anyOf", [])]
+                    published.append((tool.name, name, any(v.get("minimum") == 0 for v in variants)))
+    assert len(published) >= 55
+    assert [entry for entry in published if not entry[2]] == []
+    assert rejected.is_error is True
+    assert "system_index" in rejected.content[0].text
+    assert registry.is_error is True
+    assert "index" in registry.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_params_may_be_omitted_only_when_every_field_is_optional(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        omitted = await client.call_tool("controldesk_app_get_logs", {})
+        still_required = await client.call_tool("controldesk_variable_read", {})
+
+    optional, required = [], []
+    for tool in tools:
+        params = tool.input_schema.get("properties", {}).get("params")
+        if params is None:
+            continue
+        inner = tool.input_schema["$defs"][params["$ref"].rsplit("/", 1)[-1]]
+        outer_required = "params" in tool.input_schema.get("required", [])
+        (required if inner.get("required") else optional).append((tool.name, outer_required))
+    assert len(optional) >= 17
+    assert [name for name, outer_required in optional if outer_required] == []
+    assert [name for name, outer_required in required if not outer_required] == []
+    assert omitted.is_error is False
+    assert still_required.is_error is True
+    assert "params" in still_required.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        valid = await client.call_tool("controldesk_app_discover", {})
+        invalid = await client.call_tool("controldesk_app_discover", {"unexpected": True})
+
+    assert tools
+    assert all(tool.input_schema.get("additionalProperties") is False for tool in tools)
+    assert not valid.is_error
+    assert invalid.is_error
+    assert "unexpected" in invalid.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, monkeypatch):
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    server = MCPServer(name="application-parameter-validation")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "app_stop",
+            {"params": {"save_all_projects": "not-a-bool"}},
+        )
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    assert "save_all_projects" in text
+    assert "boolean" in text.lower()
+    quit_service.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("arguments", "parameter"),
+    [
+        ({"params": {"dry_run": "false"}}, "params.dry_run"),
+        ({"params": {"dry_run": 0}}, "params.dry_run"),
+        ({"params": '{"dry_run": false}'}, "params"),
+    ],
+)
+async def test_schema_invalid_types_are_not_coerced_into_mutations(mode, arguments, parameter, monkeypatch):
+    import json
+
+    from controldesk_mcp.models.application import AppQuitResult
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import stop_controldesk
+
+    quit_service = AsyncMock(return_value=AppQuitResult(timestamp_utc="2024-01-01T00:00:00Z"))
+    preview_service = AsyncMock()
+    monkeypatch.setattr(application_service, "quit_application", quit_service)
+    monkeypatch.setattr(application_service, "dry_run_quit_application", preview_service)
+    server = MCPServer(name="application-strict-types")
+    server.tool(name="app_stop")(stop_controldesk)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("app_stop", arguments)
+
+    quit_service.assert_not_awaited()
+    preview_service.assert_not_awaited()
+    assert result.is_error is True
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert payload["retryable"] is False
+    assert payload["detail"].startswith(f"{parameter}:")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_strict_validation_accepts_schema_valid_json_values(mode):
+    from enum import Enum
+
+    from pydantic import Field
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Color(str, Enum):
+        RED = "red"
+
+    class Item(ToolInput):
+        name: str = Field(description="Item name, e.g. 'a'.")
+
+    class Params(ToolInput):
+        color: Color = Field(description="Color, e.g. 'red'.")
+        ratio: float = Field(description="Ratio, e.g. 1.5.")
+        label: str | None = Field(default=None, description="Optional label, e.g. 'x'.")
+        items: list[Item] = Field(default_factory=list, description="Items, e.g. [{'name': 'a'}].")
+
+    received = []
+    server = MCPServer(name="strict-valid-values")
+
+    def echo(params: Params) -> str:
+        received.append(params)
+        return "ok"
+
+    server.tool(name="echo")(echo)
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool(
+            "echo", {"params": {"color": "red", "ratio": 2, "label": None, "items": [{"name": "a"}]}}
+        )
+
+    assert result.is_error is False
+    (params,) = received
+    assert params.color is Color.RED
+    assert params.ratio == 2.0
+    assert params.items[0].name == "a"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("is_async", [False, True])
+async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode, is_async):
+    import json
+
+    from controldesk_mcp.models.errors import ErrorEnvelope
+
+    server = MCPServer(name="domain-error-contract")
+
+    def domain_failure() -> ErrorEnvelope:
+        return ErrorEnvelope(
+            error_code="DOMAIN_FAILURE",
+            category="PRECONDITION",
+            message="The required application state is unavailable.",
+            retryable=False,
+            recovery_hint="Connect to the target before retrying.",
+        )
+
+    async def async_domain_failure() -> ErrorEnvelope:
+        return domain_failure()
+
+    server.tool(name="domain_failure")(async_domain_failure if is_async else domain_failure)
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("domain_failure", {})
+
+    assert result.is_error is True
+    text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
+    payload = json.loads(text)
+    assert payload["error_code"] == "DOMAIN_FAILURE"
+    assert payload["category"] == "PRECONDITION"
+    assert payload["retryable"] is False
+    assert payload["recovery_hint"] == "Connect to the target before retrying."
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_retryable_errors_from_state_changing_tools_report_unknown_outcome(mode):
+    import json
+
+    from controldesk_mcp.models.errors import ErrorEnvelope
+    from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
+
+    def disconnected() -> ErrorEnvelope:
+        return ErrorEnvelope(
+            error_code="COM_DISCONNECTED",
+            category="CONNECTION",
+            message="ControlDesk disconnected.",
+            retryable=True,
+            recovery_hint="Call controldesk_app_start_or_attach.",
+        )
+
+    server = MCPServer(name="mutation-retry-contract")
+    server.tool(name="mutate")(disconnected)
+    server.tool(name="read", annotations=AnnotationInfo(read_only=True))(disconnected)
+    server.tool(name="set", annotations=AnnotationInfo(idempotent=True))(disconnected)
+    async with Client(server, mode=mode) as client:
+        payloads = {
+            name: json.loads((await client.call_tool(name, {})).content[0].text) for name in ("mutate", "read", "set")
+        }
+
+    mutate = payloads["mutate"]
+    assert mutate["error_code"] == "COM_DISCONNECTED"
+    assert mutate["retryable"] is False
+    assert "inspect" in mutate["recovery_hint"].lower()
+    assert mutate["recovery_hint"].endswith("Call controldesk_app_start_or_attach.")
+    assert payloads["read"]["retryable"] is True
+    assert payloads["set"]["retryable"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_domain_error_is_json_over_stdio(mode):
+    import json
+    import os
+    import sys
+    import tempfile
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    env = dict(os.environ)
+    env.pop("CONTROLDESK_VERSION", None)
+    server = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "controldesk_mcp.main"],
+        cwd=os.getcwd(),
+        env=env,
+    )
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
+        async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
+            if mode == "legacy":
+                await session.initialize()
+            else:
+                await session.discover()
+            result = await session.call_tool("controldesk_layout_query", {"params": {"action": "get_info"}})
+
+    assert result.is_error
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "MISSING_PARAM"
+    assert payload["retryable"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unrelated_sdk_tool_errors_keep_their_original_behavior(mode):
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    server = MCPServer(name="other-tool-error")
+
+    @server.tool(name="custom_failure")
+    async def custom_failure() -> str:
+        raise ToolError("A deliberate SDK failure")
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("custom_failure", {})
+
+    assert result.is_error
+    assert result.content[0].text == "Error executing tool custom_failure: A deliberate SDK failure"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_unexpected_failure_reports_non_retryable_unknown_outcome(mode):
+    import json
+
+    effects = []
+    secret = "sensitive-exception-detail"
+    server = MCPServer(name="unexpected-outcome-contract")
+
+    @server.tool(name="mutate")
+    async def mutate() -> str:
+        effects.append("attempted")
+        raise RuntimeError(secret)
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("mutate", {})
+
+    assert effects == ["attempted"]
+    assert result.is_error
+    assert secret not in result.content[0].text
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "TOOL_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert "unknown" in payload["message"].lower()
+    assert "state" in payload["recovery_hint"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invalid_output_after_mutation_reports_unknown_outcome(mode):
+    import json
+
+    effects = []
+    server = MCPServer(name="invalid-output-contract")
+
+    @server.tool(name="mutate")
+    async def mutate() -> int:
+        effects.append("attempted")
+        return "invalid output"  # type: ignore[return-value]
+
+    async with Client(server, mode=mode) as client:
+        result = await client.call_tool("mutate", {})
+
+    assert effects == ["attempted"]
+    assert result.is_error
+    payload = json.loads(result.content[0].text)
+    assert payload["error_code"] == "TOOL_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+    assert "invalid output" not in result.content[0].text
+
+
+def test_all_tool_input_models_forbid_unknown_fields():
+    import importlib
+    import inspect
+    import pkgutil
+
+    from pydantic import BaseModel
+
+    import controldesk_mcp.models as models_pkg
+
+    permissive = []
+    for module_info in pkgutil.iter_modules(models_pkg.__path__):
+        module = importlib.import_module(f"{models_pkg.__name__}.{module_info.name}")
+        for name, cls in inspect.getmembers(module, inspect.isclass):
+            if cls.__module__ != module.__name__ or not issubclass(cls, BaseModel) or not name.endswith("Input"):
+                continue
+            if cls.model_config.get("extra") != "forbid":
+                permissive.append(f"{module.__name__}.{name}")
+
+    assert permissive == []
 
 
 class TestErrorEnvelope:
@@ -64,3 +1656,33 @@ class TestErrorEnvelope:
                 message="msg",
                 retryable=False,
             )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_app_get_logs_pages_through_mcp(mode, monkeypatch, tmp_path):
+    import json
+    import os
+
+    from controldesk_mcp.services import application_service
+    from controldesk_mcp.tools.application.lifecycle import app_get_logs
+
+    server = MCPServer(name="application-logs-contract")
+    server.tool(name="controldesk_app_get_logs", annotations={"readOnlyHint": True})(app_get_logs)
+    for index in range(3):
+        path = tmp_path / f"ControlDesk.{index}.log"
+        path.write_text("log", encoding="utf-8")
+        os.utime(path, (1_700_000_000 + index, 1_700_000_000 + index))
+    monkeypatch.setattr(application_service, "_discover_candidate_log_folders", lambda: [tmp_path])
+
+    async with Client(server, mode=mode) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("controldesk_app_get_logs", {"params": {"limit": 2, "offset": 2}})
+        invalid = await client.call_tool("controldesk_app_get_logs", {"params": {"offset": -1}})
+
+    assert "offset" in tool.input_schema["$defs"]["AppGetLogsInput"]["properties"]
+    assert result.is_error is False
+    page = json.loads(result.content[0].text)
+    assert [entry["name"] for entry in page["files"]] == ["ControlDesk.0.log"]
+    assert (page["offset"], page["total_available"], page["has_more"], page["next_offset"]) == (2, 3, False, None)
+    assert invalid.is_error is True

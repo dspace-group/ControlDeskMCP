@@ -78,17 +78,25 @@ async def dry_run_create_monitor(
     """Preview bus_monitor_create without creating anything.
 
     Checks whether a monitor with the requested name already exists on the
-    target physical bus access (a safe, read-only COM call) and reports
-    whether the create would succeed.
+    target physical bus access. Other create preconditions are not validated.
     """
-    state_result = await get_monitor_state(
-        BusMonitorGetStateInput(
-            monitor_name=params.monitor_name,
-            system_index=params.system_index,
-            bus_type=params.bus_type,
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        await com_bridge.dispatch(
+            com_bridge.domains.bus_monitor_com.get_monitor_state,
+            app,
+            params.monitor_name,
+            params.system_index,
+            params.bus_type.value,
+            params.bus_platform_index,
+            params.physical_bus_access_index,
         )
-    )
-    already_exists = not isinstance(state_result, ErrorEnvelope)
+        already_exists = True
+    except BridgeError as exc:
+        if exc.error_code != "BRIDGE_MONITOR_NOT_FOUND":
+            return build_envelope(exc)
+        already_exists = False
     return DryRunPreviewResult(
         tool="bus_monitor_create",
         action="create",
@@ -100,7 +108,8 @@ async def dry_run_create_monitor(
             f"({params.bus_type.value}) — create would fail with a duplicate-name error."
             if already_exists
             else f"No monitor named '{params.monitor_name}' exists on system "
-            f"{params.system_index} ({params.bus_type.value}) — create would succeed."
+            f"{params.system_index} ({params.bus_type.value}) — create would be attempted. "
+            "Other create preconditions are not validated; state may change before execution."
         ),
     )
 

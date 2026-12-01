@@ -12,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import queue
 import threading
+from contextvars import Context, copy_context
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -30,6 +31,7 @@ class _Task:
     fn: Callable[..., Any]
     args: tuple[Any, ...]
     future: concurrent.futures.Future[Any] = field(default_factory=concurrent.futures.Future)
+    context: Context = field(default_factory=copy_context)
 
 
 class STAThread:
@@ -79,23 +81,23 @@ class STAThread:
                 if task is None:  # shutdown sentinel
                     break
 
+                if not task.future.set_running_or_notify_cancel():
+                    task.context.run(_log.debug, "STA: skipping cancelled queued call")
+                    continue
+
                 try:
-                    result = task.fn(*task.args)
+                    result = task.context.run(task.fn, *task.args)
                     try:
                         task.future.set_result(result)
                     except concurrent.futures.InvalidStateError:
                         # Future was cancelled by the asyncio timeout — discard result.
-                        _log.debug("STA: discarding result for cancelled future (%s)", task.fn)
+                        task.context.run(_log.debug, "STA: discarding result for cancelled future")
                 except Exception as exc:  # noqa: BLE001
                     try:
                         task.future.set_exception(exc)
                     except concurrent.futures.InvalidStateError:
                         # Future was cancelled by the asyncio timeout — discard exception.
-                        _log.debug(
-                            "STA: discarding exception for cancelled future (%s): %s",
-                            task.fn,
-                            exc,
-                        )
+                        task.context.run(_log.debug, "STA: discarding exception for cancelled future")
         finally:
             self._co_uninitialize(pythoncom)
 

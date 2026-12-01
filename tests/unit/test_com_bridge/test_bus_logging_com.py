@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock
 
 import pytest
 
@@ -24,7 +24,7 @@ from controldesk_mcp.com_bridge.domains.bus_logging_com import (
     stop_filter,
     stop_logger,
 )
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -74,6 +74,8 @@ def _make_logger(name: str, state: int = 0, activated: bool = False) -> MagicMoc
     lgr.Name = name
     lgr.State = state
     lgr.Activated = activated
+    lgr.Start.side_effect = lambda: setattr(lgr, "State", 1)
+    lgr.Stop.side_effect = lambda: setattr(lgr, "State", 0)
     cfg = MagicMock()
     cfg.LogFileFullPath = f"C:\\Logs\\{name}.asc"
     lgr.Configuration = cfg
@@ -140,6 +142,33 @@ class TestConfigureLogger:
         assert result["configured"] is True
         assert result["file_rolling_enabled"] is True
 
+    def test_raises_on_invalid_file_rolling_type(self) -> None:
+        lgr = _make_logger("L1")
+        app = _make_app(loggers=[lgr])
+        with pytest.raises(BridgePreconditionError, match="Invalid file_rolling_type"):
+            configure_logger(
+                app,
+                "L1",
+                0,
+                "CAN",
+                "C:\\Logs\\out.asc",
+                file_rolling_enabled=True,
+                file_rolling_type="BadType",
+            )
+
+    def test_raises_on_invalid_time_axis(self) -> None:
+        lgr = _make_logger("L1")
+        app = _make_app(loggers=[lgr])
+        with pytest.raises(BridgePreconditionError, match="Invalid time_axis_mode"):
+            configure_logger(
+                app,
+                "L1",
+                0,
+                "CAN",
+                "C:\\Logs\\out.asc",
+                time_axis_mode="BadAxis",
+            )
+
 
 # ── start_logger ──────────────────────────────────────────────────────────────
 
@@ -152,6 +181,48 @@ class TestStartLogger:
         assert result["started"] is True
         assert result["state"] == "Running"
         assert result["activated"] is True
+
+    def test_rejects_already_running_logger_before_mutation(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_ALREADY_RUNNING"
+        lgr.Start.assert_not_called()
+
+    def test_rejects_unknown_state_before_mutation(self) -> None:
+        lgr = _make_logger("L1", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
+        lgr.Start.assert_not_called()
+
+    def test_reports_unknown_outcome_when_start_state_is_unconfirmed(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Start.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "State"
+
+    def test_reports_unknown_outcome_when_start_raises(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Start.side_effect = RuntimeError("Start failed")
+
+        with pytest.raises(BridgeError) as caught:
+            start_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "Start"
 
     def test_raises_when_logger_not_found(self) -> None:
         app = _make_app(loggers=[])
@@ -170,11 +241,56 @@ class TestStopLogger:
         assert result["stopped"] is True
         assert result["state"] == "Stopped"
 
+    def test_reports_unknown_outcome_when_stop_state_is_unconfirmed(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+        lgr.Stop.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            stop_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "State"
+
+    def test_reports_unknown_outcome_when_stop_raises(self) -> None:
+        lgr = _make_logger("L1", state=1, activated=True)
+        lgr.Stop.side_effect = RuntimeError("Stop failed")
+
+        with pytest.raises(BridgeError) as caught:
+            stop_logger(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_LOGGER_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnLogger"
+        assert caught.value.com_method == "Stop"
+
 
 # ── get_logger_state ──────────────────────────────────────────────────────────
 
 
 class TestGetLoggerState:
+    def test_confirmed_absence_has_specific_code(self) -> None:
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_logger_state(_make_app(), "Missing", 0, "CAN")
+        assert caught.value.error_code == "BRIDGE_LOGGER_NOT_FOUND"
+
+    @pytest.mark.parametrize("member", ["Count", "Item", "Name"])
+    def test_collection_read_failure_is_not_absence(self, member: str) -> None:
+        logger = _make_logger("Other")
+        app = _make_app(loggers=[logger])
+        platform = app.BusNavigator.Systems.Item(0).BusPlatforms.Item(0)
+        collection = platform.CANBusSystem.PhysicalBusAccesses.Item(0).Loggers
+        if member == "Item":
+            collection.Item = MagicMock(side_effect=RuntimeError("Collection read failed"))
+        else:
+            owner = logger if member == "Name" else collection
+            setattr(type(owner), member, PropertyMock(side_effect=RuntimeError("Collection read failed")))
+
+        with pytest.raises(BridgeError) as caught:
+            get_logger_state(app, "Missing", 0, "CAN")
+        assert caught.value.error_code != "BRIDGE_LOGGER_NOT_FOUND"
+
     def test_returns_running_state(self) -> None:
         lgr = _make_logger("L1", state=1, activated=True)
         app = _make_app(loggers=[lgr])
@@ -189,6 +305,14 @@ class TestGetLoggerState:
         result = get_logger_state(app, "L1", 0, "CAN")
         assert result["state"] == "Stopped"
         assert result["is_running"] is False
+
+    def test_unknown_state_is_not_reported_as_stopped(self) -> None:
+        lgr = _make_logger("L1", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_logger_state(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
 
 
 # ── list_loggers ──────────────────────────────────────────────────────────────
@@ -211,6 +335,14 @@ class TestListLoggers:
         result = list_loggers(app, 0, "CAN")
         assert result["total_count"] == 0
         assert result["loggers"] == []
+
+    def test_unknown_state_is_not_reported_as_stopped(self) -> None:
+        app = _make_app(loggers=[_make_logger("L1", state=7)])
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            list_loggers(app, 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
 
 
 # ── remove_logger ─────────────────────────────────────────────────────────────
@@ -323,9 +455,62 @@ class TestListFilters:
         flt2 = _make_filter("F2")
         app = _make_app(filters=[flt1, flt2])
         result = list_filters(app, 0, "CAN")
-        assert result["total_filters"] == 2
+        assert result["total_count"] == 2
         assert result["filters"][0]["name"] == "F1"
         assert result["filters"][1]["name"] == "F2"
+
+    def test_result_validates_against_published_model(self) -> None:
+        from controldesk_mcp.models.bus_logging import BusFilterListResult
+
+        app = _make_app(filters=[_make_filter("F1")])
+        assert BusFilterListResult(**list_filters(app, 0, "CAN")).total_count == 1
+
+
+@pytest.mark.parametrize("domain", ["bus_logging_com", "bus_monitor_com", "bus_replay_com"])
+def test_missing_bus_system_reports_the_same_precondition_in_every_bus_domain(domain: str) -> None:
+    import importlib
+
+    module = importlib.import_module(f"controldesk_mcp.com_bridge.domains.{domain}")
+    list_fn = {
+        "bus_logging_com": "list_loggers",
+        "bus_monitor_com": "list_monitors",
+        "bus_replay_com": "list_replays",
+    }[domain]
+    app = MagicMock()
+    app.BusNavigator.Systems.Item.side_effect = RuntimeError("no systems")
+
+    with pytest.raises(BridgePreconditionError) as caught:
+        getattr(module, list_fn)(app, 0, "CAN")
+
+    assert caught.value.error_code == "BRIDGE_SYSTEM_NOT_FOUND"
+    assert "active experiment" in caught.value.recovery_hint
+
+
+@pytest.mark.parametrize("domain", ["bus_logging_com", "bus_monitor_com", "bus_replay_com"])
+@pytest.mark.parametrize(
+    ("project", "expected_code"),
+    [(None, "BRIDGE_NO_PROJECT"), (object(), "BRIDGE_NO_EXPERIMENT")],
+    ids=["no_project", "no_experiment"],
+)
+def test_missing_bus_system_reports_missing_project_or_experiment(domain: str, project, expected_code: str) -> None:
+    import importlib
+
+    module = importlib.import_module(f"controldesk_mcp.com_bridge.domains.{domain}")
+    list_fn = {
+        "bus_logging_com": "list_loggers",
+        "bus_monitor_com": "list_monitors",
+        "bus_replay_com": "list_replays",
+    }[domain]
+    app = MagicMock()
+    app.ActiveProject = project
+    app.ActiveExperiment = None
+    app.BusNavigator.Systems.Item.side_effect = RuntimeError("no systems")
+
+    with pytest.raises(BridgePreconditionError) as caught:
+        getattr(module, list_fn)(app, 0, "CAN")
+
+    assert caught.value.error_code == expected_code
+    assert caught.value.retryable is False
 
 
 # ── remove_filter ─────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ from controldesk_mcp.models.base import DictModelMixin
 
 
 class ErrorEnvelope(DictModelMixin, BaseModel):
-    """Structured error payload for failed tool calls. Rendered as Markdown for the LLM."""
+    """Structured error payload; also supports Markdown rendering for human display."""
 
     error_code: str = Field(
         description="Machine-readable error code, e.g. 'COM_DISCONNECTED'.",

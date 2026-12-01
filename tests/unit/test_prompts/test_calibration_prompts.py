@@ -71,6 +71,14 @@ class TestProposedCalibrationFlow:
         assert "action='apply'" in text
         assert "action='cancel'" in text
 
+    def test_warns_stop_can_apply_changes_and_cancel_does_not_undo_applied_values(self) -> None:
+        from controldesk_mcp.prompts.calibration_prompts import proposed_calibration_flow
+
+        text = _text(proposed_calibration_flow())
+        assert "stopping may apply" in text
+        assert "Previously applied values are not undone" in text
+        assert "approval" in text
+
     def test_platform_arg_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.calibration_prompts import proposed_calibration_flow
 

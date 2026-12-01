@@ -5,13 +5,8 @@ Provides low-level COM interface wrappers for:
 - Signal management (add/remove/list signals in recorder)
 - Recorder lifecycle (start/stop/get_state)
 
-All functions run on the STA thread via com_bridge.dispatch().
-
-Key considerations:
-- _main_recorder is cached from recorder_main_configure through recorder_main_stop
-- recorder_main_list_signals and recorder_main_get_state are transient: they
-  re-obtain the recorder reference from app.MeasurementDataManagement.MainRecorder
-  on every call rather than using the cache
+All functions run on the STA thread via com_bridge.dispatch(). Recorder
+references are resolved from the current application's active experiment.
 
 RecordingState enum (dSPACE.ToolAutomation.ControlDeskNG.RecordingState):
   Idling = 0          -- recorder not started / stopped
@@ -26,7 +21,8 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -42,18 +38,102 @@ _RECORDING_STATE: dict[int, str] = {
 
 def _parse_recording_state(raw: Any) -> str:
     """Map a COM RecordingState integer (or string) to its canonical name."""
+    if isinstance(raw, bool):
+        return str(raw)
+    if isinstance(raw, int):
+        return _RECORDING_STATE.get(raw, str(raw))
+    if isinstance(raw, str):
+        try:
+            return _RECORDING_STATE.get(int(raw), raw)
+        except ValueError:
+            return raw
+    return str(raw)
+
+
+def _read_recording_state(recorder: Any) -> str:
     try:
-        return _RECORDING_STATE.get(int(raw), str(raw))
-    except (ValueError, TypeError):
-        raw_str = str(raw)
-        if raw_str in _RECORDING_STATE.values():
-            return raw_str
-        return raw_str
+        raw_state = recorder.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMainRecorder", method="State") from exc
+    state = _parse_recording_state(raw_state)
+    if state not in _RECORDING_STATE.values():
+        raise BridgeOperationError(
+            f"Unrecognized main recorder state: {raw_state!r}.",
+            error_code="RECORDER_STATE_UNKNOWN",
+            recovery_hint="Inspect the recorder state and ControlDesk automation interface before retrying.",
+        )
+    return state
 
 
-# ── Persistent COM reference ──────────────────────────────────────────────────
+def _require_lifecycle_state(recorder: Any, operation: str) -> None:
+    state = _read_recording_state(recorder)
+    valid = {
+        "start": state == "Idling",
+        "stop": state != "Idling",
+        "trigger": state == "WaitingForTrigger",
+    }
+    if not valid[operation]:
+        codes = {
+            "start": "RECORDER_ALREADY_STARTED",
+            "stop": "RECORDER_NOT_STARTED",
+            "trigger": "RECORDER_NOT_WAITING_FOR_TRIGGER",
+        }
+        raise BridgePreconditionError(
+            f"Cannot {operation} recorder while its state is {state}.",
+            error_code=codes[operation],
+            recovery_hint="Query recorder state before choosing the next operation.",
+        )
 
-_main_recorder: Any = None
+
+def _sanitized_error(message: str, exc: Exception, member: str, **kwargs: Any) -> BridgeOperationError:
+    """Wrap a failure with the mapped (sanitized) COM description and metadata."""
+    mapped = (
+        exc
+        if isinstance(exc, BridgeError)
+        else map_com_error(exc, interface="IXaMainRecorder" if member else "", method=member)
+    )
+    error = BridgeOperationError(f"{message}: {mapped}", hresult=mapped.hresult, **kwargs)
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
+def _mutation_error(operation: str, exc: Exception) -> BridgeOperationError:
+    members = {"start": "Start", "stop": "Stop", "trigger": "InvokeTrigger"}
+    return _sanitized_error(
+        f"Recorder {operation} outcome is unconfirmed",
+        exc,
+        members[operation],
+        error_code="RECORDER_OPERATION_OUTCOME_UNKNOWN",
+        recovery_hint=f"The {operation} may have taken effect; query recorder state before retrying.",
+        retryable=False,
+    )
+
+
+def _read_last_recorded_files(recorder: Any) -> list[str]:
+    recorded_files = recorder.LastRecordedFiles
+    if recorded_files is None or isinstance(recorded_files, (str, bytes)):
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
+    try:
+        filenames = list(recorded_files)
+    except TypeError as exc:
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.") from exc
+    if any(not isinstance(filename, str) for filename in filenames):
+        raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
+    return filenames
+
+
+def _metadata_warning(operation: str, member: str, exc: Exception) -> str:
+    error = exc if isinstance(exc, BridgeError) else map_com_error(exc, interface="IXaMainRecorder", method=member)
+    _log.warning(
+        "Recorder %s completed, but IXaMainRecorder.%s could not be read (error_code=%s)",
+        operation,
+        member,
+        error.error_code,
+    )
+    return (
+        f"Recorder {operation} completed, but IXaMainRecorder.{member} could not be read "
+        f"({error.error_code}). Do not retry the {operation} blindly; query recorder state before further action."
+    )
 
 
 def _timestamp_utc() -> str:
@@ -61,12 +141,41 @@ def _timestamp_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _recorder_unavailable_error(app: Any) -> BridgeError:
+    """Explain a missing main recorder, distinguishing missing project or experiment."""
+    try:
+        project = app.ActiveProject
+        experiment = app.ActiveExperiment if project is not None else None
+    except Exception:
+        project = experiment = True
+    if project is None:
+        return BridgePreconditionError(
+            "No active project open; the main recorder needs an active project and experiment.",
+            error_code="BRIDGE_NO_PROJECT",
+            recovery_hint="Open a project with project_open before using recorder tools.",
+        )
+    if experiment is None:
+        return BridgePreconditionError(
+            "No active experiment; the main recorder needs an active experiment.",
+            error_code="BRIDGE_NO_EXPERIMENT",
+            recovery_hint="Activate an experiment with project_experiment_manage(action='activate') first.",
+        )
+    return BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+
+
 def _get_recorder(app: Any) -> Any:
-    """Return cached recorder, falling back to live app reference."""
-    global _main_recorder
-    if _main_recorder is None:
-        _main_recorder = app.MeasurementDataManagement.MainRecorder
-    return _main_recorder
+    """Resolve the main recorder for the current active experiment."""
+    try:
+        mdm = app.MeasurementDataManagement
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaApplication", method="MeasurementDataManagement") from exc
+    try:
+        recorder = mdm.MainRecorder
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMeasurementDataManagement", method="MainRecorder") from exc
+    if recorder is None:
+        raise _recorder_unavailable_error(app)
+    return recorder
 
 
 def _parse_connection_path(connection_path: str) -> dict[str, str]:
@@ -100,16 +209,13 @@ def configure_main_recorder(
     automatic_signal_configuration_enabled: bool,
     description: str,
 ) -> dict[str, Any]:
-    """Configure the main recorder and cache the COM reference.
+    """Configure the current main recorder.
 
     Returns: dict with configured=True and applied settings
     Raises: BridgeOperationError on COM error
     """
-    global _main_recorder
+    recorder = _get_recorder(app)
     try:
-        recorder = app.MeasurementDataManagement.MainRecorder
-        _main_recorder = recorder
-
         recorder.BaseFileName = base_filename
         recorder.AutomaticNamingEnabled = automatic_naming_enabled
         recorder.AutomaticNamingStartIndex = automatic_naming_start_index
@@ -132,7 +238,7 @@ def configure_main_recorder(
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to configure main recorder: {exc}") from exc
+        raise _sanitized_error("Failed to configure main recorder", exc, "") from exc
 
 
 # ── Tool 2: add_signal ────────────────────────────────────────────────────────
@@ -147,8 +253,8 @@ def add_signal(app: Any, connection_path: str) -> dict[str, Any]:
     Returns: dict with added=True and connection_path
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
     try:
-        recorder = _get_recorder(app)
         meas_signals = app.MeasurementDataManagement.MeasurementConfiguration.Signals
         if not meas_signals.Contains(connection_path):
             raise BridgeOperationError(f"Signal '{connection_path}' not found in measurement configuration")
@@ -162,7 +268,7 @@ def add_signal(app: Any, connection_path: str) -> dict[str, Any]:
     except BridgeOperationError:
         raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to add signal '{connection_path}' to main recorder: {exc}") from exc
+        raise _sanitized_error(f"Failed to add signal '{connection_path}' to main recorder", exc, "") from exc
 
 
 # ── Tool 3: remove_signal ─────────────────────────────────────────────────────
@@ -174,8 +280,8 @@ def remove_signal(app: Any, connection_path: str) -> dict[str, Any]:
     Returns: dict with removed=True and connection_path
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
     try:
-        recorder = _get_recorder(app)
         recorder.Signals.Remove(connection_path)
         return {
             "removed": True,
@@ -183,7 +289,9 @@ def remove_signal(app: Any, connection_path: str) -> dict[str, Any]:
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to remove signal '{connection_path}' from main recorder: {exc}") from exc
+        raise _sanitized_error(
+            f"Failed to remove signal '{connection_path}' from main recorder", exc, "Signals.Remove"
+        ) from exc
 
 
 # ── Tool 4: list_signals (transient) ─────────────────────────────────────────
@@ -194,40 +302,56 @@ def list_signals(app: Any) -> dict[str, Any]:
 
     Transient: always re-obtains the recorder reference from the app.
     Returns: dict with total_count and signals list
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or unavailable collection items
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
-        recorder = app.MeasurementDataManagement.MainRecorder
+        mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "MainRecorder"
+        recorder = mdm.MainRecorder
+        if recorder is None:
+            raise _recorder_unavailable_error(app)
+        interface, member = "IXaMainRecorder", "Signals"
         signals_col = recorder.Signals
+        interface, member = "IXaRecordingSignals", "Count"
+        count = int(signals_col.Count)
         signals = []
-        count = signals_col.Count
         for i in range(count):
+            interface, member = "IXaRecordingSignals", "Item"
             sig = signals_col.Item(i)
-            try:
-                platform_name = str(sig.PlatformName) if hasattr(sig, "PlatformName") else ""
-                raster_name = str(sig.RasterName) if hasattr(sig, "RasterName") else ""
-                variable_name = str(sig.VariableName) if hasattr(sig, "VariableName") else ""
-            except Exception:
-                platform_name = raster_name = variable_name = ""
-            if platform_name and raster_name and variable_name:
-                cp = f"{platform_name}({raster_name})://{variable_name}"
-            elif variable_name:
-                cp = variable_name
-            else:
-                cp = str(sig)
+            if sig is None:
+                raise BridgeOperationError(f"Signal at index {i} is unavailable.")
+            interface, member = "IXaMeasurementSignal", "Identifier"
+            identifier = sig.Identifier
+            if identifier is None:
+                raise BridgeOperationError(f"Signal identifier at index {i} is unavailable.")
+            interface, member = "IXaVariableIdentifier", "Path"
+            connection_path = str(identifier.Path)
+            interface, member = "IXaMeasurementSignal", "VariableName"
+            variable_name = str(sig.VariableName)
+            interface, member = "IXaMeasurementSignal", "PlatformName"
+            platform_name = str(sig.PlatformName)
+            interface, member = "IXaMeasurementSignal", "RasterName"
+            raster_name = str(sig.RasterName)
+            interface, member = "IXaMeasurementSignal", "Active"
+            active = bool(sig.Active)
+            interface, member = "IXaMeasurementSignal", "RecordingEnabled"
+            recording_enabled = bool(sig.RecordingEnabled)
             signals.append(
                 {
-                    "connection_path": cp,
+                    "connection_path": connection_path,
                     "variable_name": variable_name,
                     "platform_name": platform_name,
                     "raster_name": raster_name,
-                    "active": bool(getattr(sig, "Active", True)),
-                    "recording_enabled": bool(getattr(sig, "RecordingEnabled", True)),
+                    "active": active,
+                    "recording_enabled": recording_enabled,
                 }
             )
         return {"total_count": count, "signals": signals}
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to list recorder signals: {exc}") from exc
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Tool 5: start_recorder ────────────────────────────────────────────────────
@@ -240,56 +364,75 @@ def start_recorder(
 ) -> dict[str, Any]:
     """Start the main recorder.
 
-    Returns: dict with started=True, base_filename, state
+    Returns: dict with started=True and post-start metadata or warnings
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "start")
     try:
-        recorder = _get_recorder(app)
         recorder.Start(with_trigger, overwrite_existing)
-        base_filename = ""
-        try:
-            base_filename = str(recorder.BaseFileName)
-        except Exception:
-            pass
-        return {
-            "started": True,
-            "base_filename": base_filename,
-            "with_trigger": with_trigger,
-            "state": "Running",
-            "timestamp_utc": _timestamp_utc(),
-        }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to start main recorder: {exc}") from exc
+        raise _mutation_error("start", exc) from exc
+
+    warnings = []
+    base_filename = None
+    try:
+        base_filename = recorder.BaseFileName
+        if not isinstance(base_filename, str):
+            raise BridgeOperationError("Main recorder returned an invalid BaseFileName.")
+    except Exception as exc:
+        base_filename = None
+        warnings.append(_metadata_warning("start", "BaseFileName", exc))
+
+    state = None
+    try:
+        state = _read_recording_state(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("start", "State", exc))
+
+    return {
+        "started": True,
+        "base_filename": base_filename,
+        "with_trigger": with_trigger,
+        "state": state,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 6: stop_recorder ─────────────────────────────────────────────────────
 
 
 def stop_recorder(app: Any) -> dict[str, Any]:
-    """Stop the main recorder and finalize the output file.
+    """Stop the main recorder.
 
-    Returns: dict with stopped=True and output_files list
+    Returns: dict with stopped=True, most-recent files, and attribution warnings
     Raises: BridgeOperationError on COM error
     """
-    global _main_recorder
+    recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "stop")
     try:
-        recorder = _get_recorder(app)
-        output_files: list[str] = []
-        try:
-            base_filename = str(recorder.BaseFileName)
-            if base_filename:
-                output_files = [base_filename]
-        except Exception:
-            pass
         recorder.Stop()
-        _main_recorder = None
-        return {
-            "stopped": True,
-            "output_files": output_files,
-            "timestamp_utc": _timestamp_utc(),
-        }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to stop main recorder: {exc}") from exc
+        raise _mutation_error("stop", exc) from exc
+
+    warnings = [
+        "Files produced by this stop are unknown. The most recently recorded files are not necessarily "
+        "produced by this stop; do not repeat the stop to resolve this uncertainty."
+    ]
+    last_recorded_files = None
+    try:
+        last_recorded_files = _read_last_recorded_files(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("stop", "LastRecordedFiles", exc))
+
+    return {
+        "stopped": True,
+        "output_files": None,
+        "last_recorded_files": last_recorded_files,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 7: get_state (transient) ─────────────────────────────────────────────
@@ -300,37 +443,30 @@ def get_state(app: Any) -> dict[str, Any]:
 
     Transient: always re-obtains the recorder reference from the app.
     Returns: dict with state (Idling/WaitingForTrigger/Running) and is_running
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
-        recorder = app.MeasurementDataManagement.MainRecorder
-        raw_state = recorder.State
-        state_str = _parse_recording_state(raw_state)
+        mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "MainRecorder"
+        recorder = mdm.MainRecorder
+        if recorder is None:
+            raise _recorder_unavailable_error(app)
+        interface, member = "IXaMainRecorder", "State"
+        state_str = _read_recording_state(recorder)
         is_running = state_str == "Running"
-        last_files: list[str] = []
-        try:
-            base_filename = str(recorder.BaseFileName)
-            if base_filename:
-                last_files = [base_filename]
-        except Exception:
-            pass
+        interface, member = "IXaMainRecorder", "LastRecordedFiles"
+        last_files = _read_last_recorded_files(recorder)
         return {
             "state": state_str,
             "is_running": is_running,
             "last_recorded_files": last_files,
             "timestamp_utc": _timestamp_utc(),
         }
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to get recorder state: {exc}") from exc
-
-
-# ── Cache management ──────────────────────────────────────────────────────────
-
-
-def clear_cache() -> None:
-    """Reset all cached COM references (for testing and cleanup)."""
-    global _main_recorder
-    _main_recorder = None
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Tool 8: invoke_trigger ────────────────────────────────────────────────────
@@ -343,18 +479,24 @@ def invoke_trigger(app: Any) -> dict[str, Any]:
     Returns: dict with triggered=True and new state
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
+    _require_lifecycle_state(recorder, "trigger")
     try:
-        recorder = _get_recorder(app)
         recorder.InvokeTrigger()
-        raw_state = recorder.State
-        state_str = _parse_recording_state(raw_state)
-        return {
-            "triggered": True,
-            "state": state_str,
-            "timestamp_utc": _timestamp_utc(),
-        }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to invoke trigger: {exc}") from exc
+        raise _mutation_error("trigger", exc) from exc
+    state = None
+    warnings = []
+    try:
+        state = _read_recording_state(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("trigger", "State", exc))
+    return {
+        "triggered": True,
+        "state": state,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 9: export_recorder ───────────────────────────────────────────────────
@@ -367,8 +509,8 @@ def export_recorder(app: Any, full_path: str, overwrite_existing: bool) -> dict[
     Returns: dict with exported=True and full_path
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
     try:
-        recorder = _get_recorder(app)
         recorder.Export(full_path, overwrite_existing)
         return {
             "exported": True,
@@ -376,7 +518,7 @@ def export_recorder(app: Any, full_path: str, overwrite_existing: bool) -> dict[
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to export recorder to '{full_path}': {exc}") from exc
+        raise _sanitized_error(f"Failed to export recorder to '{full_path}'", exc, "Export") from exc
 
 
 # ── Tool 10: import_signals ───────────────────────────────────────────────────
@@ -389,8 +531,8 @@ def import_signals(app: Any, full_path: str) -> dict[str, Any]:
     Returns: dict with imported=True and full_path
     Raises: BridgeOperationError on COM error
     """
+    recorder = _get_recorder(app)
     try:
-        recorder = _get_recorder(app)
         recorder.ImportSignals(full_path)
         return {
             "imported": True,
@@ -398,4 +540,4 @@ def import_signals(app: Any, full_path: str) -> dict[str, Any]:
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to import signals from '{full_path}': {exc}") from exc
+        raise _sanitized_error(f"Failed to import signals from '{full_path}'", exc, "ImportSignals") from exc

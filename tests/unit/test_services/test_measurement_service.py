@@ -5,6 +5,7 @@ Tests mock com_bridge.dispatch; no real COM is invoked.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -358,6 +359,24 @@ class TestStartMeasurement:
         assert result["started"] is True
 
     @pytest.mark.asyncio
+    async def test_uses_state_change_timeout(self) -> None:
+        conn = _make_connected_bridge()
+        expected = {"started": True, "platforms_measuring": [], "timestamp_utc": "2026-05-04T10:00:00.000Z"}
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, expected],
+        ) as dispatch:
+            from controldesk_mcp.config.settings import get_settings
+            from controldesk_mcp.services.measurement_service import start_measurement
+
+            await start_measurement(MeasurementStartInput())
+
+        assert dispatch.await_args_list[1].kwargs["timeout_ms"] == get_settings().com_state_change_timeout_ms
+        assert get_settings().com_state_change_timeout_ms > 8000
+
+    @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
         _make_connected_bridge()
 
@@ -420,6 +439,46 @@ class TestGetMeasurementState:
 
         assert result["state"] == "Measuring"
         assert result["is_measuring"] is True
+
+    @pytest.mark.asyncio
+    async def test_preserves_com_failure_in_error_envelope(self) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        error = BridgeOperationError("Type library cannot be loaded", hresult=0x80029C4A)
+        error.com_interface = "IXaApplication"
+        error.com_method = "MeasurementDataManagement"
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, error],
+        ):
+            from controldesk_mcp.services.measurement_service import get_measurement_state
+
+            result = await get_measurement_state(MeasurementGetStateInput())
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.hresult == 0x80029C4A
+        assert result.com_interface == "IXaApplication"
+        assert result.com_method == "MeasurementDataManagement"
+        assert "Type library cannot be loaded" in result.message
+
+    @pytest.mark.asyncio
+    async def test_unknown_state_from_com_bridge_returns_error(self) -> None:
+        conn = _make_connected_bridge()
+        conn.get_app.return_value = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(IsMeasuring="Unknown"))
+
+        async def dispatch(fn, *args):
+            return fn(*args)
+
+        with patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch):
+            from controldesk_mcp.services.measurement_service import get_measurement_state
+
+            result = await get_measurement_state(MeasurementGetStateInput())
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.error_code == "MEASUREMENT_STATE_UNKNOWN"
+        assert result.retryable is False
 
 
 # ── Test create_trigger_rule ──────────────────────────────────────────────────

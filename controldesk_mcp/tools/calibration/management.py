@@ -8,7 +8,7 @@ Tools implemented (domain: online calibration):
     calibration_manage — Mutating page operations: activate_reference_page,
                          activate_working_page, refresh_parameters
 
-  ADD_ON lazy (access via calibration_discover):
+  Additional operations (optional catalog: calibration_discover):
     GROUP: CALIBRATION_QUERY
       calibration_query   — Read-only state query: get_state
 
@@ -20,7 +20,7 @@ Tools implemented (domain: online calibration):
                                 copy_reference_to_working
 
   META / Discovery:
-    calibration_discover — Returns a catalogue of all lazy add-on tools and their actions
+    calibration_discover — Returns an optional catalogue of calibration tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.calibration_service.
@@ -30,7 +30,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageInput,
@@ -87,15 +86,18 @@ from controldesk_mcp.services import calibration_service
         "Starts online calibration on all platforms in the active experiment simultaneously. "
         "Online calibration is the mode in which ControlDesk actively communicates with "
         "connected ECUs and enables live reading and writing of calibration parameters on "
-        "the working page. This is a mandatory prerequisite before any variable read/write "
-        "operation can be performed. "
-        "Call platform_connect first to confirm at least one platform has connection state "
-        "Connected. Do not call this tool if online calibration is already running — call "
-        "calibration_stop first. "
-        "Dry-run: set dry_run=True to preview the start — the tool checks whether online "
-        "calibration is already running without starting it."
+        "the working page. "
+        "Check platform connection and calibration states before starting; use "
+        "calibration_query(action='get_state') for the global state. If calibration is already started "
+        "globally and on every platform, the start is skipped and already_started=true is returned. "
+        "Otherwise a start is attempted for all platforms even if the global state is started; "
+        "do not retry automatically. "
+        "A start can affect all platforms, at least one platform, or none; inspect start_result "
+        "and warnings, and query platform states before retrying. "
+        "Dry-run reports the global and per-platform calibration states; it does not verify "
+        "platform readiness or guarantee a successful start."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_start(
@@ -114,16 +116,22 @@ async def calibration_start(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Stops online calibration on all platforms in the active experiment. "
-        "After this call, variable read/write operations are no longer possible until "
-        "calibration_start is called again. "
-        "Call this tool before platform_disconnect and before closing the project. "
-        "It is safe to call even when measurement is still running — ControlDesk stops "
-        "measurement automatically when calibration is stopped."
+        "This can interrupt platform communication and may affect measurement or recording. "
+        "Finish and verify recordings and measurement, and resolve pending proposed changes first. "
+        "A stopped or unknown global calibration state prevents a stop call. "
+        "The result confirms only the observed global state, not every platform's state. "
+        "Query calibration_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Dry-run: set dry_run=True to preview the current state without stopping; platform states may be unavailable, "
+        "and the preview does not guarantee the result."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
-async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResult | ErrorEnvelope:
+async def calibration_stop(
+    params: CalibrationStopInput,
+) -> CalibrationStopResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await calibration_service.dry_run_stop_calibration(params)
     return await calibration_service.stop_calibration(params)
 
 
@@ -142,10 +150,10 @@ async def calibration_stop(params: CalibrationStopInput) -> CalibrationStopResul
         "to re-enable parameter writes (calibration must be running); "
         "'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk "
         "(calibration must be running; does not write to ECU). "
-        "Use calibration_discover to query calibration state (calibration_query). "
+        "Use calibration_query to query calibration state. "
         "Use calibration_start/stop to control online calibration."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_manage(
@@ -165,7 +173,7 @@ async def calibration_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via calibration_discover
+# Additional tools; see calibration_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CALIBRATION_QUERY ───────────────────────────────────────────────────────
@@ -180,7 +188,7 @@ async def calibration_manage(
         "Read-only queries for online calibration state (readOnlyHint=true). "
         "'get_state' — query current online calibration state (Started/Stopped) and "
         "proposed calibration state (Active/Inactive). "
-        "Use calibration_discover to activate this tool."
+        "Use calibration_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -202,16 +210,16 @@ async def calibration_query(
     description=(
         "Manages proposed calibration session lifecycle. "
         "Set 'action' to specify what to do: "
-        "'start' — begin a proposed calibration session; parameter writes are buffered "
-        "locally and not sent to the ECU until applied (calibration must be running, "
-        "no session must be active); "
-        "'stop' — stop the proposed session without applying staged changes; all buffered "
-        "changes are discarded (equivalent to rollback); "
-        "'apply' — commit all staged parameter changes to the ECU working page "
-        "(irreversible within session; at least one change must be staged); "
-        "'cancel' — cancel the proposed session and revert all staged changes, restoring "
-        "the ECU working page to pre-session values. "
-        "Always pair start with either apply or cancel."
+        "'start' — defer parameter downloads (online calibration must be running and "
+        "the working page should be active); starting an already active session is a no-op; "
+        "'apply' — write pending changes to the associated platforms; "
+        "'cancel' — discard pending changes, not changes already applied; "
+        "apply and cancel do not themselves stop proposed calibration. "
+        "'stop' — stop proposed calibration; this is NOT rollback. The ControlDesk UI "
+        "applies any pending changes before stopping, so treat COM stop as potentially "
+        "applying them. Cancel unwanted changes and verify before stopping. "
+        "Results include the observed proposed state, or null if it could not be verified. "
+        "Check state and parameter values before retrying an unconfirmed action."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PROPOSED_CALIBRATION),
@@ -278,7 +286,7 @@ async def calibration_page_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 6 — calibration_discover ────────────────────────────────────────────
@@ -289,7 +297,7 @@ async def calibration_page_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available calibration operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "proposed calibration sessions or perform ECU page copy operations. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -297,10 +305,6 @@ async def calibration_page_manage(
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
 )
 async def calibration_discover(ctx: Context) -> CalibrationDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.CALIBRATION, ctx)
     return CalibrationDiscoverResult(
         tools=[
             ToolActionEntry(

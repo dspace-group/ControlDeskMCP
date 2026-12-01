@@ -12,16 +12,16 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError, action_field
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
     """Reject relative paths and directory-traversal segments."""
     p = Path(v)
     if not p.is_absolute():
-        raise ValueError(f"{field_name} must be an absolute path.")
+        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
     if ".." in p.parts:
-        raise ValueError(f"{field_name} must not contain '..' segments.")
+        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
     return v
 
 
@@ -39,7 +39,7 @@ class RecordingState(str, Enum):
 # ── Input models ─────────────────────────────────────────────────────────────
 
 
-class RecorderMainConfigureInput(BaseModel):
+class RecorderMainConfigureInput(ToolInput):
     """Input for recorder_main_configure."""
 
     base_filename: str = Field(
@@ -97,7 +97,7 @@ class RecorderMainConfigureInput(BaseModel):
     )
 
 
-class RecorderMainAddSignalInput(BaseModel):
+class RecorderMainAddSignalInput(ToolInput):
     """Input for recorder_main_add_signal."""
 
     connection_path: str = Field(
@@ -110,7 +110,7 @@ class RecorderMainAddSignalInput(BaseModel):
     )
 
 
-class RecorderMainRemoveSignalInput(BaseModel):
+class RecorderMainRemoveSignalInput(ToolInput):
     """Input for recorder_main_remove_signal."""
 
     connection_path: str = Field(
@@ -123,7 +123,7 @@ class RecorderMainRemoveSignalInput(BaseModel):
     )
 
 
-class RecorderMainListSignalsInput(BaseModel):
+class RecorderMainListSignalsInput(ToolInput):
     """Input for recorder_main_list_signals."""
 
     limit: int = Field(
@@ -139,7 +139,7 @@ class RecorderMainListSignalsInput(BaseModel):
     )
 
 
-class RecorderMainStartInput(BaseModel):
+class RecorderMainStartInput(ToolInput):
     """Input for recorder_main_start."""
 
     with_trigger: bool = Field(
@@ -164,7 +164,7 @@ class RecorderMainStartInput(BaseModel):
     )
 
 
-class RecorderMainStopInput(BaseModel):
+class RecorderMainStopInput(ToolInput):
     """Input for recorder_main_stop."""
 
     dry_run: bool = Field(
@@ -176,15 +176,15 @@ class RecorderMainStopInput(BaseModel):
     )
 
 
-class RecorderMainGetStateInput(BaseModel):
+class RecorderMainGetStateInput(ToolInput):
     """Input for recorder_main_get_state (no parameters required)."""
 
 
-class RecorderMainInvokeTriggerInput(BaseModel):
+class RecorderMainInvokeTriggerInput(ToolInput):
     """Input for recorder_main_invoke_trigger (no parameters required)."""
 
 
-class RecorderMainExportInput(BaseModel):
+class RecorderMainExportInput(ToolInput):
     """Input for recorder_main_export."""
 
     full_path: str = Field(
@@ -207,7 +207,7 @@ class RecorderMainExportInput(BaseModel):
         return _validate_abs_path("full_path", v)
 
 
-class RecorderMainImportSignalsInput(BaseModel):
+class RecorderMainImportSignalsInput(ToolInput):
     """Input for recorder_main_import_signals."""
 
     full_path: str = Field(
@@ -263,31 +263,46 @@ class RecorderMainListSignalsResult(DictModelMixin, BaseModel):
 class RecorderMainStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     started: bool
-    base_filename: str
+    base_filename: str | None = Field(description="Configured base filename, or null if unavailable after start.")
     with_trigger: bool
-    state: str
+    state: str | None = Field(description="Recorder state observed after start, or null if unavailable.")
+    warnings: list[str] = Field(default_factory=list, description="Warnings about unavailable post-start metadata.")
     timestamp_utc: str
 
 
 class RecorderMainStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     stopped: bool
-    output_files: list[str] = []
+    output_files: list[str] | None = Field(
+        default=None,
+        description="Files proven to have been produced by this stop, or null when attribution is unavailable.",
+    )
+    last_recorded_files: list[str] | None = Field(
+        default=None,
+        description="Most recently recorded files after the stop; they may predate this operation.",
+    )
+    warnings: list[str] = Field(default_factory=list, description="Warnings about file attribution or metadata.")
     timestamp_utc: str
 
 
 class RecorderMainGetStateResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     state: str
-    is_running: bool
-    last_recorded_files: list[str] = []
+    is_running: bool = Field(
+        description="True while recording is running; false while idle or waiting for the start trigger."
+    )
+    last_recorded_files: list[str] = Field(
+        default_factory=list,
+        description="Files from the most recent recording, not the configured output filename.",
+    )
     timestamp_utc: str
 
 
 class RecorderMainInvokeTriggerResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     triggered: bool
-    state: str
+    state: Optional[str] = None
+    warnings: list[str] = Field(default_factory=list)
     timestamp_utc: str
 
 
@@ -339,44 +354,91 @@ class RecorderConfigManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class RecorderQueryInput(BaseModel):
+class RecorderQueryInput(ToolInput):
     """Input for recorder_query (read-only actions)."""
 
-    action: RecorderQueryAction = RecorderQueryAction.get_state
+    action: RecorderQueryAction = Field(
+        default=RecorderQueryAction.get_state,
+        description="Query to perform. Only 'get_state' is supported.",
+        examples=["get_state"],
+    )
 
 
-class RecorderMainManageInput(BaseModel):
+class RecorderMainManageInput(ToolInput):
     """Input for recorder_main_manage (mutating actions only)."""
 
-    action: RecorderMainManageAction
+    action: RecorderMainManageAction = Field(
+        description="Mutation to perform: 'configure' or 'invoke_trigger'.",
+        examples=["configure"],
+    )
 
     # configure fields
-    base_filename: Optional[str] = None
-    automatic_naming_enabled: bool = False
-    automatic_naming_start_index: int = 1
-    automatic_naming_minimum_digits: int = 3
-    add_to_experiment_enabled: bool = False
-    open_in_data_pool_enabled: bool = False
-    write_to_file_enabled: bool = True
-    automatic_signal_configuration_enabled: bool = True
-    description: str = ""
+    base_filename: Optional[str] = action_field(
+        RecorderMainConfigureInput, "base_filename", "action='configure' (required)"
+    )
+    automatic_naming_enabled: bool = action_field(
+        RecorderMainConfigureInput, "automatic_naming_enabled", "action='configure'", default=False
+    )
+    automatic_naming_start_index: int = action_field(
+        RecorderMainConfigureInput, "automatic_naming_start_index", "action='configure'", default=1
+    )
+    automatic_naming_minimum_digits: int = action_field(
+        RecorderMainConfigureInput, "automatic_naming_minimum_digits", "action='configure'", default=3
+    )
+    add_to_experiment_enabled: bool = action_field(
+        RecorderMainConfigureInput, "add_to_experiment_enabled", "action='configure'", default=False
+    )
+    open_in_data_pool_enabled: bool = action_field(
+        RecorderMainConfigureInput, "open_in_data_pool_enabled", "action='configure'", default=False
+    )
+    write_to_file_enabled: bool = action_field(
+        RecorderMainConfigureInput, "write_to_file_enabled", "action='configure'", default=True
+    )
+    automatic_signal_configuration_enabled: bool = action_field(
+        RecorderMainConfigureInput, "automatic_signal_configuration_enabled", "action='configure'", default=True
+    )
+    description: str = action_field(RecorderMainConfigureInput, "description", "action='configure'", default="")
 
 
-class RecorderSignalManageInput(BaseModel):
+class RecorderSignalManageInput(ToolInput):
     """Input for recorder_signal_manage."""
 
-    action: RecorderSignalManageAction
-    connection_path: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: RecorderSignalManageAction = Field(
+        description="Operation to perform: 'add_signal', 'remove_signal', or 'list_signals'.",
+        examples=["list_signals", "add_signal"],
+    )
+    connection_path: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='add_signal' and 'remove_signal'. Connection path of the signal; "
+            "recording must not be active."
+        ),
+        examples=RecorderMainAddSignalInput.model_fields["connection_path"].examples,
+    )
+    offset: int = action_field(RecorderMainListSignalsInput, "offset", "action='list_signals'", default=0, ge=0)
+    limit: int = action_field(
+        RecorderMainListSignalsInput, "limit", "action='list_signals'", default=200, ge=1, le=1000
+    )
 
 
-class RecorderConfigManageInput(BaseModel):
+class RecorderConfigManageInput(ToolInput):
     """Input for recorder_config_manage."""
 
-    action: RecorderConfigManageAction
-    full_path: Optional[str] = None
-    overwrite_existing: bool = False
+    action: RecorderConfigManageAction = Field(
+        description="Operation to perform: 'export' or 'import_signals'.",
+        examples=["export"],
+    )
+    full_path: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='export' and 'import_signals'. Absolute path of the recorder configuration "
+            "file to write (export) or read (import_signals)."
+        ),
+        examples=RecorderMainExportInput.model_fields["full_path"].examples,
+    )
+    overwrite_existing: bool = action_field(
+        RecorderMainExportInput, "overwrite_existing", "action='export'", default=False
+    )
 
     @field_validator("full_path")
     @classmethod

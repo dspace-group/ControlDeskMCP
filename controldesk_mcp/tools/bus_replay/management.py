@@ -7,11 +7,11 @@ Tools implemented (domain: bus replay):
     bus_replay_configure — Configure replay settings (file, mode, duration)
     bus_replay_manage    — Lifecycle operations: start, stop, get_state, list
 
-  ADD_ON lazy (access via bus_replay_discover):
+  Additional operations (optional catalog: bus_replay_discover):
     bus_replay_admin_manage — Admin operations: remove, clear_all, set_activated, rename
 
   META / Discovery:
-    bus_replay_discover  — Returns a catalogue of all lazy add-on tools and their actions
+    bus_replay_discover  — Returns an optional catalogue of bus replay tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_replay_service.
@@ -21,7 +21,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_replay import (
     BusReplayAdminManageAction,
@@ -99,11 +98,11 @@ async def bus_replay_create(
     description=(
         "Configures all replay settings including source log file path, replay mode "
         + "(Infinite/NumberOfPasses/Duration), and mode-specific parameters. "
-        + "Must be called BEFORE bus_replay_start. "
+        + "Must be called BEFORE bus_replay_manage(action='start'). "
         + "The replay will read frames from the specified log file (ASC or BLF format) "
         + "and transmit them onto the bus according to the selected mode."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_configure(
@@ -122,13 +121,13 @@ async def bus_replay_configure(
         "Manages bus replay lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start replay (requires replay_name). "
-        "Do not call 'start' if the replay is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the replay is already running. Repeated calls are not "
+        "guaranteed safe; query bus_replay_query(action='get_state') before retrying. "
         "'stop' — stop and deactivate replay, ceasing frame transmission (requires replay_name). "
-        "Use bus_replay_discover to query state or list replays (bus_replay_query) and for "
-        "admin operations (remove, clear_all, set_activated, rename)."
+        "Use bus_replay_query to query state or list replays and bus_replay_admin_manage "
+        "for admin operations (remove, clear_all, set_activated, rename)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_manage(
@@ -183,7 +182,7 @@ async def bus_replay_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires replay_name); "
         "'list' — enumerate all replays on a physical bus access with pagination. "
-        "Use bus_replay_discover to activate this tool."
+        "Use bus_replay_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -337,7 +336,7 @@ async def bus_replay_admin_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 5 — bus_replay_discover ───────────────────────────────────────────────
@@ -348,7 +347,7 @@ async def bus_replay_admin_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available bus replay operations "
-        "that are not loaded by default. Call this tool first when you need to perform "
+        "for an overview. Call this tool when you need to perform "
         "admin operations on bus replays (remove, clear_all, set_activated, rename). "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -356,10 +355,6 @@ async def bus_replay_admin_manage(
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_discover(ctx: Context) -> BusReplayDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.BUS_REPLAY, ctx)
     return BusReplayDiscoverResult(
         tools=[
             BusReplayToolActionEntry(

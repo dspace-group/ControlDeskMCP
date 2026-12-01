@@ -3,12 +3,12 @@
 Tools implemented (domain: layout management):
 
   MAIN (always loaded):
-    layout_list    — Enumerate all layouts in the active experiment
+    layout_list    — Enumerate currently open layouts in the active experiment
     layout_manage  — Combined lifecycle operations: create, open, save, close, activate,
                      get_info, configure
-    layout_discover — Returns catalogue of all lazy add-on tools and their actions
+    layout_discover — Returns an optional catalogue of layout tools and actions
 
-  ADD_ON lazy (access via layout_discover):
+  Additional operations (optional catalog: layout_discover):
     GROUP: LAYOUT_IO
       layout_io_manage — Export/import layouts and connection files
 
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.layout import (
     LayoutActivateResult,
@@ -63,9 +62,9 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_layout_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates all layouts in the currently open ControlDesk experiment. "
-        "Returns name, file path, open state, active state, and editing mode for each layout. "
-        "Use this as the first step to discover which layouts exist and their exact names. "
+        "Enumerates currently open layouts in the active ControlDesk experiment. "
+        "Returns name, file path, active state, and editing mode for each layout. "
+        "Use this as the first step to discover which layouts are open and their exact names. "
         "Layout names returned are the exact strings to pass to layout_manage and layout_io_manage. "
         "Prerequisite: controldesk_app_start_or_attach must have been called and an experiment must be open."
     ),
@@ -88,8 +87,8 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
     description=(
         "Read-only queries for ControlDesk layouts (readOnlyHint=true). "
         "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
-        "for a layout (requires name). "
-        "Use layout_list to discover available layout names."
+        "for an open layout (requires name). "
+        "Use layout_list to discover currently open layout names."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -114,8 +113,8 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
     description=(
         "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). "
         "Set 'action' to specify what to do: "
-        "'create' — create a new empty layout (requires name; replay risk: calling "
-        "'create' again with the same name returns an error and does not create a second layout); "
+        "'create' — create a new empty layout (requires name; replay risk: repeating "
+        "'create' with the same name is not guaranteed safe; check layout_list before retrying); "
         "'open' — open an existing layout and make it visible (requires name); "
         "'save' — save a layout to its .cdl file (requires name); "
         "'close' — close an open layout; save_before_close defaults to True (requires name); "
@@ -124,7 +123,7 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
         "(requires name and editing_mode: Design, Runtime, Hybrid). "
         "Use layout_query to get layout metadata. "
         "Use layout_list to discover available layout names. "
-        "Use layout_discover to access export/import operations. "
+        "Use layout_io_manage for export/import operations. "
         "Prerequisite: controldesk_app_start_or_attach must have been called."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -190,7 +189,7 @@ async def layout_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via layout_discover
+# Additional tools; see layout_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LAYOUT_IO ──────────────────────────────────────────────────────────
@@ -210,9 +209,9 @@ async def layout_manage(
         "(requires connection_file_path); "
         "'export_connection_file' — export signal connections from the active layout "
         "to a .cdx file (requires connection_file_path). "
-        "Call layout_discover first to activate this tool."
+        "Use layout_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
 )
 async def layout_io_manage(
@@ -268,7 +267,7 @@ async def layout_io_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 3 — layout_discover ──────────────────────────────────────────────────
@@ -279,7 +278,7 @@ async def layout_io_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available layout operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "export or import layouts or connection files. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -287,10 +286,6 @@ async def layout_io_manage(
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
 )
 async def layout_discover(ctx: Context) -> LayoutDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.LAYOUT, ctx)
     return LayoutDiscoverResult(
         tools=[
             ToolActionEntry(

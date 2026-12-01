@@ -3,10 +3,8 @@
 Provides low-level COM interface wrappers for replay lifecycle management.
 All functions run on the STA thread via com_bridge.dispatch().
 
-Key considerations:
-- Persistent refs (cached): IBnReplay objects held across multiple tool calls
-- Transient refs (one-call): IBnReplays enumeration for read-only discovery
-- Error handling: Raise exceptions for all error conditions; dispatch handles wrapping
+Replay references are resolved from the current application and bus access on
+each call. Errors are raised for dispatch to handle.
 """
 
 from __future__ import annotations
@@ -15,16 +13,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.error_handling.preconditions import missing_bus_system_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
-
-# ── Cached replay references (persistent across calls) ────────────────────────────
-# Replays are held in a dict keyed by (system_index, bus_type, replay_name)
-# to maintain consistent COM references for Activated flag management
-
-_replay_cache: dict[tuple[int, str, str], Any] = {}
 
 # Replay mode string → COM integer mapping
 _REPLAY_MODE_TO_INT: dict[str, int] = {
@@ -39,11 +32,6 @@ _INT_TO_RUN_STATE: dict[int, str] = {
     0: "Stopped",
     1: "Running",
 }
-
-
-def _cache_key(system_index: int, bus_type: str, replay_name: str) -> tuple[int, str, str]:
-    """Generate cache key for a replay."""
-    return (system_index, bus_type, replay_name)
 
 
 def _get_physical_bus_access(
@@ -66,11 +54,7 @@ def _get_physical_bus_access(
     try:
         system = bus_nav.Systems.Item(system_index)
     except Exception as exc:
-        raise BridgePreconditionError(
-            f"System index {system_index} not found in BusNavigator.",
-            error_code="BRIDGE_BAD_INPUT",
-            recovery_hint="Check system_index; use 0 for transceiver, 1 for receiver.",
-        ) from exc
+        raise missing_bus_system_error(app, system_index) from exc
 
     try:
         bus_platform = system.BusPlatforms.Item(bus_platform_index)
@@ -104,6 +88,50 @@ def _get_physical_bus_access(
     return physical_bus_access
 
 
+def _get_replay(
+    app: Any,
+    replay_name: str,
+    system_index: int,
+    bus_type: str,
+    bus_platform_index: int,
+    physical_bus_access_index: int,
+) -> Any:
+    pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    try:
+        return pba.Replays.Item(replay_name)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplays", method="Item") from exc
+
+
+def _unknown_replay_outcome(
+    exc: Exception,
+    operation: str,
+    *,
+    interface: str = "IBnReplay",
+    method: str | None = None,
+) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface=interface, method=method or operation)
+    error = BridgeOperationError(
+        f"Replay {operation} did not return a confirmed result; the replay may have changed: {mapped}",
+        error_code=f"BUS_REPLAY_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the replay on the selected physical bus access before retrying.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
+def _read_replay_state(replay: Any) -> str:
+    try:
+        state_raw = replay.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplay", method="State") from exc
+    try:
+        return _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
+    except (TypeError, ValueError):
+        return str(state_raw)
+
+
 def _timestamp_utc() -> str:
     """Return current UTC timestamp as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -126,34 +154,26 @@ def create_replay(
              activated
     Raises: BridgeOperationError on COM error
     """
+    pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         replays = pba.Replays
-
-        # Create replay via Replays.Add(name)
-        replay = replays.Add(replay_name)
-
-        # Cache the replay reference for later operations
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        _replay_cache[cache_key] = replay
-
-        return {
-            "created": True,
-            "replay_name": replay_name,
-            "system_index": system_index,
-            "bus_type": bus_type,
-            "state": "Stopped",
-            "activated": False,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to create replay '{replay_name}' on system {system_index}, "
-            f"bus type {bus_type}. "
-            f"Replay name may already exist or system/bus configuration may be invalid.",
-            exc,
-        )
+        raise map_com_error(exc, interface="IBnPhysicalBusAccess", method="Replays") from exc
+
+    try:
+        replays.Add(replay_name)
+    except Exception as exc:
+        raise _unknown_replay_outcome(exc, "create", interface="IBnReplays", method="Add") from exc
+
+    return {
+        "created": True,
+        "replay_name": replay_name,
+        "system_index": system_index,
+        "bus_type": bus_type,
+        "state": "Stopped",
+        "activated": False,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 2: configure_replay ───────────────────────────────────────────────────
@@ -181,21 +201,13 @@ def configure_replay(
     Returns: dict with configured=True, replay_name, log_file_full_path, etc.
     Raises: BridgeOperationError on COM error
     """
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        # Retrieve cached replay or fetch from hierarchy
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        replay = _replay_cache.get(cache_key)
-
-        if replay is None:
-            # Fetch replay by name from PhysicalBusAccess
-            pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-            replays = pba.Replays
-            replay = replays.Item(replay_name)
-            _replay_cache[cache_key] = replay
-
-        # Access Configuration property
         config = replay.Configuration
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplay", method="Configuration") from exc
 
+    try:
         # Set source file and section
         config.LogFileFullPath = log_file_full_path
         config.LogFileSection = log_file_section
@@ -223,10 +235,7 @@ def configure_replay(
         }
 
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to configure replay '{replay_name}'. Source log file may not exist or replay may be running.",
-            exc,
-        )
+        raise _unknown_replay_outcome(exc, "configure", method="Configuration") from exc
 
 
 # ── Tool 3: start_replay ────────────────────────────────────────────────────────
@@ -247,40 +256,47 @@ def start_replay(
     Returns: dict with started=True, replay_name, state, activated, etc.
     Raises: BridgeOperationError on COM error
     """
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    state = _read_replay_state(replay)
+    if state == "Running":
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' is already running.",
+            error_code="BUS_REPLAY_ALREADY_RUNNING",
+            recovery_hint="Query the replay state; do not start an already-running replay.",
+        )
+    if state != "Stopped":
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' has an unrecognized state.",
+            error_code="BUS_REPLAY_STATE_UNKNOWN",
+            recovery_hint="Inspect the replay state in ControlDesk before starting it.",
+        )
     try:
-        # Retrieve cached replay
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        replay = _replay_cache.get(cache_key)
-
-        if replay is None:
-            pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-            replays = pba.Replays
-            replay = replays.Item(replay_name)
-            _replay_cache[cache_key] = replay
-
         # Set Activated flag (safety gate before Start)
         replay.Activated = True
 
         # Call Start() to begin transmission
         replay.Start()
 
-        # Fetch current state
-        state_raw = replay.State
-        state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
-
-        return {
-            "started": True,
-            "replay_name": replay_name,
-            "state": state,
-            "activated": True,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
+        raise _unknown_replay_outcome(exc, "start", method="Start") from exc
+
+    try:
+        state = _read_replay_state(replay)
+    except BridgeError as exc:
+        raise _unknown_replay_outcome(exc, "start", method="State") from exc
+    if state != "Running":
         raise BridgeOperationError(
-            f"Failed to start replay '{replay_name}'. Ensure the replay is configured and source log file is readable.",
-            exc,
+            "Replay start was invoked but the running state was not confirmed.",
+            error_code="BUS_REPLAY_START_OUTCOME_UNKNOWN",
+            recovery_hint="Inspect the replay on the selected physical bus access before retrying.",
         )
+    return {
+        "started": True,
+        "replay_name": replay_name,
+        "state": state,
+        "activated": True,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 4: stop_replay ─────────────────────────────────────────────────────────
@@ -301,40 +317,40 @@ def stop_replay(
     Returns: dict with stopped=True, replay_name, state, activated
     Raises: BridgeOperationError on COM error
     """
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    state = _read_replay_state(replay)
+    if state not in {"Running", "Stopped"}:
+        raise BridgePreconditionError(
+            f"Replay '{replay_name}' has an unrecognized state.",
+            error_code="BUS_REPLAY_STATE_UNKNOWN",
+            recovery_hint="Inspect the replay state in ControlDesk before stopping it.",
+        )
     try:
-        # Retrieve cached replay
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        replay = _replay_cache.get(cache_key)
-
-        if replay is None:
-            pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-            replays = pba.Replays
-            replay = replays.Item(replay_name)
-            _replay_cache[cache_key] = replay
-
         # Call Stop()
         replay.Stop()
 
         # Set Activated=False
         replay.Activated = False
-
-        # Fetch current state
-        state_raw = replay.State
-        state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
-
-        return {
-            "stopped": True,
-            "replay_name": replay_name,
-            "state": state,
-            "activated": False,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
+        raise _unknown_replay_outcome(exc, "stop", method="Stop/Activated") from exc
+
+    try:
+        state = _read_replay_state(replay)
+    except BridgeError as exc:
+        raise _unknown_replay_outcome(exc, "stop", method="State") from exc
+    if state != "Stopped":
         raise BridgeOperationError(
-            f"Failed to stop replay '{replay_name}'. Ensure replay is currently running.",
-            exc,
+            "Replay stop was invoked but the stopped state was not confirmed.",
+            error_code="BUS_REPLAY_STOP_OUTCOME_UNKNOWN",
+            recovery_hint="Inspect the replay on the selected physical bus access before retrying.",
         )
+    return {
+        "stopped": True,
+        "replay_name": replay_name,
+        "state": state,
+        "activated": False,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 5: get_replay_state ────────────────────────────────────────────────────
@@ -359,7 +375,18 @@ def get_replay_state(
         pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         replays = pba.Replays
 
-        replay = replays.Item(replay_name)
+        try:
+            replay = replays.Item(replay_name)
+        except Exception as lookup_error:
+            for i in range(replays.Count):
+                candidate = replays.Item(i)
+                if str(candidate.Name).casefold() == replay_name.casefold():
+                    raise map_com_error(lookup_error, interface="IBnReplays", method="Item") from lookup_error
+            raise BridgePreconditionError(
+                f"Replay '{replay_name}' not found.",
+                error_code="BRIDGE_REPLAY_NOT_FOUND",
+                recovery_hint="Use controldesk_bus_replay_query(action='list') to enumerate existing replays.",
+            ) from lookup_error
 
         state_raw = replay.State
         state = _INT_TO_RUN_STATE.get(int(state_raw), str(state_raw))
@@ -381,11 +408,10 @@ def get_replay_state(
             "timestamp_utc": _timestamp_utc(),
         }
 
+    except BridgeError:
+        raise
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to get replay state. Replay '{replay_name}' may not exist.",
-            exc,
-        )
+        raise map_com_error(exc, interface="IBnReplays", method="get_replay_state") from exc
 
 
 # ── Tool 6: list_replays ────────────────────────────────────────────────────────
@@ -403,12 +429,16 @@ def list_replays(
     Returns: dict with system_index, bus_type, total_count, replays array
     Raises: BridgeOperationError on COM error
     """
+    pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         replays_collection = pba.Replays
+        count = replays_collection.Count
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplays", method="Count") from exc
 
+    try:
         replays_list = []
-        for i in range(replays_collection.Count):
+        for i in range(count):
             replay = replays_collection.Item(i)
             if replay:
                 state_raw = replay.State
@@ -438,11 +468,7 @@ def list_replays(
         }
 
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to list replays on system {system_index}, bus type {bus_type}. "
-            f"System or bus configuration may be invalid.",
-            exc,
-        )
+        raise map_com_error(exc, interface="IBnReplays", method="Item") from exc
 
 
 # ── Tool 7: remove_replay ───────────────────────────────────────────────────────
@@ -461,29 +487,17 @@ def remove_replay(
     Returns: dict with removed=True, replay_name
     Raises: BridgeOperationError on COM error
     """
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-        replays = pba.Replays
-
-        replay = replays.Item(replay_name)
-
         replay.Remove()
-
-        # Remove from cache
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        _replay_cache.pop(cache_key, None)
-
-        return {
-            "removed": True,
-            "replay_name": replay_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to remove replay '{replay_name}'. Ensure replay is stopped before removing.",
-            exc,
-        )
+        raise _unknown_replay_outcome(exc, "remove", method="Remove") from exc
+
+    return {
+        "removed": True,
+        "replay_name": replay_name,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 8: clear_all_replays ───────────────────────────────────────────────────
@@ -501,32 +515,25 @@ def clear_all_replays(
     Returns: dict with cleared=True, replays_removed count
     Raises: BridgeOperationError on COM error
     """
+    pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         replays = pba.Replays
-
         count = replays.Count
-        replays.Clear()
-
-        # Clear cache entries for this bus access
-        cache_key_prefix = (system_index, bus_type)
-        keys_to_remove = [k for k in _replay_cache.keys() if k[:2] == cache_key_prefix]
-        for k in keys_to_remove:
-            _replay_cache.pop(k, None)
-
-        return {
-            "cleared": True,
-            "replays_removed": count,
-            "system_index": system_index,
-            "bus_type": bus_type,
-            "timestamp_utc": _timestamp_utc(),
-        }
-
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to clear replays on system {system_index}, bus type {bus_type}. Ensure all replays are stopped.",
-            exc,
-        )
+        raise map_com_error(exc, interface="IBnReplays", method="Count") from exc
+
+    try:
+        replays.Clear()
+    except Exception as exc:
+        raise _unknown_replay_outcome(exc, "clear_all", interface="IBnReplays", method="Clear") from exc
+
+    return {
+        "cleared": True,
+        "replays_removed": count,
+        "system_index": system_index,
+        "bus_type": bus_type,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 9: set_replay_activated ────────────────────────────────────────────────
@@ -546,19 +553,13 @@ def set_replay_activated(
     Returns: dict with activated flag, replay_name, state, previous_activated
     Raises: BridgeOperationError on COM error
     """
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        # Retrieve cached replay
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        replay = _replay_cache.get(cache_key)
-
-        if replay is None:
-            pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-            replays = pba.Replays
-            replay = replays.Item(replay_name)
-            _replay_cache[cache_key] = replay
-
         previous_activated = bool(replay.Activated)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnReplay", method="Activated") from exc
 
+    try:
         # Set activation flag
         replay.Activated = activated
 
@@ -574,21 +575,7 @@ def set_replay_activated(
         }
 
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to set activation state on replay '{replay_name}'. "
-            f"Replay may not exist or may be running. "
-            f"Ensure replay is stopped before deactivating.",
-            exc,
-        )
-
-
-# ── Cache management ────────────────────────────────────────────────────────────
-
-
-def clear_cache() -> None:
-    """Clear all cached replay references. Called on shutdown."""
-    global _replay_cache
-    _replay_cache.clear()
+        raise _unknown_replay_outcome(exc, "activate", method="Activated") from exc
 
 
 # ── rename_replay ─────────────────────────────────────────────────────────────
@@ -604,26 +591,11 @@ def rename_replay(
     physical_bus_access_index: int = 0,
 ) -> dict[str, Any]:
     """Rename an existing replay."""
+    replay = _get_replay(app, replay_name, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     try:
-        cache_key = _cache_key(system_index, bus_type, replay_name)
-        replay = _replay_cache.get(cache_key)
-
-        if replay is None:
-            pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-            replays = pba.Replays
-            replay = replays.Item(replay_name)
-
         replay.Name = new_name
-
-        # Evict stale cache entry and cache under new name
-        _replay_cache.pop(cache_key, None)
-        new_key = _cache_key(system_index, bus_type, new_name)
-        _replay_cache[new_key] = replay
 
         return {"old_name": replay_name, "new_name": new_name}
 
     except Exception as exc:
-        raise BridgeOperationError(
-            f"Failed to rename replay '{replay_name}' to '{new_name}'.",
-            exc,
-        )
+        raise _unknown_replay_outcome(exc, "rename", method="Name") from exc

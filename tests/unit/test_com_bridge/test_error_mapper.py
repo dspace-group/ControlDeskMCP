@@ -6,9 +6,10 @@ from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import (
     BridgeConnectionError,
     BridgeOperationError,
+    BridgePreconditionError,
     BridgeUiBlockedError,
-    BridgeVersionError,
 )
+from controldesk_mcp.models.envelope_builder import build_envelope
 
 
 class _FakeComError(Exception):
@@ -57,16 +58,28 @@ class TestKnownHresults:
         assert result.error_code == "COM_SERVER_STOPPING"
         assert result.retryable is True
 
-    def test_disp_e_membernotfound_maps_to_version_mismatch(self) -> None:
+    def test_disp_e_membernotfound_is_not_reported_as_version_mismatch(self) -> None:
         result = map_com_error(_FakeComError(0x80020003))
-        assert isinstance(result, BridgeVersionError)
-        assert result.error_code == "COM_VERSION_MISMATCH"
+        assert isinstance(result, BridgeOperationError)
+        assert result.error_code == "COM_MEMBER_NOT_FOUND"
         assert result.retryable is False
+        assert build_envelope(result).category == "OPERATION"
 
-    def test_disp_e_unknownname_maps_to_version_mismatch(self) -> None:
+    def test_disp_e_unknownname_is_not_reported_as_version_mismatch(self) -> None:
         result = map_com_error(_FakeComError(0x80020006))
-        assert isinstance(result, BridgeVersionError)
-        assert result.error_code == "COM_VERSION_MISMATCH"
+        assert isinstance(result, BridgeOperationError)
+        assert result.error_code == "COM_UNKNOWN_NAME"
+
+    def test_type_library_load_failure_is_permanent_system_error(self) -> None:
+        result = map_com_error(
+            _FakeComError(0x80029C4A), interface="IXaMeasurementDataManagement", method="IsMeasuring"
+        )
+        assert isinstance(result, BridgeOperationError)
+        assert result.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+        assert result.retryable is False
+        envelope = build_envelope(result)
+        assert envelope.category == "SYSTEM"
+        assert (envelope.com_interface, envelope.com_method) == ("IXaMeasurementDataManagement", "IsMeasuring")
 
     def test_disp_e_exception_maps_to_operation_error(self) -> None:
         result = map_com_error(_FakeComError(0x80020009))
@@ -120,12 +133,12 @@ class TestFacilityFallback:
         assert result.retryable is True
         assert result.error_code == "COM_DISCONNECTED"
 
-    def test_facility_dispatch_unknown_hresult_maps_to_version_mismatch(self) -> None:
+    def test_facility_dispatch_unknown_hresult_maps_to_dispatch_error(self) -> None:
         # FACILITY_DISPATCH (facility=2): 0x80020000 base
         unknown_dispatch = 0x800200FF
         result = map_com_error(_FakeComError(unknown_dispatch))
-        assert isinstance(result, BridgeVersionError)
-        assert result.error_code == "COM_VERSION_MISMATCH"
+        assert isinstance(result, BridgeOperationError)
+        assert result.error_code == "COM_DISPATCH_ERROR"
 
 
 # ── Unknown / generic exceptions ──────────────────────────────────────────────
@@ -144,6 +157,11 @@ class TestUnknownExceptions:
         assert result.hresult is None
         assert result.error_code == "BRIDGE_UNKNOWN"
 
+    def test_non_com_exception_text_is_not_echoed(self) -> None:
+        result = map_com_error(ValueError(r"secret C:\Users\someone\value=42"))
+        assert "secret" not in str(result)
+        assert "ValueError" in str(result)
+
 
 # ── IErrorInfo description extraction ─────────────────────────────────────────
 
@@ -161,6 +179,15 @@ class TestIErrorInfoExtraction:
         result = map_com_error(exc)
         # Should not crash; message comes from the args
         assert isinstance(result, BridgeOperationError)
+
+    def test_online_mode_message_maps_to_precondition(self) -> None:
+        error_info = (None, None, "The device must be in online mode.", None, None)
+        exc = _FakeComError(0x80020009, "Exception occurred", error_info=error_info)
+        result = map_com_error(exc, interface="IXaVariableBase", method="ValueConverted")
+        assert isinstance(result, BridgePreconditionError)
+        assert result.error_code == "DEVICE_NOT_ONLINE"
+        assert build_envelope(result).category == "PRECONDITION"
+        assert "controldesk_measurement_start" in result.recovery_hint
 
 
 # ── Context parameters ────────────────────────────────────────────────────────

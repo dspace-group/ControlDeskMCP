@@ -7,7 +7,7 @@ Tools implemented (domain: bus logging):
     bus_logger_configure     — Configure logger settings (file, duration, format, rolling)
     bus_logger_manage        — Lifecycle operations: start, stop, get_state, list
 
-  ADD_ON lazy (access via bus_logging_discover):
+  Additional operations (optional catalog: bus_logging_discover):
     GROUP: LOGGER_ADMIN
       bus_logger_admin_manage — Admin operations: remove, clear_all, set_activated, rename
     GROUP: FILTER_MANAGEMENT
@@ -16,7 +16,7 @@ Tools implemented (domain: bus logging):
       bus_filter_manage      — Lifecycle operations: start, stop, list, remove
 
   META / Discovery:
-    bus_logging_discover     — Returns a catalogue of all lazy add-on tools and their actions
+    bus_logging_discover     — Returns an optional catalogue of bus logging tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_logging_service.
@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_logging import (
     BusFilterConfigureInput,
@@ -119,14 +118,14 @@ async def bus_logger_create(
     description=(
         "Configures all logger settings including output file path, logging duration, "
         + "format options, and file rolling behavior. "
-        + "Must be called BEFORE bus_logger_start. "
+        + "Must be called BEFORE bus_logger_manage(action='start'). "
         + "The logger will write frames to the specified output file "
         + "in either ASC (ASCII) or BLF (Binary Log Format). "
         + "Configuration options include file path and overwrite, duration, "
         + "format options (time axis, bus statistics, continuous ring logging), "
         + "and file rolling (automatic rollover by time or size)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logger_configure(
@@ -145,13 +144,13 @@ async def bus_logger_configure(
         "Manages bus logger lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start logging (requires logger_name). "
-        "Do not call 'start' if the logger is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the logger is already running. Repeated calls are not "
+        "guaranteed safe; query bus_logger_query(action='get_state') before retrying. "
         "'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). "
-        "Use bus_logging_discover to query state or list loggers (bus_logger_query) "
-        "and for admin operations (remove, clear_all, set_activated, rename)."
+        "Use bus_logger_query to query state or list loggers and bus_logger_admin_manage "
+        "for admin operations (remove, clear_all, set_activated, rename)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logger_manage(
@@ -196,7 +195,7 @@ async def bus_logger_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_logging_discover
+# Additional tools; see bus_logging_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LOGGER_QUERY ────────────────────────────────────────────────────────────
@@ -212,7 +211,7 @@ async def bus_logger_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires logger_name); "
         "'list' — enumerate all loggers on a physical bus access with pagination. "
-        "Use bus_logging_discover to activate this tool."
+        "Use bus_logging_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -392,7 +391,7 @@ async def bus_filter_create(params: BusFilterCreateInput) -> BusFilterCreateResu
         + "Filters can include or exclude specific message IDs or ID ranges "
         + "based on an acceptance mask."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),
 )
 async def bus_filter_configure(
@@ -485,7 +484,7 @@ async def bus_filter_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 8 — bus_logging_discover ────────────────────────────────────────────
@@ -496,7 +495,7 @@ async def bus_filter_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available bus logging operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "bus logger admin operations (remove, clear_all, set_activated, rename) "
         "or bus message filters. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
@@ -505,10 +504,6 @@ async def bus_filter_manage(
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
 )
 async def bus_logging_discover(ctx: Context) -> BusLoggingDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.BUS_LOGGING, ctx)
     return BusLoggingDiscoverResult(
         tools=[
             ToolActionEntry(
@@ -534,18 +529,16 @@ async def bus_logging_discover(ctx: Context) -> BusLoggingDiscoverResult:
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_create",
                 purpose="Create a new message filter on a physical bus access.",
-                actions=["create"],
-                required_params_per_action={
-                    "create": ["filter_name", "system_index", "bus_type"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["filter_name", "system_index", "bus_type"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_configure",
                 purpose="Configure filter rules (pass/block mode and message ID/mask criteria).",
-                actions=["configure"],
-                required_params_per_action={
-                    "configure": ["filter_name", "system_index", "bus_type"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["filter_name", "system_index", "bus_type"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_manage",

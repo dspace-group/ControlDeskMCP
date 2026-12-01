@@ -38,8 +38,10 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
+from controldesk_mcp.com_bridge.domains.platform_com import _read_connection_state
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 
 def _utc_now() -> str:
@@ -47,25 +49,17 @@ def _utc_now() -> str:
 
 
 # ── Protocol / PhysicalConnection integer maps ────────────────────────────────
-# Source: ControlDesk COM Enums — ECUDiagnosticsProtocol / ECUDiagnosticsPhysicalConnection
-# Note: Verify exact integer values against dspace.com.Enums at runtime.
-# Values derived from demo script enum usage patterns.
-
-_PROTOCOL_INT_CANDIDATES: dict[str, tuple[int, ...]] = {
-    # Additional fallback values keep compatibility with potential variants.
-    "ISO_14229_UDS": (2, 0),
-    "KWP2000": (1,),
-    # ISO 14230 (K-Line) is commonly represented by the same enum value as KWP2000.
-    "ISO_14230": (1, 3),
+# Source: ControlDesk 2026-A Automation API enum references.
+_PROTOCOL_INT: dict[str, int] = {
+    "ISO_14229_UDS": 2,
+    "KWP2000": 1,
+    "ISO_14230": 1,
 }
 
 _PHYSICAL_CONNECTION_INT: dict[str, int] = {
-    "CAN": 0,
-    "LIN": 1,
-    "Ethernet": 2,
-    "FlexRay": 3,
-    "K_Line": 4,
-    "DoIP": 5,
+    "CAN": 1,
+    "K_Line": 2,
+    "Ethernet": 4,
 }
 
 # Diagnostic2 platform type integer (from _PLATFORM_TYPE_INT in platform_com.py)
@@ -83,7 +77,7 @@ def _get_platform(app: Any, platform_name: str) -> Any:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment.",
             error_code="BRIDGE_DIAG_PLATFORM_NOT_FOUND",
-            recovery_hint="Call platform_list to enumerate valid platform names.",
+            recovery_hint="Call platform_query(action='list') to enumerate valid platform names.",
         ) from exc
 
 
@@ -157,6 +151,62 @@ def _get_logical_link_selection(plat: Any, platform_name: str) -> Any:
         ) from exc
 
 
+def _require_disconnected_platform(plat: Any, platform_name: str) -> None:
+    if _read_connection_state(plat, platform_name) != "Disconnected":
+        raise BridgePreconditionError(
+            f"Diagnostic platform '{platform_name}' must be disconnected before selecting or configuring a link.",
+            error_code="BRIDGE_DIAG_PLATFORM_CONNECTED",
+            recovery_hint=(
+                "Stop measurement and calibration, then explicitly disconnect the diagnostic platform before retrying."
+            ),
+        )
+
+
+def _read_selection_state(obj: Any, interface: str) -> bool:
+    try:
+        selected = obj.IsSelected
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method="IsSelected") from exc
+    if isinstance(selected, bool):
+        return selected
+    if type(selected) is int and selected in (0, 1, -1):
+        return selected != 0
+    error = BridgeOperationError(
+        "Cannot determine the diagnostic selection state; IsSelected did not return a Boolean.",
+        error_code="DIAG_SELECTION_STATE_UNKNOWN",
+        recovery_hint="Inspect the selection in ControlDesk before performing dependent operations.",
+    )
+    error.com_interface, error.com_method = interface, "IsSelected"
+    raise error
+
+
+def _prepare_diagnostic_method(obj: Any, interface: str, method: str) -> None:
+    try:
+        prepare_dispatch_method(obj, method)
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=method) from exc
+
+
+def _unknown_diagnostic_mutation_outcome(
+    exc: Exception,
+    *,
+    operation: str,
+    error_code: str,
+    interface: str,
+    method: str,
+    recovery_hint: str,
+) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface=interface, method=method)
+    error = BridgeOperationError(
+        f"{operation} did not complete with a confirmed result: {mapped}",
+        error_code=error_code,
+        recovery_hint=recovery_hint,
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
 # ── add_odx_files_from_directory ──────────────────────────────────────────────
 
 
@@ -169,53 +219,135 @@ def add_odx_files_from_directory(
 ) -> dict[str, Any]:
     """Add all ODX files from *directory_path* to the active diagnostics database.
 
-    Also suppresses UI dialogs via GeneralSettings.DisplayStatusInformation = False
-    (required for automation to prevent blocking dialogs).
+    Temporarily suppresses UI dialogs and restores the original setting afterward.
 
-    Returns a dict with keys: platform_name, directory_path, db_name, optimized, timestamp.
+    Returns a dict with keys: platform_name, directory_path, db_name, optimized,
+    timestamp, and warnings.
     """
     plat = _require_diagnostic_platform(app, platform_name)
 
-    # Suppress blocking UI dialogs during automation.
     try:
-        plat.GeneralSettings.DisplayStatusInformation = False
-    except Exception:  # noqa: BLE001
-        pass  # Best-effort; continue if not supported
+        general_settings = plat.GeneralSettings
+        original_display_status_information = general_settings.DisplayStatusInformation
+    except Exception as exc:
+        raise map_com_error(
+            exc,
+            interface="IXaExperimentPlatform.GeneralSettings",
+            method="DisplayStatusInformation",
+        ) from exc
+    if not isinstance(original_display_status_information, bool):
+        raise BridgePreconditionError(
+            "Could not safely preserve GeneralSettings.DisplayStatusInformation; its current value is not Boolean.",
+            error_code="BRIDGE_DIAG_STATUS_SETTING_UNKNOWN",
+            recovery_hint="Verify the Diagnostic2 platform setting manually before retrying ODX setup.",
+        )
 
+    operation_error: BridgeError | None = None
+    restore_error: BridgeError | None = None
+    mutation_started = False
+    result: dict[str, Any] | None = None
     try:
+        general_settings.DisplayStatusInformation = False
         db = _get_active_db(plat, platform_name)
-        db.DatabaseFiles.AddFilesFromDirectory(directory_path)
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsDatabaseFiles", method="AddFilesFromDirectory") from exc
-
-    if db_name:
         try:
-            db.Name = db_name
+            files = db.DatabaseFiles
         except Exception as exc:
-            raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Name") from exc
+            raise map_com_error(exc, interface="IPmECUDiagnostics2Database", method="DatabaseFiles") from exc
+        _prepare_diagnostic_method(files, "IPmECUDiagnostics2DatabaseFiles", "AddFilesFromDirectory")
+        _prepare_diagnostic_method(db, "IPmECUDiagnostics2Database", "Update")
 
-    try:
-        db.OptimizeDatabaseEnabled = optimize
-        db.Update()
+        mutation_started = True
+        try:
+            files.AddFilesFromDirectory(directory_path)
+        except Exception as exc:
+            raise map_com_error(
+                exc,
+                interface="IPmECUDiagnostics2DatabaseFiles",
+                method="AddFilesFromDirectory",
+            ) from exc
+
+        if db_name:
+            try:
+                db.Name = db_name
+            except Exception as exc:
+                raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Name") from exc
+
+        try:
+            db.OptimizeDatabaseEnabled = optimize
+        except Exception as exc:
+            raise map_com_error(exc, interface="IPmECUDiagnostics2Database", method="OptimizeDatabaseEnabled") from exc
+        try:
+            db.Update()
+        except Exception as exc:
+            raise map_com_error(exc, interface="IPmECUDiagnostics2Database", method="Update") from exc
+
+        warnings = ["ControlDesk does not report the number of files added by this import."]
+        try:
+            database_file_count = int(files.Count)
+            if database_file_count < 0:
+                raise ValueError(f"Invalid database file count: {database_file_count}")
+        except Exception as exc:
+            database_file_count = None
+            mapped = map_com_error(exc, interface="IPmECUDiagnostics2DatabaseFiles", method="Count")
+            warnings.append(f"The total database file count could not be read ({mapped.error_code}).")
+
+        result = {
+            "platform_name": platform_name,
+            "directory_path": directory_path,
+            "db_name": db_name or "",
+            "files_added": None,
+            "database_file_count": database_file_count,
+            "optimized": optimize,
+            "timestamp": _utc_now(),
+            "warnings": warnings,
+        }
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsDatabase", method="Update") from exc
+        operation_error = exc if isinstance(exc, BridgeError) else map_com_error(exc)
+    finally:
+        try:
+            general_settings.DisplayStatusInformation = original_display_status_information
+        except Exception as exc:
+            restore_error = map_com_error(
+                exc,
+                interface="IXaExperimentPlatform.GeneralSettings",
+                method="DisplayStatusInformation",
+            )
 
-    # Count files after loading
-    try:
-        files_added = int(db.DatabaseFiles.Count)
-    except Exception:  # noqa: BLE001
-        files_added = -1
+    if operation_error is not None:
+        failure_message = str(operation_error)
+        operation_error.retryable = operation_error.retryable and not mutation_started and restore_error is None
+        if restore_error is not None:
+            failure_message += (
+                f" Restoring the original DisplayStatusInformation setting also failed "
+                f"({restore_error.error_code}): {restore_error}."
+            )
+        operation_error.args = (failure_message,)
+        if mutation_started:
+            operation_error.recovery_hint = (
+                "Check the loaded ODX file list before retrying because the database may have changed."
+            )
+        else:
+            operation_error.recovery_hint = "ODX import was not started; verify the platform setting before retrying."
+        operation_error.recovery_hint += (
+            " Verify GeneralSettings.DisplayStatusInformation is restored to its original value."
+        )
+        if restore_error is not None:
+            operation_error.recovery_hint += " The setting may still be False; restore it manually before continuing."
+        raise operation_error
 
-    return {
-        "platform_name": platform_name,
-        "directory_path": directory_path,
-        "db_name": db_name or "",
-        "files_added": files_added,
-        "optimized": optimize,
-        "timestamp": _utc_now(),
-    }
+    if result is None:
+        raise BridgeError(
+            "ODX setup completed without a result.",
+            error_code="ECU_DIAG_SETUP_RESULT_MISSING",
+            retryable=False,
+            recovery_hint="Query the ODX file list and verify the platform setting before retrying.",
+        )
+    if restore_error is not None:
+        result["warnings"].append(
+            "ODX files were added, but restoring GeneralSettings.DisplayStatusInformation failed "
+            f"({restore_error.error_code}); the setting may remain False. Restore it manually."
+        )
+    return result
 
 
 # ── add_odx_file ──────────────────────────────────────────────────────────────
@@ -227,15 +359,30 @@ def add_odx_file(app: Any, platform_name: str, file_path: str) -> dict[str, Any]
     Returns a dict with keys: platform_name, file_path, timestamp.
     """
     plat = _require_diagnostic_platform(app, platform_name)
+    db = _get_active_db(plat, platform_name)
 
     try:
-        db = _get_active_db(plat, platform_name)
-        db.DatabaseFiles.Add(file_path)
-        db.Update()
-    except BridgePreconditionError:
-        raise
+        files = db.DatabaseFiles
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsDatabaseFiles", method="Add") from exc
+        raise map_com_error(exc, interface="IPmECUDiagnostics2Database", method="DatabaseFiles") from exc
+    _prepare_diagnostic_method(files, "IPmECUDiagnostics2DatabaseFiles", "Add")
+    _prepare_diagnostic_method(db, "IPmECUDiagnostics2Database", "Update")
+
+    interface = "IPmECUDiagnostics2DatabaseFiles"
+    method = "Add"
+    try:
+        files.Add(file_path)
+        interface, method = "IPmECUDiagnostics2Database", "Update"
+        db.Update()
+    except Exception as exc:
+        raise _unknown_diagnostic_mutation_outcome(
+            exc,
+            operation="ODX file import",
+            error_code="DIAG_ODX_FILE_OUTCOME_UNKNOWN",
+            interface=interface,
+            method=method,
+            recovery_hint="The database may have changed. Inspect its files and activation state before retrying.",
+        ) from exc
 
     return {
         "platform_name": platform_name,
@@ -248,7 +395,7 @@ def add_odx_file(app: Any, platform_name: str, file_path: str) -> dict[str, Any]
 
 
 def list_odx_files(app: Any, platform_name: str) -> dict[str, Any]:
-    """Return a list of file paths currently loaded in the active diagnostics database.
+    """Return the recorded source paths of files in the active diagnostics database.
 
     Returns a dict with keys: platform_name, files (list[str]), count.
     """
@@ -265,13 +412,21 @@ def list_odx_files(app: Any, platform_name: str) -> dict[str, Any]:
     for i in range(count):
         try:
             item = db_files.Item(i)
-            # DatabaseFiles.Item may return a string or a COM object with a Path property
-            try:
-                files.append(str(item.Path))
-            except Exception:  # noqa: BLE001
-                files.append(str(item))
         except Exception as exc:
             raise map_com_error(exc, interface="IXaECUDiagnosticsDatabaseFiles", method="Item") from exc
+        try:
+            path = item if isinstance(item, str) else item.SourcePath
+        except Exception as exc:
+            raise map_com_error(exc, interface="IPmECUDiagnostics2DatabaseFile", method="SourcePath") from exc
+        if not isinstance(path, str) or not path:
+            error = BridgeOperationError(
+                f"ODX database file {i} has no readable source path.",
+                error_code="DIAG_DATABASE_FILE_SOURCE_PATH_INVALID",
+                recovery_hint="Inspect the file's source path in the ControlDesk diagnostics database.",
+            )
+            error.com_interface, error.com_method = "IPmECUDiagnostics2DatabaseFile", "SourcePath"
+            raise error
+        files.append(path)
 
     return {
         "platform_name": platform_name,
@@ -311,18 +466,12 @@ def list_vehicles(app: Any, platform_name: str) -> dict[str, Any]:
             except Exception:  # noqa: BLE001
                 return default
 
-        def _safe_bool(attr: str) -> bool:
-            try:
-                return bool(getattr(v, attr))
-            except Exception:  # noqa: BLE001
-                return False
-
         vehicles.append(
             {
                 "short_name": _safe("ShortName"),
                 "long_name": _safe("LongName"),
                 "description": _safe("Description"),
-                "is_selected": _safe_bool("IsSelected"),
+                "is_selected": _read_selection_state(v, "IPmECUDiagnostics2Vehicle"),
             }
         )
 
@@ -355,11 +504,25 @@ def select_vehicle(app: Any, platform_name: str, vehicle_name: str) -> dict[str,
             ),
         ) from exc
 
+    _prepare_diagnostic_method(vehicle, "IPmECUDiagnostics2Vehicle", "Select")
+    _prepare_diagnostic_method(db, "IPmECUDiagnostics2Database", "Update")
+
+    interface, method = "IPmECUDiagnostics2Vehicle", "Select"
     try:
         vehicle.Select()
+        interface, method = "IPmECUDiagnostics2Database", "Update"
         db.Update()
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsVehicle", method="Select") from exc
+        raise _unknown_diagnostic_mutation_outcome(
+            exc,
+            operation="Vehicle selection",
+            error_code="DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN",
+            interface=interface,
+            method=method,
+            recovery_hint=(
+                "The vehicle or database state may have changed. Inspect them in ControlDesk before retrying."
+            ),
+        ) from exc
 
     return {
         "platform_name": platform_name,
@@ -401,19 +564,13 @@ def list_logical_links(app: Any, platform_name: str) -> dict[str, Any]:
             except Exception:  # noqa: BLE001
                 return default
 
-        def _safe_bool(attr: str) -> bool:
-            try:
-                return bool(getattr(lnk, attr))
-            except Exception:  # noqa: BLE001
-                return False
-
         links.append(
             {
                 "short_name": _safe("ShortName"),
                 "long_name": _safe("LongName"),
                 "display_name": _safe("DisplayName"),
                 "description": _safe("Description"),
-                "is_selected": _safe_bool("IsSelected"),
+                "is_selected": _read_selection_state(lnk, "IPmECUDiagnostics2LogicalLink"),
             }
         )
 
@@ -433,6 +590,7 @@ def select_logical_link(app: Any, platform_name: str, link_name: str) -> dict[st
     Returns a dict with keys: platform_name, link_name, timestamp.
     """
     plat = _require_diagnostic_platform(app, platform_name)
+    _require_disconnected_platform(plat, platform_name)
     lls = _get_logical_link_selection(plat, platform_name)
 
     try:
@@ -447,15 +605,25 @@ def select_logical_link(app: Any, platform_name: str, link_name: str) -> dict[st
             ),
         ) from exc
 
+    _prepare_diagnostic_method(lnk, "IPmECUDiagnostics2LogicalLink", "Select")
+    _prepare_diagnostic_method(lls, "IPmECUDiagnostics2LogicalLinkSelection", "Update")
+
+    interface, method = "IPmECUDiagnostics2LogicalLink", "Select"
     try:
         lnk.Select()
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLink", method="Select") from exc
-
-    try:
+        interface, method = "IPmECUDiagnostics2LogicalLinkSelection", "Update"
         lls.Update()
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLinkSelection", method="Update") from exc
+        raise _unknown_diagnostic_mutation_outcome(
+            exc,
+            operation="Logical link selection",
+            error_code="DIAG_LINK_SELECTION_OUTCOME_UNKNOWN",
+            interface=interface,
+            method=method,
+            recovery_hint=(
+                "The link selection may have changed. Inspect its configuration in ControlDesk before retrying."
+            ),
+        ) from exc
 
     return {
         "platform_name": platform_name,
@@ -467,6 +635,31 @@ def select_logical_link(app: Any, platform_name: str, link_name: str) -> dict[st
 # ── configure_logical_link ────────────────────────────────────────────────────
 
 
+def validate_logical_link_configuration(
+    protocol: str,
+    physical_connection: str,
+) -> tuple[int, int]:
+    """Validate configuration inputs without accessing ControlDesk."""
+    protocol_int = _PROTOCOL_INT.get(protocol)
+    if protocol_int is None:
+        raise BridgePreconditionError(
+            f"Unknown protocol '{protocol}'. Valid values: {list(_PROTOCOL_INT.keys())}",
+            error_code="BRIDGE_DIAG_INVALID_PROTOCOL",
+            recovery_hint=f"Use one of: {list(_PROTOCOL_INT.keys())}",
+        )
+
+    phys_int = _PHYSICAL_CONNECTION_INT.get(physical_connection)
+    if phys_int is None:
+        raise BridgePreconditionError(
+            f"Unsupported physical connection '{physical_connection}'. "
+            f"Valid values: {list(_PHYSICAL_CONNECTION_INT.keys())}",
+            error_code="BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION",
+            recovery_hint=f"Use one of: {list(_PHYSICAL_CONNECTION_INT.keys())}",
+        )
+
+    return protocol_int, phys_int
+
+
 def configure_logical_link(
     app: Any,
     platform_name: str,
@@ -474,31 +667,10 @@ def configure_logical_link(
     protocol: str,
     physical_connection: str,
 ) -> dict[str, Any]:
-    """Set protocol and physical connection on a logical link and call Update().
-
-    *protocol* must be a key in ``_PROTOCOL_INT_CANDIDATES``.
-    *physical_connection* must be a key in ``_PHYSICAL_CONNECTION_INT``.
-
-    Returns a dict with keys: platform_name, link_name, protocol, physical_connection, timestamp.
-    """
-    protocol_candidates = _PROTOCOL_INT_CANDIDATES.get(protocol)
-    if protocol_candidates is None:
-        raise BridgePreconditionError(
-            f"Unknown protocol '{protocol}'. Valid values: {list(_PROTOCOL_INT_CANDIDATES.keys())}",
-            error_code="BRIDGE_DIAG_INVALID_PROTOCOL",
-            recovery_hint=f"Use one of: {list(_PROTOCOL_INT_CANDIDATES.keys())}",
-        )
-
-    phys_int = _PHYSICAL_CONNECTION_INT.get(physical_connection)
-    if phys_int is None:
-        raise BridgePreconditionError(
-            f"Unknown physical connection '{physical_connection}'. "
-            f"Valid values: {list(_PHYSICAL_CONNECTION_INT.keys())}",
-            error_code="BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION",
-            recovery_hint=f"Use one of: {list(_PHYSICAL_CONNECTION_INT.keys())}",
-        )
-
+    """Set protocol and physical connection on a logical link and call Update()."""
+    protocol_int, phys_int = validate_logical_link_configuration(protocol, physical_connection)
     plat = _require_diagnostic_platform(app, platform_name)
+    _require_disconnected_platform(plat, platform_name)
     lls = _get_logical_link_selection(plat, platform_name)
 
     try:
@@ -513,37 +685,32 @@ def configure_logical_link(
             ),
         ) from exc
 
-    # Ensure the target link is selected before mutating configuration.
+    _prepare_diagnostic_method(lnk, "IPmECUDiagnostics2LogicalLink", "Select")
+    _prepare_diagnostic_method(lls, "IPmECUDiagnostics2LogicalLinkSelection", "Update")
+
+    method = "Select"
+    interface = "IPmECUDiagnostics2LogicalLink"
     try:
         lnk.Select()
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLink", method="Select") from exc
-
-    last_protocol_error: Exception | None = None
-    for protocol_int in protocol_candidates:
-        try:
-            lnk.Protocol = protocol_int
-            last_protocol_error = None
-            break
-        except Exception as exc:  # noqa: BLE001
-            last_protocol_error = exc
-
-    if last_protocol_error is not None:
-        raise map_com_error(
-            last_protocol_error,
-            interface="IXaECUDiagnosticsLogicalLink",
-            method="Protocol",
-        ) from last_protocol_error
-
-    try:
+        method = "Protocol"
+        lnk.Protocol = protocol_int
+        method = "PhysicalConnection"
         lnk.PhysicalConnection = phys_int
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLink", method="PhysicalConnection") from exc
-
-    try:
+        interface = "IPmECUDiagnostics2LogicalLinkSelection"
+        method = "Update"
         lls.Update()
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLinkSelection", method="Update") from exc
+        raise _unknown_diagnostic_mutation_outcome(
+            exc,
+            operation="Logical link configuration",
+            error_code="DIAG_LINK_CONFIGURATION_OUTCOME_UNKNOWN",
+            interface=interface,
+            method=method,
+            recovery_hint=(
+                "The link selection or configuration may have changed. Check the logical link's selection, "
+                "protocol, and physical connection in ControlDesk before retrying."
+            ),
+        ) from exc
 
     return {
         "platform_name": platform_name,
@@ -672,20 +839,31 @@ def select_interface_channel(
         ) from exc
 
     try:
-        iface.Channels.Item(channel_index).Select()
+        channel = iface.Channels.Item(channel_index)
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsChannel", method="Select") from exc
+        raise map_com_error(exc, interface="IPmCANInterface or IPmKLineInterface", method="Channels.Item") from exc
+    _prepare_diagnostic_method(channel, "IPmCANChannel or IPmKLineChannel", "Select")
+    _prepare_diagnostic_method(lls, "IPmECUDiagnostics2LogicalLinkSelection", "Update")
 
-    # Suppress variable description generation during automation
+    interface, method = "IPmCANChannel or IPmKLineChannel", "Select"
     try:
+        channel.Select()
+        interface, method = "IPmECUDiagnostics2LogicalLinkSelection", "CreateVariableDescriptionForSelectedLogicalLinks"
         lls.CreateVariableDescriptionForSelectedLogicalLinks = False
-    except Exception:  # noqa: BLE001
-        pass  # Best-effort
-
-    try:
+        method = "Update"
         lls.Update()
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaECUDiagnosticsLogicalLinkSelection", method="Update") from exc
+        raise _unknown_diagnostic_mutation_outcome(
+            exc,
+            operation="Interface selection",
+            error_code="DIAG_INTERFACE_SELECTION_OUTCOME_UNKNOWN",
+            interface=interface,
+            method=method,
+            recovery_hint=(
+                "The channel selection or variable-description setting may have changed. "
+                "Inspect them in ControlDesk before retrying."
+            ),
+        ) from exc
 
     return {
         "platform_name": platform_name,

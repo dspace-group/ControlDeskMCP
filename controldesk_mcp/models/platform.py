@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -157,7 +157,7 @@ class AutomationAPIVersion(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class PlatformListInput(BaseModel):
+class PlatformListInput(ToolInput):
     """Input for platform_list."""
 
     limit: int = Field(
@@ -173,7 +173,7 @@ class PlatformListInput(BaseModel):
     )
 
 
-class PlatformListRegisteredHardwareInput(BaseModel):
+class PlatformListRegisteredHardwareInput(ToolInput):
     """Input for platform_list_registered_hardware."""
 
     limit: int = Field(
@@ -189,61 +189,63 @@ class PlatformListRegisteredHardwareInput(BaseModel):
     )
 
 
-class PlatformGetInfoInput(BaseModel):
+class PlatformGetInfoInput(ToolInput):
     """Input for platform_get_info."""
 
     platform_name: str = Field(
         description="Name of the platform to query (e.g., 'XCP', 'SCALEXIO_1'). "
-        "Use platform_list to enumerate valid names.",
+        "Use platform_query(action='list') to enumerate valid names.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
 
-class PlatformAddInput(BaseModel):
+class PlatformAddInput(ToolInput):
     """Input for platform_add."""
 
     platform_type: PlatformType = Field(
         description=(
             "Type of platform to add to the active experiment. "
-            "Device types (added directly via platform_add): "
+            "Device types (added directly via platform_manage(action='add')): "
             "CANMonitoring, EthernetMonitoring, LINMonitoring, FlexRayMonitoring "
             "(Bus Devices); "
             "GNSS (GPS Device); "
             "Diagnostic2 (Diagnostics); "
             "XCPonCAN, XCPonEthernet, CCP, GSI2 (Measurement & Calibration). "
-            "Also use platform_add for: DS1104 (direct-add hardware) and local VEOS "
+            "Also use platform_manage(action='add') for: DS1104 (direct-add hardware) and local VEOS "
             "(Virtual ECU OS running on the same host as ControlDesk). "
             "For IP-addressable hardware (SCALEXIO, DS1202, DS1203, DS1403, MABX), "
-            "use platform_register_hardware + platform_activate_registered instead. "
+            "use platform_hardware_manage(action='register_hardware') + platform_manage(action='activate_registered') "
+            "instead. "
             "For remote VEOS (VEOS on a different host), also use register + activate. "
-            "APIVersion2 prerequisite: call platform_set_api_version('APIVersion2') before adding "
+            "APIVersion2 prerequisite: call platform_manage(action='set_api_version', version='APIVersion2') "
+            "before adding "
             "XCPonEthernet platforms."
         ),
         examples=["XCPonCAN", "CANMonitoring", "Diagnostic2", "VEOS"],
     )
 
 
-class PlatformAddRegisteredInput(BaseModel):
+class PlatformAddRegisteredInput(ToolInput):
     """Input for platform_add_registered."""
 
     unique_name: str = Field(
-        description="The unique platform name returned by platform_register_hardware "
+        description="The unique platform name returned by platform_hardware_manage(action='register_hardware') "
         "(e.g., 'SCALEXIO_192.168.140.110'). Do not construct this manually.",
         examples=["SCALEXIO_192.168.140.110", "MABX_192.168.140.200"],
     )
 
 
-class PlatformRemoveInput(BaseModel):
+class PlatformRemoveInput(ToolInput):
     """Input for platform_remove."""
 
     platform_name: str = Field(
         description="Name of the platform to remove (e.g., 'XCP'). "
-        "Use platform_list to verify the name. Platform must be disconnected first.",
+        "Use platform_query(action='list') to verify the name. Platform must be disconnected first.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
 
-class PlatformRegisterHardwareInput(BaseModel):
+class PlatformRegisterHardwareInput(ToolInput):
     """Input for platform_register_hardware."""
 
     platform_type: PlatformType = Field(
@@ -251,12 +253,13 @@ class PlatformRegisterHardwareInput(BaseModel):
             "Hardware type to register. "
             "IP-addressable types (use ip_address): SCALEXIO, DS1202, DS1203, DS1403, MABX. "
             "VEOS: for remote VEOS (running on a different host) provide ip_address; "
-            "for local VEOS use platform_add directly instead. "
+            "for local VEOS use platform_manage(action='add') directly instead. "
             "XILAPIMAPort: registration requires a config file path via the "
             "ControlDesk Register Platform dialog — use the ControlDesk UI for this type. "
             "Device types (CANMonitoring, EthernetMonitoring, LINMonitoring, "
             "FlexRayMonitoring, GNSS, Diagnostic2, XCPonCAN, XCPonEthernet, CCP, GSI2) "
-            "and DS1104 are added via platform_add — do NOT use platform_register_hardware."
+            "and DS1104 are added via platform_manage(action='add') — do NOT use "
+            "platform_hardware_manage(action='register_hardware')."
         ),
         examples=["SCALEXIO", "MABX", "DS1202", "VEOS"],
     )
@@ -271,7 +274,7 @@ class PlatformRegisterHardwareInput(BaseModel):
     )
 
 
-class PlatformClearRegisteredInput(BaseModel):
+class PlatformClearRegisteredInput(ToolInput):
     """Input for platform_clear_registered."""
 
     confirm: bool = Field(
@@ -284,17 +287,16 @@ class PlatformClearRegisteredInput(BaseModel):
     force_driver_reset: bool = Field(
         default=False,
         description=(
-            "When true, forces a driver reset in addition to clearing registered platforms. "
-            "Use true when recovering from a hung or stale hardware state "
-            "(e.g., after a crash or failed connection). "
-            "Equivalent to ClearSystem(True) in the COM API. "
-            "Default is false (safe/non-destructive clear)."
+            "Both values delete all registered platforms and clear the device driver. "
+            "When true, the driver is reset even if other applications are connected to it; "
+            "when false (the default), the operation fails if other applications are connected. "
+            "Equivalent to ClearSystem(force_driver_reset) in the COM API."
         ),
         examples=[False, True],
     )
 
 
-class PlatformRefreshConfigurationInput(BaseModel):
+class PlatformRefreshConfigurationInput(ToolInput):
     """Input for platform_refresh_configuration."""
 
     # No parameters — the COM method takes no arguments.
@@ -302,27 +304,29 @@ class PlatformRefreshConfigurationInput(BaseModel):
     pass
 
 
-class PlatformRefreshInterfaceConnectionsInput(BaseModel):
+class PlatformRefreshInterfaceConnectionsInput(ToolInput):
     """Input for platform_refresh_interface_connections."""
 
     force_driver_reset: bool = Field(
-        default=True,
+        default=False,
         description=(
-            "When true, forces a driver reset as part of the interface refresh. "
-            "This resets the hardware interface drivers and re-enumerates all connections. "
-            "Use true (the default) to fully recover after a hardware unplug/replug or "
-            "after a failed connect attempt. "
-            "Use false for a lighter refresh that re-enumerates without resetting drivers."
+            "Both values delete all registered platforms, clear the device driver, and then register "
+            "the platforms from the configuration again. When true, the driver is reset even if other "
+            "applications are connected to it; when false (the default), the operation fails if other "
+            "applications are connected."
         ),
-        examples=[True, False],
+        examples=[False, True],
     )
 
 
-class PlatformSetEnabledInput(BaseModel):
+class PlatformSetEnabledInput(ToolInput):
     """Input for platform_set_enabled."""
 
     platform_name: str = Field(
-        description=("Name of the platform to enable or disable. Use platform_list to enumerate valid platform names."),
+        description=(
+            "Name of the platform to enable or disable. Use platform_query(action='list') to enumerate valid platform "
+            "names."
+        ),
         examples=["XCP", "SCALEXIO_1"],
     )
     enabled: bool = Field(
@@ -338,7 +342,7 @@ class PlatformSetEnabledInput(BaseModel):
     )
 
 
-class PlatformAddVariableDescriptionInput(BaseModel):
+class PlatformAddVariableDescriptionInput(ToolInput):
     """Input for platform_add_variable_description."""
 
     platform_name: str = Field(
@@ -368,7 +372,7 @@ class PlatformAddVariableDescriptionInput(BaseModel):
     )
 
 
-class PlatformConfigureCalibrationBehaviorInput(BaseModel):
+class PlatformConfigureCalibrationBehaviorInput(ToolInput):
     """Input for platform_configure_calibration_behavior."""
 
     platform_name: str = Field(
@@ -403,18 +407,18 @@ class PlatformConfigureCalibrationBehaviorInput(BaseModel):
     )
 
 
-class PlatformSetApiVersionInput(BaseModel):
+class PlatformSetApiVersionInput(ToolInput):
     """Input for platform_set_api_version."""
 
     version: AutomationAPIVersion = Field(
         description="APIVersion1 (default, all platforms except XCPonEthernet) or "
         "APIVersion2 (required for XCPonEthernet). "
-        "Must be called before platform_add(type='XCPonEthernet').",
+        "Must be called before platform_manage(action='add', platform_type='XCPonEthernet').",
         examples=["APIVersion2", "APIVersion1"],
     )
 
 
-class PlatformConfigureTransportInput(BaseModel):
+class PlatformConfigureTransportInput(ToolInput):
     """Input for platform_configure_transport."""
 
     platform_name: str = Field(
@@ -446,7 +450,7 @@ class PlatformConfigureTransportInput(BaseModel):
     )
 
 
-class PlatformListInterfacesInput(BaseModel):
+class PlatformListInterfacesInput(ToolInput):
     """Input for platform_list_interfaces."""
 
     platform_name: str = Field(
@@ -455,13 +459,13 @@ class PlatformListInterfacesInput(BaseModel):
             "Applies to platforms with CAN-bus interface selection: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP. "
             "EthernetMonitoring: uses IPmEthernetInterfaceSelection (separate COM interface). "
-            "For EthernetMonitoring, use platform_configure_transport instead."
+            "For EthernetMonitoring, use platform_manage(action='configure_transport') instead."
         ),
         examples=["XCP", "CAN_1"],
     )
 
 
-class PlatformSelectInterfaceManualInput(BaseModel):
+class PlatformSelectInterfaceManualInput(ToolInput):
     """Input for platform_select_interface_manual."""
 
     platform_name: str = Field(
@@ -470,17 +474,18 @@ class PlatformSelectInterfaceManualInput(BaseModel):
             "Applies to CAN-bus platforms: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP. "
             "EthernetMonitoring uses a separate interface selection path "
-            "— use platform_configure_transport."
+            "— use platform_manage(action='configure_transport')."
         ),
         examples=["XCP", "CAN_1"],
     )
     vendor_name: str = Field(
-        description="Vendor name (e.g., 'dSPACE', 'Peak', 'Vector'). Must match a value from platform_list_interfaces.",
+        description="Vendor name (e.g., 'dSPACE', 'Peak', 'Vector'). Must match a value from "
+        "platform_query(action='list_interfaces').",
         examples=["dSPACE", "Peak"],
     )
     interface_name: str = Field(
         description="Interface name (e.g., 'Virtual', 'DS2211', 'PCAN-USB'). "
-        "Must match a value from platform_list_interfaces.",
+        "Must match a value from platform_query(action='list_interfaces').",
         examples=["Virtual", "DS2211"],
     )
     channel_index: int = Field(
@@ -489,7 +494,7 @@ class PlatformSelectInterfaceManualInput(BaseModel):
     )
 
 
-class PlatformConnectInput(BaseModel):
+class PlatformConnectInput(ToolInput):
     """Input for platform_connect."""
 
     platform_name: str = Field(
@@ -500,7 +505,7 @@ class PlatformConnectInput(BaseModel):
     )
 
 
-class PlatformDisconnectInput(BaseModel):
+class PlatformDisconnectInput(ToolInput):
     """Input for platform_disconnect."""
 
     platform_name: str = Field(
@@ -510,17 +515,17 @@ class PlatformDisconnectInput(BaseModel):
     )
 
 
-class PlatformGetConnectionStateInput(BaseModel):
+class PlatformGetConnectionStateInput(ToolInput):
     """Input for platform_get_connection_state."""
 
     platform_name: str = Field(
         description="Name of the platform to query (e.g., 'XCP', 'SCALEXIO_1'). "
-        "Use platform_list to enumerate valid names.",
+        "Use platform_query(action='list') to enumerate valid names.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
 
-class PlatformConfigureInput(BaseModel):
+class PlatformConfigureInput(ToolInput):
     """Input for platform_configure.
 
     All fields except ``platform_name`` are optional — supply only the ones
@@ -549,7 +554,7 @@ class PlatformConfigureInput(BaseModel):
     """
 
     platform_name: str = Field(
-        description="Name of the platform to configure. Use platform_list to enumerate names.",
+        description="Name of the platform to configure. Use platform_query(action='list') to enumerate names.",
         examples=["XCP", "SCALEXIO_1", "MABX_1"],
     )
     can_interface: Optional[str] = Field(
@@ -559,7 +564,7 @@ class PlatformConfigureInput(BaseModel):
             "'Automatic' to enable automatic assignment, or an exact interface name "
             "(e.g. 'DS4302') to select it. "
             "Applies to: XCPonCAN, CCP, CANMonitoring, LINMonitoring, FlexRayMonitoring. "
-            "Use platform_list_interfaces to discover valid names."
+            "Use platform_query(action='list_interfaces') to discover valid names."
         ),
         examples=["Virtual", "Automatic", "DS4302"],
     )
@@ -607,20 +612,20 @@ class PlatformConfigureInput(BaseModel):
     calibration_behavior: Optional[str] = Field(
         default=None,
         description=(
-            "Online calibration startup behavior. Applies to all platform types. "
-            "Valid values: 'PromptUser', 'UploadWP_DownloadRP', 'DownloadWP_UploadRP', "
-            "'DownloadWP_DownloadRP', 'UploadWP_UploadRP', 'UploadConnectedVariables', "
-            "'IgnoreDifferences', 'Upload', 'Download', 'DownloadConnectedVariables'."
+            "Online calibration startup behavior. Applies to all platform types. Valid values: "
+            + ", ".join(f"'{member.value}'" for member in OnlineCalibrationBehavior)
+            + "."
         ),
         examples=["UploadConnectedVariables", "PromptUser"],
     )
 
 
-class PlatformRenameInput(BaseModel):
+class PlatformRenameInput(ToolInput):
     """Input for platform_rename."""
 
     platform_name: str = Field(
-        description="Current name of the platform to rename. Use platform_list to enumerate valid names.",
+        description="Current name of the platform to rename. Use platform_query(action='list') to enumerate valid "
+        "names.",
         examples=["XCP", "SCALEXIO_1"],
     )
     new_name: str = Field(
@@ -765,6 +770,9 @@ class PlatformSelectInterfaceManualResult(DictModelMixin, BaseModel):
 class PlatformConnectResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     connected: bool
+    already_connected: bool = Field(
+        default=False, description="True if the platform was already connected; no call made."
+    )
     platform_name: str
     connection_state: str
     timestamp_utc: str
@@ -773,6 +781,9 @@ class PlatformConnectResult(DictModelMixin, BaseModel):
 class PlatformDisconnectResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     disconnected: bool
+    already_disconnected: bool = Field(
+        default=False, description="True if the platform was already disconnected; no call made."
+    )
     platform_name: str
     connection_state: str
     timestamp_utc: str
@@ -857,59 +868,167 @@ class PlatformHardwareManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class PlatformQueryInput(BaseModel):
+_PAGE_OFFSET_DESCRIPTION = "Zero-based offset for pagination."
+_PAGE_LIMIT_DESCRIPTION = "Maximum number of records to return per call."
+
+
+class PlatformQueryInput(ToolInput):
     """Input for platform_query (read-only actions)."""
 
-    action: PlatformQueryAction
-    platform_name: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformQueryAction = Field(
+        description=(
+            "Query to perform: 'list', 'get_info', 'get_connection_state', 'list_interfaces', "
+            "'list_types', or 'list_hardware_types'."
+        ),
+        examples=["list", "get_info"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='get_info', 'get_connection_state', and 'list_interfaces'. "
+            "Name of the platform. Use action='list' to enumerate names."
+        ),
+        examples=["XCP", "SCALEXIO_1"],
+    )
+    offset: int = Field(default=0, ge=0, description=f"For action='list'. {_PAGE_OFFSET_DESCRIPTION}", examples=[0])
+    limit: int = Field(
+        default=200, ge=1, le=1000, description=f"For action='list'. {_PAGE_LIMIT_DESCRIPTION}", examples=[200]
+    )
 
 
-class PlatformManageInput(BaseModel):
+class PlatformManageInput(ToolInput):
     """Consolidated input for platform_manage (mutating actions only)."""
 
-    action: PlatformManageAction
-    platform_name: Optional[str] = None
-    platform_type: Optional[PlatformType] = None
-    unique_name: Optional[str] = None
-    can_interface: Optional[str] = None
-    ip_address: Optional[str] = None
-    mac_address: Optional[str] = None
-    board_name: Optional[str] = None
-    assignment_mode: Optional[str] = None
-    calibration_behavior: Optional[str] = None
-    initial_page: Optional[InitialPageType] = None
-    ethernet_protocol: Optional[EthernetProtocol] = None
-    automatic_adapter: Optional[bool] = None
-    adapter_name: Optional[str] = None
-    baud_rate: Optional[int] = None
-    version: Optional[AutomationAPIVersion] = None
-    vendor_name: Optional[str] = None
-    interface_name: Optional[str] = None
-    channel_index: Optional[int] = None
-    file_path: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformManageAction = Field(
+        description=(
+            "Mutation to perform: 'add', 'activate_registered', 'configure', 'configure_calibration_behavior', "
+            "'configure_transport', 'set_api_version', 'select_interface_manual', or 'add_variable_description'."
+        ),
+        examples=["configure", "add_variable_description"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for every action except 'add', 'activate_registered', and 'set_api_version'. "
+            "Name of the platform. Use platform_query(action='list') to enumerate names."
+        ),
+        examples=["XCP", "SCALEXIO_1"],
+    )
+    platform_type: Optional[PlatformType] = action_field(PlatformAddInput, "platform_type", "action='add'")
+    unique_name: Optional[str] = action_field(PlatformAddRegisteredInput, "unique_name", "action='activate_registered'")
+    can_interface: Optional[str] = action_field(PlatformConfigureInput, "can_interface", "action='configure'")
+    ip_address: Optional[str] = action_field(PlatformConfigureInput, "ip_address", "action='configure'")
+    mac_address: Optional[str] = action_field(PlatformConfigureInput, "mac_address", "action='configure'")
+    board_name: Optional[str] = action_field(PlatformConfigureInput, "board_name", "action='configure'")
+    assignment_mode: Optional[str] = action_field(PlatformConfigureInput, "assignment_mode", "action='configure'")
+    calibration_behavior: Optional[str] = Field(
+        default=None,
+        description=(
+            "For action='configure' (optional) and 'configure_calibration_behavior' (required). "
+            "Online calibration startup behavior; one of the OnlineCalibrationBehavior values: "
+            + ", ".join(f"'{member.value}'" for member in OnlineCalibrationBehavior)
+            + "."
+        ),
+        examples=["UploadConnectedVariables", "PromptUser"],
+    )
+    initial_page: Optional[InitialPageType] = action_field(
+        PlatformConfigureCalibrationBehaviorInput, "initial_page", "action='configure_calibration_behavior'"
+    )
+    ethernet_protocol: Optional[EthernetProtocol] = action_field(
+        PlatformConfigureTransportInput, "ethernet_protocol", "action='configure_transport'"
+    )
+    automatic_adapter: Optional[bool] = action_field(
+        PlatformConfigureTransportInput, "automatic_adapter", "action='configure_transport'"
+    )
+    adapter_name: Optional[str] = action_field(
+        PlatformConfigureTransportInput, "adapter_name", "action='configure_transport'"
+    )
+    baud_rate: Optional[int] = action_field(
+        PlatformConfigureTransportInput, "baud_rate", "action='configure_transport'"
+    )
+    version: Optional[AutomationAPIVersion] = action_field(
+        PlatformSetApiVersionInput, "version", "action='set_api_version'"
+    )
+    vendor_name: Optional[str] = action_field(
+        PlatformSelectInterfaceManualInput, "vendor_name", "action='select_interface_manual'"
+    )
+    interface_name: Optional[str] = action_field(
+        PlatformSelectInterfaceManualInput, "interface_name", "action='select_interface_manual'"
+    )
+    channel_index: Optional[int] = action_field(
+        PlatformSelectInterfaceManualInput, "channel_index", "action='select_interface_manual'"
+    )
+    file_path: Optional[str] = action_field(
+        PlatformAddVariableDescriptionInput, "file_path", "action='add_variable_description'"
+    )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        examples=[0],
+    )
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        examples=[200],
+    )
 
 
-class PlatformHardwareManageInput(BaseModel):
+class PlatformHardwareManageInput(ToolInput):
     """Consolidated input for platform_hardware_manage."""
 
-    action: PlatformHardwareManageAction
-    platform_type: Optional[PlatformType] = None
-    ip_address: Optional[str] = None
-    confirm: Optional[bool] = None
-    force_driver_reset: bool = True
-    index: Optional[int] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformHardwareManageAction = Field(
+        description=(
+            "Operation to perform: 'register_hardware', 'clear_registered', 'list_registered_hardware', "
+            "'get_registered_info', 'refresh_configuration', or 'refresh_interface_connections'."
+        ),
+        examples=["list_registered_hardware", "register_hardware"],
+    )
+    platform_type: Optional[PlatformType] = action_field(
+        PlatformRegisterHardwareInput, "platform_type", "action='register_hardware'"
+    )
+    ip_address: Optional[str] = action_field(PlatformRegisterHardwareInput, "ip_address", "action='register_hardware'")
+    confirm: Optional[bool] = action_field(PlatformClearRegisteredInput, "confirm", "action='clear_registered'")
+    force_driver_reset: bool = Field(
+        default=False,
+        description=(
+            "For action='clear_registered' and 'refresh_interface_connections'. Both actions delete all "
+            "registered platforms and clear the device driver. When true, the driver is reset even if other "
+            "applications are connected to it; when false (the default), the action fails if other "
+            "applications are connected."
+        ),
+        examples=[False, True],
+    )
+    index: Optional[int] = Field(
+        ge=0,
+        default=None,
+        description=(
+            "Required for action='get_registered_info'. Zero-based index of the registered platform, "
+            "as reported by action='list_registered_hardware'."
+        ),
+        examples=[0],
+    )
+    offset: int = Field(
+        default=0, ge=0, description=f"For action='list_registered_hardware'. {_PAGE_OFFSET_DESCRIPTION}", examples=[0]
+    )
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description=f"For action='list_registered_hardware'. {_PAGE_LIMIT_DESCRIPTION}",
+        examples=[200],
+    )
 
 
-class PlatformAdminManageInput(BaseModel):
+class PlatformAdminManageInput(ToolInput):
     """Consolidated input for platform_admin_manage."""
 
-    action: PlatformAdminManageAction
+    action: PlatformAdminManageAction = Field(
+        description="Administrative operation: 'remove', 'rename', or 'set_enabled'.",
+        examples=["rename"],
+    )
     platform_name: Optional[str] = Field(
         default=None,
         description=("Name of the platform. Required for: remove, rename, set_enabled."),

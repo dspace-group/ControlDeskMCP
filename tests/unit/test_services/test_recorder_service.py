@@ -318,6 +318,18 @@ class TestStopRecorder:
 
 
 class TestGetState:
+    def test_bridge_returns_actionable_error_when_main_recorder_is_unavailable(self) -> None:
+        from types import SimpleNamespace
+
+        from controldesk_mcp.com_bridge.domains.recorder_com import get_state as get_recorder_state
+
+        app = SimpleNamespace(
+            MeasurementDataManagement=SimpleNamespace(MainRecorder=None),
+        )
+
+        with pytest.raises(BridgeOperationError, match="Main recorder is unavailable"):
+            get_recorder_state(app)
+
     @pytest.mark.asyncio
     async def test_returns_state_on_success(self) -> None:
         conn = _make_connected_bridge()
@@ -492,7 +504,7 @@ class TestDryRunStartRecorder:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
         state = {
-            "state": "Stopped",
+            "state": "Idling",
             "is_running": False,
             "last_recorded_files": [],
             "timestamp_utc": "2024-01-01T00:00:00Z",
@@ -509,6 +521,10 @@ class TestDryRunStartRecorder:
 
         assert result["would_execute"] is True
         assert result["current_state"]["is_running"] is False
+        assert "does not validate" in result["message"]
+        assert "measurement" in result["message"]
+        assert "online calibration" in result["message"]
+        assert "would succeed" not in result["message"]
 
     @pytest.mark.asyncio
     async def test_reports_would_not_execute_when_already_running(self) -> None:
@@ -561,7 +577,7 @@ class TestDryRunStopRecorder:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
         state = {
-            "state": "Stopped",
+            "state": "Idling",
             "is_running": False,
             "last_recorded_files": [],
             "timestamp_utc": "2024-01-01T00:00:00Z",
@@ -577,3 +593,59 @@ class TestDryRunStopRecorder:
             result = await dry_run_stop_recorder(RecorderMainStopInput(dry_run=True))
 
         assert result["would_execute"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("action", "would_execute"), [("start", False), ("stop", True)])
+async def test_recorder_preview_treats_waiting_as_already_started(action: str, would_execute: bool) -> None:
+    conn = _make_connected_bridge()
+    app_mock = conn.get_app.return_value
+    state = {
+        "state": "WaitingForTrigger",
+        "is_running": False,
+        "last_recorded_files": [],
+        "timestamp_utc": "2024-01-01T00:00:00Z",
+    }
+
+    with patch(
+        "controldesk_mcp.com_bridge.dispatch",
+        new_callable=AsyncMock,
+        side_effect=[app_mock, state],
+    ):
+        from controldesk_mcp.services.recorder_service import dry_run_start_recorder, dry_run_stop_recorder
+
+        if action == "start":
+            result = await dry_run_start_recorder(RecorderMainStartInput(dry_run=True))
+        else:
+            result = await dry_run_stop_recorder(RecorderMainStopInput(dry_run=True))
+
+    assert result["would_execute"] is would_execute
+    assert result["current_state"]["state"] == "WaitingForTrigger"
+    assert "waiting" in result["message"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["start", "stop"])
+async def test_recorder_preview_rejects_unknown_state(action: str) -> None:
+    conn = _make_connected_bridge()
+    app_mock = conn.get_app.return_value
+    state = {
+        "state": "Paused",
+        "is_running": False,
+        "last_recorded_files": [],
+        "timestamp_utc": "2024-01-01T00:00:00Z",
+    }
+
+    with patch(
+        "controldesk_mcp.com_bridge.dispatch",
+        new_callable=AsyncMock,
+        side_effect=[app_mock, state],
+    ):
+        from controldesk_mcp.services.recorder_service import dry_run_start_recorder, dry_run_stop_recorder
+
+        if action == "start":
+            result = await dry_run_start_recorder(RecorderMainStartInput(dry_run=True))
+        else:
+            result = await dry_run_stop_recorder(RecorderMainStopInput(dry_run=True))
+
+    assert result["error_code"] == "RECORDER_STATE_UNKNOWN"

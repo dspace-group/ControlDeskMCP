@@ -24,6 +24,8 @@ class BridgeError(Exception):
         self.recovery_hint = recovery_hint
         self.hresult = hresult
         self.correlation_id: str = ""
+        self.com_interface: str | None = None
+        self.com_method: str | None = None
 
 
 class BridgeConnectionError(BridgeError):
@@ -55,8 +57,11 @@ class BridgeTimeoutError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_TIMEOUT",
-        retryable: bool = True,
-        recovery_hint: str = "Retry after a short delay.",
+        retryable: bool = False,
+        recovery_hint: str = (
+            "The operation may still be running or may have changed state. "
+            "Wait for ControlDesk to respond and check the operation state before retrying."
+        ),
         hresult: int | None = None,
     ) -> None:
         super().__init__(
@@ -141,8 +146,8 @@ class BridgeUiBlockedError(BridgeError):
         error_code: str = "COM_UI_BLOCKING",
         retryable: bool = True,
         recovery_hint: str = (
-            "Dismiss the open ControlDesk dialog, or set "
-            "Platform.DisplayStatusInformation = False before long operations."
+            "Dismiss the open ControlDesk dialog, verify the current operation state, "
+            "then retry only if the operation is safe to repeat."
         ),
         hresult: int | None = None,
     ) -> None:

@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -41,7 +41,7 @@ class FileRollingType(str, Enum):
 # ── Logger input models ─────────────────────────────────────────────────────────
 
 
-class BusLoggerCreateInput(BaseModel):
+class BusLoggerCreateInput(ToolInput):
     """Input for bus_logger_create."""
 
     logger_name: str = Field(
@@ -49,6 +49,7 @@ class BusLoggerCreateInput(BaseModel):
         examples=["CANRecorder", "RxLogger"],
     )
     system_index: int = Field(
+        ge=0,
         description=("Zero-based index of the target system (e.g. 0 for transceiver, 1 for receiver)."),
         examples=[0, 1],
     )
@@ -57,11 +58,13 @@ class BusLoggerCreateInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel (e.g. 0).",
         examples=[0],
@@ -76,7 +79,7 @@ class BusLoggerCreateInput(BaseModel):
     )
 
 
-class BusLoggerConfigureInput(BaseModel):
+class BusLoggerConfigureInput(ToolInput):
     """Input for bus_logger_configure."""
 
     logger_name: str = Field(
@@ -84,7 +87,8 @@ class BusLoggerConfigureInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the logger was created).",
+        ge=0,
+        description="Zero-based system index (must match the system where the logger was created).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -136,18 +140,20 @@ class BusLoggerConfigureInput(BaseModel):
         examples=["Relative", "Absolute"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusLoggerStartInput(BaseModel):
+class BusLoggerStartInput(ToolInput):
     """Input for bus_logger_start."""
 
     logger_name: str = Field(
@@ -155,7 +161,8 @@ class BusLoggerStartInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -164,7 +171,7 @@ class BusLoggerStartInput(BaseModel):
     )
 
 
-class BusLoggerStopInput(BaseModel):
+class BusLoggerStopInput(ToolInput):
     """Input for bus_logger_stop."""
 
     logger_name: str = Field(
@@ -172,7 +179,8 @@ class BusLoggerStopInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -181,7 +189,7 @@ class BusLoggerStopInput(BaseModel):
     )
 
 
-class BusLoggerGetStateInput(BaseModel):
+class BusLoggerGetStateInput(ToolInput):
     """Input for bus_logger_get_state."""
 
     logger_name: str = Field(
@@ -189,7 +197,8 @@ class BusLoggerGetStateInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -198,11 +207,12 @@ class BusLoggerGetStateInput(BaseModel):
     )
 
 
-class BusLoggerListInput(BaseModel):
+class BusLoggerListInput(ToolInput):
     """Input for bus_logger_list."""
 
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -210,13 +220,15 @@ class BusLoggerListInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     limit: int = Field(
@@ -232,7 +244,7 @@ class BusLoggerListInput(BaseModel):
     )
 
 
-class BusLoggerRemoveInput(BaseModel):
+class BusLoggerRemoveInput(ToolInput):
     """Input for bus_logger_remove."""
 
     logger_name: str = Field(
@@ -240,7 +252,8 @@ class BusLoggerRemoveInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -249,11 +262,12 @@ class BusLoggerRemoveInput(BaseModel):
     )
 
 
-class BusLoggerClearAllInput(BaseModel):
+class BusLoggerClearAllInput(ToolInput):
     """Input for bus_logger_clear_all."""
 
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -261,13 +275,15 @@ class BusLoggerClearAllInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     confirm: bool = Field(
@@ -277,7 +293,7 @@ class BusLoggerClearAllInput(BaseModel):
     )
 
 
-class BusLoggerSetActivatedInput(BaseModel):
+class BusLoggerSetActivatedInput(ToolInput):
     """Input for bus_logger_set_activated."""
 
     logger_name: str = Field(
@@ -285,7 +301,8 @@ class BusLoggerSetActivatedInput(BaseModel):
         examples=["CANRecorder"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -301,7 +318,7 @@ class BusLoggerSetActivatedInput(BaseModel):
 # ── Filter input models ─────────────────────────────────────────────────────────
 
 
-class BusFilterCreateInput(BaseModel):
+class BusFilterCreateInput(ToolInput):
     """Input for bus_filter_create."""
 
     filter_name: str = Field(
@@ -309,6 +326,7 @@ class BusFilterCreateInput(BaseModel):
         examples=["CANFilter", "EngineFrames"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 0 or 1).",
         examples=[0, 1],
     )
@@ -317,18 +335,20 @@ class BusFilterCreateInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusFilterConfigureInput(BaseModel):
+class BusFilterConfigureInput(ToolInput):
     """Input for bus_filter_configure."""
 
     filter_name: str = Field(
@@ -336,7 +356,8 @@ class BusFilterConfigureInput(BaseModel):
         examples=["CANFilter"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -359,18 +380,20 @@ class BusFilterConfigureInput(BaseModel):
         examples=[2047, 0],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusFilterStartInput(BaseModel):
+class BusFilterStartInput(ToolInput):
     """Input for bus_filter_start."""
 
     filter_name: str = Field(
@@ -378,7 +401,8 @@ class BusFilterStartInput(BaseModel):
         examples=["CANFilter"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -387,7 +411,7 @@ class BusFilterStartInput(BaseModel):
     )
 
 
-class BusFilterStopInput(BaseModel):
+class BusFilterStopInput(ToolInput):
     """Input for bus_filter_stop."""
 
     filter_name: str = Field(
@@ -395,7 +419,8 @@ class BusFilterStopInput(BaseModel):
         examples=["CANFilter"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -404,11 +429,12 @@ class BusFilterStopInput(BaseModel):
     )
 
 
-class BusFilterListInput(BaseModel):
+class BusFilterListInput(ToolInput):
     """Input for bus_filter_list."""
 
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -416,13 +442,15 @@ class BusFilterListInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     limit: int = Field(
@@ -438,7 +466,7 @@ class BusFilterListInput(BaseModel):
     )
 
 
-class BusFilterRemoveInput(BaseModel):
+class BusFilterRemoveInput(ToolInput):
     """Input for bus_filter_remove."""
 
     filter_name: str = Field(
@@ -446,7 +474,8 @@ class BusFilterRemoveInput(BaseModel):
         examples=["CANFilter"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -455,7 +484,7 @@ class BusFilterRemoveInput(BaseModel):
     )
 
 
-class BusLoggerRenameInput(BaseModel):
+class BusLoggerRenameInput(ToolInput):
     """Input for bus_logger_rename."""
 
     logger_name: str = Field(
@@ -467,6 +496,7 @@ class BusLoggerRenameInput(BaseModel):
         examples=["TxLogger"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system.",
         examples=[1],
     )
@@ -475,11 +505,13 @@ class BusLoggerRenameInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -512,7 +544,7 @@ class BusLoggerManageAction(str, Enum):
     stop = "stop"
 
 
-class BusLoggerQueryInput(BaseModel):
+class BusLoggerQueryInput(ToolInput):
     """Input for bus_logger_query (read-only actions)."""
 
     action: BusLoggerQueryAction = Field(
@@ -523,20 +555,22 @@ class BusLoggerQueryInput(BaseModel):
         ),
         examples=["get_state", "list"],
     )
-    system_index: int = Field(description="System index (e.g. 1).", examples=[1])
+    system_index: int = Field(ge=0, description="Zero-based system index (e.g. 1).", examples=[1])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     logger_name: Optional[str] = Field(
         default=None,
         description="Name of the logger. Required for: get_state.",
         examples=["CANRecorder"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum records for 'list'.")
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusLoggerManageInput(BaseModel):
+class BusLoggerManageInput(ToolInput):
     """Input for bus_logger_manage (mutating actions only: start, stop)."""
 
     action: BusLoggerManageAction = Field(
@@ -547,15 +581,17 @@ class BusLoggerManageInput(BaseModel):
         ),
         examples=["start", "stop"],
     )
-    system_index: int = Field(description="System index (e.g. 1).", examples=[1])
+    system_index: int = Field(ge=0, description="Zero-based system index (e.g. 1).", examples=[1])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     logger_name: Optional[str] = Field(
         default=None,
         description="Name of the logger. Required for: start, stop.",
         examples=["CANRecorder"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
 
 
 class BusLoggerAdminManageAction(str, Enum):
@@ -567,7 +603,7 @@ class BusLoggerAdminManageAction(str, Enum):
     rename = "rename"
 
 
-class BusLoggerAdminManageInput(BaseModel):
+class BusLoggerAdminManageInput(ToolInput):
     """Input for bus_logger_admin_manage."""
 
     action: BusLoggerAdminManageAction = Field(
@@ -581,7 +617,8 @@ class BusLoggerAdminManageInput(BaseModel):
         examples=["remove", "clear_all", "set_activated", "rename"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -594,13 +631,15 @@ class BusLoggerAdminManageInput(BaseModel):
         examples=["CANRecorder"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     activated: Optional[bool] = Field(
@@ -629,7 +668,7 @@ class BusFilterManageAction(str, Enum):
     remove = "remove"
 
 
-class BusFilterManageInput(BaseModel):
+class BusFilterManageInput(ToolInput):
     """Input for bus_filter_manage."""
 
     action: BusFilterManageAction = Field(
@@ -643,7 +682,8 @@ class BusFilterManageInput(BaseModel):
         examples=["start", "stop", "list", "remove"],
     )
     system_index: int = Field(
-        description="System index (e.g. 1).",
+        ge=0,
+        description="Zero-based system index (e.g. 1).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -656,13 +696,15 @@ class BusFilterManageInput(BaseModel):
         examples=["CANFilter"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     limit: int = Field(
@@ -832,6 +874,10 @@ class ToolActionEntry(DictModelMixin, BaseModel):
     purpose: str
     actions: list[str]
     required_params_per_action: dict[str, list[str]]
+    required_params: list[str] = Field(
+        default_factory=list,
+        description="Required parameters for tools without an action field.",
+    )
 
 
 class BusLoggingDiscoverResult(DictModelMixin, BaseModel):

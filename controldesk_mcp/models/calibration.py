@@ -11,7 +11,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ class CalibrationPageManageAction(str, Enum):
 # 5-layer pattern requirement that every tool uses a Pydantic BaseModel for input.
 
 
-class CalibrationStartInput(BaseModel):
+class CalibrationStartInput(ToolInput):
     """Input for calibration_start."""
 
     dry_run: bool = Field(
@@ -70,49 +70,62 @@ class CalibrationStartInput(BaseModel):
     )
 
 
-class CalibrationStopInput(BaseModel):
-    """Input for calibration_stop (no parameters required)."""
+class CalibrationStopInput(ToolInput):
+    """Input for calibration_stop."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, reports the current calibration state without stopping calibration. "
+            "For example, set dry_run=True to preview a stop."
+        ),
+        examples=[True],
+    )
 
 
-class CalibrationActivateReferencePageInput(BaseModel):
+class CalibrationActivateReferencePageInput(ToolInput):
     """Input for calibration_activate_reference_page (no parameters required)."""
 
 
-class CalibrationActivateWorkingPageInput(BaseModel):
+class CalibrationActivateWorkingPageInput(ToolInput):
     """Input for calibration_activate_working_page (no parameters required)."""
 
 
-class CalibrationRefreshParametersInput(BaseModel):
+class CalibrationRefreshParametersInput(ToolInput):
     """Input for calibration_refresh_parameters (no parameters required)."""
 
 
-class ProposedCalibrationStartInput(BaseModel):
+class ProposedCalibrationStartInput(ToolInput):
     """Input for proposed_calibration_start (no parameters required)."""
 
 
-class ProposedCalibrationStopInput(BaseModel):
+class ProposedCalibrationStopInput(ToolInput):
     """Input for proposed_calibration_stop (no parameters required)."""
 
 
-class ProposedCalibrationApplyInput(BaseModel):
+class ProposedCalibrationApplyInput(ToolInput):
     """Input for proposed_calibration_apply (no parameters required)."""
 
 
-class ProposedCalibrationCancelInput(BaseModel):
+class ProposedCalibrationCancelInput(ToolInput):
     """Input for proposed_calibration_cancel (no parameters required)."""
 
 
-class CalibrationQueryInput(BaseModel):
+class CalibrationQueryInput(ToolInput):
     """Input for calibration_query (read-only actions)."""
 
-    action: CalibrationQueryAction = CalibrationQueryAction.get_state
+    action: CalibrationQueryAction = Field(
+        default=CalibrationQueryAction.get_state,
+        description="Query to perform. Only 'get_state' is supported.",
+        examples=["get_state"],
+    )
 
 
-class CalibrationGetStateInput(BaseModel):
+class CalibrationGetStateInput(ToolInput):
     """Input for calibration_get_state (no parameters required)."""
 
 
-class CalibrationCopyWorkingPageToReferenceInput(BaseModel):
+class CalibrationCopyWorkingPageToReferenceInput(ToolInput):
     """Input for calibration_copy_working_page_to_reference."""
 
     platform_name: str = Field(
@@ -121,7 +134,7 @@ class CalibrationCopyWorkingPageToReferenceInput(BaseModel):
     )
 
 
-class CalibrationCopyReferencePageToWorkingInput(BaseModel):
+class CalibrationCopyReferencePageToWorkingInput(ToolInput):
     """Input for calibration_copy_reference_page_to_working."""
 
     platform_name: str = Field(
@@ -135,12 +148,28 @@ class CalibrationCopyReferencePageToWorkingInput(BaseModel):
 
 class CalibrationStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
+    started: bool | None = Field(
+        description="Whether at least one platform started; null when the COM outcome is unknown."
+    )
+    start_result: Literal["All", "AtLeastOne", "NoChange"] | None = Field(
+        default=None,
+        description="The COM start outcome, or null if unrecognized or not attempted.",
+    )
+    already_started: bool = Field(
+        default=False,
+        description=(
+            "True when calibration was already started globally and on every platform, "
+            "so StartOnlineCalibration was not called."
+        ),
+    )
+    warnings: list[str] = Field(default_factory=list, description="Partial or uncertain outcome guidance.")
 
 
 class CalibrationStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
+    stopped: bool = Field(
+        description="Whether the global calibration state was observed stopped; individual platform states may differ."
+    )
 
 
 class CalibrationActivateReferencePageResult(DictModelMixin, BaseModel):
@@ -163,27 +192,35 @@ class CalibrationRefreshParametersResult(DictModelMixin, BaseModel):
 
 class ProposedCalibrationStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
-    proposed_calibration_active: bool
+    started: bool | None = Field(description="Observed active state after the request, or null if unverified.")
+    already_active: bool = False
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
-    changes_applied: bool
-    proposed_calibration_active: bool
+    stopped: bool | None = Field(description="Observed stopped state after the request, or null if unverified.")
+    already_stopped: bool = False
+    changes_applied: bool | None = Field(
+        description="False for a no-op; null when Stop was called because pending changes cannot be verified."
+    )
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationApplyResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    applied: bool
-    proposed_calibration_active: bool
+    applied: bool = Field(description="Whether Apply returned; this does not prove any changes were pending.")
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ProposedCalibrationCancelResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     cancelled: bool
-    proposed_calibration_active: bool
+    proposed_calibration_active: bool | None
+    warnings: list[str] = Field(default_factory=list)
 
 
 class CalibrationGetStateResult(DictModelMixin, BaseModel):
@@ -213,7 +250,7 @@ class CalibrationCopyReferencePageToWorkingResult(DictModelMixin, BaseModel):
 # ── Consolidated manage input models ─────────────────────────────────────────
 
 
-class CalibrationManageInput(BaseModel):
+class CalibrationManageInput(ToolInput):
     """Input for calibration_manage consolidated tool."""
 
     action: CalibrationManageAction = Field(
@@ -224,7 +261,7 @@ class CalibrationManageInput(BaseModel):
     )
 
 
-class ProposedCalibrationManageInput(BaseModel):
+class ProposedCalibrationManageInput(ToolInput):
     """Input for proposed_calibration_manage consolidated tool."""
 
     action: ProposedCalibrationManageAction = Field(
@@ -233,7 +270,7 @@ class ProposedCalibrationManageInput(BaseModel):
     )
 
 
-class CalibrationPageManageInput(BaseModel):
+class CalibrationPageManageInput(ToolInput):
     """Input for calibration_page_manage consolidated tool."""
 
     action: CalibrationPageManageAction = Field(

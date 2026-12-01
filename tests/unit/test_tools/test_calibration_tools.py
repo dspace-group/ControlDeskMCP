@@ -6,9 +6,13 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.calibration import (
     CalibrationActivateReferencePageResult,
@@ -97,6 +101,180 @@ class TestCalibrationStart:
         mock_start.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("raw_result", "started", "start_result"),
+    [(1, True, "AtLeastOne"), (2, False, "NoChange"), (99, None, None)],
+)
+async def test_calibration_start_outcome_survives_mcp_serialization(
+    mode: str, raw_result: int, started: bool | None, start_result: str | None
+) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    mgmt = MagicMock()
+    mgmt.State = 0
+    mgmt.StartOnlineCalibration.return_value = raw_result
+    app = SimpleNamespace(CalibrationManagement=mgmt)
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args, **_kwargs):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            response = await client.call_tool("controldesk_calibration_start", {"params": {}})
+
+    mgmt.StartOnlineCalibration.assert_called_once()
+    assert not response.is_error
+    assert response.structured_content is not None
+    result = response.structured_content["result"]
+    assert result["started"] is started
+    assert result["start_result"] == start_result
+    assert result["already_started"] is False
+    assert result["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    "case", ["stop_success", "stop_not_running", "stop_failure", "stop_unconfirmed", "preview", "stop_preview"]
+)
+async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    mgmt = MagicMock()
+    states = {
+        "stop_success": [1, 0],
+        "stop_not_running": [0],
+        "stop_failure": [1],
+        "stop_unconfirmed": [1, None],
+        "preview": [1],
+        "stop_preview": [1],
+    }[case]
+    type(mgmt).State = PropertyMock(side_effect=states)
+    mgmt.ProposedCalibration.State = 1
+    if case == "stop_failure":
+        mgmt.StopOnlineCalibration.side_effect = Exception(-2147417848, "COM disconnected")
+    app = SimpleNamespace(CalibrationManagement=mgmt)
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args, **_kwargs):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            response = await client.call_tool(
+                "controldesk_calibration_start" if case == "preview" else "controldesk_calibration_stop",
+                {"params": {"dry_run": True} if case in ("preview", "stop_preview") else {}},
+            )
+
+    assert len(response.content) == 1 and isinstance(response.content[0], TextContent)
+    if case in ("stop_not_running", "stop_failure", "stop_unconfirmed"):
+        assert response.is_error
+        text = response.content[0].text
+        payload = json.loads(text)
+        assert payload["error_code"] == (
+            "CALIBRATION_NOT_RUNNING" if case == "stop_not_running" else "CALIBRATION_OPERATION_OUTCOME_UNKNOWN"
+        )
+        assert payload["retryable"] is False
+        if case == "stop_not_running":
+            mgmt.StopOnlineCalibration.assert_not_called()
+    else:
+        assert not response.is_error
+        assert response.structured_content is not None
+        payload = response.structured_content["result"]
+        if case == "preview":
+            assert payload["would_execute"] is True
+            assert "platform states could not be read" in payload["message"]
+            mgmt.StartOnlineCalibration.assert_not_called()
+        elif case == "stop_preview":
+            assert payload["tool"] == "calibration_stop"
+            assert payload["would_execute"] is True
+            assert "platform states could not be read" in payload["message"]
+            mgmt.StopOnlineCalibration.assert_not_called()
+        else:
+            assert payload["stopped"] is True
+            mgmt.StopOnlineCalibration.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("case", ["stop", "apply", "cancel", "post_unknown", "inactive_apply", "stop_failure"])
+async def test_proposed_calibration_contract_reaches_mcp(mode: str, case: str) -> None:
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    action = (
+        "apply" if case in ("apply", "post_unknown", "inactive_apply") else "stop" if case == "stop_failure" else case
+    )
+    proposed = MagicMock()
+    proposed.State = 1 if case == "inactive_apply" else 0
+    platform = {"value": 0}
+    if case == "stop":
+
+        def stop_with_pending_change() -> None:
+            platform["value"] = 42
+            proposed.State = 1
+
+        proposed.Stop.side_effect = stop_with_pending_change
+    elif case == "post_unknown":
+        type(proposed).State = PropertyMock(side_effect=[0, Exception("unreadable")])
+    elif case == "stop_failure":
+        proposed.Stop.side_effect = Exception(-2147417848, "COM disconnected")
+    app = SimpleNamespace(CalibrationManagement=SimpleNamespace(State=1, ProposedCalibration=proposed))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args, **_kwargs):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            if case == "stop":
+                tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+                description = tools["controldesk_proposed_calibration_manage"].description
+                assert description is not None
+                assert "NOT rollback" in description
+                assert "applies any pending changes" in description
+            response = await client.call_tool("controldesk_proposed_calibration_manage", {"params": {"action": action}})
+
+    assert len(response.content) == 1 and isinstance(response.content[0], TextContent)
+    if case in ("inactive_apply", "stop_failure"):
+        assert response.is_error
+        text = response.content[0].text
+        payload = json.loads(text)
+        assert payload["error_code"] == (
+            "PROPOSED_CALIBRATION_NOT_ACTIVE" if case == "inactive_apply" else "PROPOSED_CALIBRATION_OUTCOME_UNKNOWN"
+        )
+        assert payload["retryable"] is False
+    else:
+        assert not response.is_error
+        assert response.structured_content is not None
+        payload = response.structured_content["result"]
+        if case == "stop":
+            assert platform["value"] == 42
+            assert payload["changes_applied"] is None
+            assert payload["proposed_calibration_active"] is False
+            assert payload["warnings"]
+        elif case == "post_unknown":
+            assert payload["applied"] is True
+            assert payload["proposed_calibration_active"] is None
+            assert payload["warnings"]
+        else:
+            assert payload["proposed_calibration_active"] is True
+
+
 class TestCalibrationStop:
     @pytest.mark.asyncio
     async def test_calls_service(self) -> None:
@@ -108,6 +286,31 @@ class TestCalibrationStop:
 
         assert isinstance(result, CalibrationStopResult)
         assert result["stopped"] is True
+
+    @pytest.mark.asyncio
+    async def test_dry_run_delegates_to_preview_without_stopping(self) -> None:
+        from controldesk_mcp.models.base import DryRunPreviewResult
+
+        preview = DryRunPreviewResult(
+            tool="calibration_stop",
+            action="stop",
+            target="online_calibration",
+            would_execute=False,
+            current_state={"calibration_state": "Stopped", "platforms": None},
+            message="Online calibration is stopped; StopOnlineCalibration would not be called.",
+        )
+        with (
+            _patch_svc("dry_run_stop_calibration", return_value=preview) as mock_dry_run,
+            _patch_svc("stop_calibration", return_value=CalibrationStopResult(stopped=True)) as mock_stop,
+        ):
+            from controldesk_mcp.tools.calibration.management import calibration_stop
+
+            result = await calibration_stop(CalibrationStopInput(dry_run=True))
+
+        assert isinstance(result, DryRunPreviewResult)
+        assert result["would_execute"] is False
+        mock_dry_run.assert_awaited_once()
+        mock_stop.assert_not_awaited()
 
 
 class TestCalibrationQuery:
@@ -196,7 +399,7 @@ class TestProposedCalibrationManage:
 
     @pytest.mark.asyncio
     async def test_stop(self) -> None:
-        expected = ProposedCalibrationStopResult(stopped=True, changes_applied=False, proposed_calibration_active=False)
+        expected = ProposedCalibrationStopResult(stopped=True, changes_applied=None, proposed_calibration_active=False)
         with _patch_svc("stop_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -206,11 +409,11 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationStopResult)
         assert result["stopped"] is True
-        assert result["changes_applied"] is False
+        assert result["changes_applied"] is None
 
     @pytest.mark.asyncio
     async def test_apply(self) -> None:
-        expected = ProposedCalibrationApplyResult(applied=True, proposed_calibration_active=False)
+        expected = ProposedCalibrationApplyResult(applied=True, proposed_calibration_active=True)
         with _patch_svc("apply_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -220,11 +423,11 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationApplyResult)
         assert result["applied"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_cancel(self) -> None:
-        expected = ProposedCalibrationCancelResult(cancelled=True, proposed_calibration_active=False)
+        expected = ProposedCalibrationCancelResult(cancelled=True, proposed_calibration_active=True)
         with _patch_svc("cancel_proposed_calibration", return_value=expected):
             from controldesk_mcp.tools.calibration.management import proposed_calibration_manage
 
@@ -234,7 +437,7 @@ class TestProposedCalibrationManage:
 
         assert isinstance(result, ProposedCalibrationCancelResult)
         assert result["cancelled"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
 
 class TestCalibrationPageManage:

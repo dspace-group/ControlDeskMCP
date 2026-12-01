@@ -70,19 +70,25 @@ async def dry_run_create_replay(
     """Preview bus_replay_create without creating anything.
 
     Checks whether a replay with the requested name already exists on the
-    target physical bus access (a safe, read-only COM call) and reports
-    whether the create would succeed.
+    target physical bus access. Other create preconditions are not validated.
     """
-    state_result = await get_replay_state(
-        BusReplayGetStateInput(
-            replay_name=params.replay_name,
-            system_index=params.system_index,
-            bus_type=params.bus_type,
-            bus_platform_index=params.bus_platform_index,
-            physical_bus_access_index=params.physical_bus_access_index,
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        await com_bridge.dispatch(
+            com_bridge.domains.bus_replay_com.get_replay_state,
+            app,
+            params.replay_name,
+            params.system_index,
+            params.bus_type.value,
+            params.bus_platform_index,
+            params.physical_bus_access_index,
         )
-    )
-    already_exists = not isinstance(state_result, ErrorEnvelope)
+        already_exists = True
+    except BridgeError as exc:
+        if exc.error_code != "BRIDGE_REPLAY_NOT_FOUND":
+            return build_envelope(exc)
+        already_exists = False
     return DryRunPreviewResult(
         tool="bus_replay_create",
         action="create",
@@ -94,7 +100,8 @@ async def dry_run_create_replay(
             f"({params.bus_type.value}) — create would fail with a duplicate-name error."
             if already_exists
             else f"No replay named '{params.replay_name}' exists on system "
-            f"{params.system_index} ({params.bus_type.value}) — create would succeed."
+            f"{params.system_index} ({params.bus_type.value}) — create would be attempted. "
+            "Other create preconditions are not validated; state may change before execution."
         ),
     )
 

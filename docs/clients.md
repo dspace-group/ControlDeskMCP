@@ -14,7 +14,7 @@ installed, first follow the installation steps in [README.md](../README.md).
 4. [Client B — Claude Desktop](#client-b--claude-desktop)
 5. [Client C — Cursor](#client-c--cursor)
 6. [Client D — MCP Inspector (Developer Tool)](#client-d--mcp-inspector-developer-tool)
-7. [Client E — HTTP Transport (Remote / Headless)](#client-e--http-transport-remote--headless)
+7. [Client E — HTTP Transport (Localhost Only)](#client-e--http-transport-localhost-only)
 8. [Verify the Connection (all clients)](#verify-the-connection-all-clients)
 9. [First Tools to Try](#first-tools-to-try)
 10. [Troubleshooting](#troubleshooting)
@@ -34,19 +34,101 @@ flowchart LR
         C3[Cursor] -->|stdin / stdout| S3[controldesk-mcp\nchild process]
     end
 
-    subgraph http["streamable-http transport"]
-        C4[Any HTTP client\nRemote machine] -->|HTTP POST\nhttp://host:8000/mcp| S4[controldesk-mcp\nlong-running server]
+    subgraph http["streamable-http transport (localhost only)"]
+        C4[Local HTTP client\nSame machine] -->|HTTP POST\nhttp://127.0.0.1:8000/mcp| S4[controldesk-mcp\nlong-running server]
     end
 ```
 
 | Transport           | How it works                                                                   | Best for                                            |
 | ------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
 | **stdio** (default) | Client spawns the server as a child process; communication is via stdin/stdout | VS Code, Claude Desktop, Cursor — local desktop use |
-| **streamable-http** | Server runs as a standalone HTTP daemon; clients connect over the network      | Remote access, CI pipelines, multi-client scenarios |
+| **streamable-http** | Server runs as a local HTTP daemon bound to loopback                         | Same-machine clients and local development           |
 
 > **Windows only:** The server's COM bridge requires Windows + dSPACE ControlDesk.
-> All clients must run on the same Windows machine as ControlDesk, or access a
-> running HTTP-transport instance that does.
+> All clients and the server must run on the same Windows machine as ControlDesk.
+> Streamable HTTP is unauthenticated and restricted to localhost.
+
+## Client and protocol compatibility coverage
+
+| Client or mode | Documented transport | Automated coverage |
+| --- | --- | --- |
+| VS Code + GitHub Copilot | stdio | Configuration is documented; no live-client integration test |
+| Claude Desktop | stdio | Configuration is documented; no live-client integration test |
+| Cursor | stdio | Configuration is documented; no live-client integration test |
+| MCP Inspector | stdio | Documented for manual testing; not part of the automated suite |
+| MCP SDK legacy mode | stdio | Wire tests cover the stable tool list and validation errors |
+| MCP 2026-07-28 mode | stdio | Wire tests cover the stable tool list and validation errors |
+| Streamable HTTP | localhost only | Loopback binding and rejection of non-loopback hosts are unit-tested |
+
+Client compatibility describes the documented configuration and protocol
+contracts, not certification against every client release. The complete tool
+list is available at startup and remains stable, so clients do not need to
+process runtime tool-list changes.
+
+The eight measurement operation tools publish output schemas and return
+structured success content as `{"result": ...}` alongside their existing JSON
+text responses. Tool errors continue to use `isError`.
+
+Risk annotations are hints to clients, not access controls. Some clients may
+ask for confirmation before state-changing operations. A non-idempotent hint
+means repeated calls are not guaranteed safe; query the relevant state before
+retrying a stop or disconnect. Local HTTP is not authenticated, so other local
+processes can also invoke its tools.
+
+### Safety and result compatibility
+
+- ControlDesk's UI applies pending proposed-calibration values when stopping
+  proposed calibration. Treat the COM `stop` action as potentially applying
+  them: it is **not rollback**. `cancel` discards pending changes but does not
+  undo values already applied. Apply and cancel do not themselves stop proposed
+  calibration. `changes_applied: null` means the result cannot establish what
+  Stop applied; check actual values before further action.
+- Measurement and online-calibration stop reject already-stopped or unknown
+  global states. An unconfirmed mutation is non-retryable; inspect the
+  relevant measurement, calibration, platform and recorder states first.
+  Measurement start reports individually observed measuring platforms, or
+  `null` if those states could not be verified.
+- Platform connect/disconnect report explicit no-ops for already-matching
+  states. Disconnect is refused while the platform's calibration or
+  measurement is active or unknown.
+- Variable writes require verified writability; initialization-only writes
+  also require a confirmed stopped real-time application. They are refused
+  when the named platform has sub-platforms because the owning application
+  cannot yet be established safely. Missing safety metadata is `null`, not
+  `false`. Offline parameter access may affect mirrored host memory only;
+  `written=true` does not independently confirm target delivery.
+
+These are state snapshots rather than locks. Another ControlDesk client may
+change the target between checks. Some lifecycle paths were checked live on
+2026-B; other guard failures and configurations remain unverified.
+
+### Selecting a subset of the 93 tools
+
+The server always registers all 93 tools and does not filter them. Large tool
+lists use client context and can reduce tool-selection accuracy, so enable
+only the domains a task needs in the client's tool picker or per-server tool
+settings, where the client supports it.
+
+- Names follow `controldesk_<domain>_<operation>`. For example, every
+  measurement tool starts with `controldesk_measurement_`.
+- Each domain has a read-only `controldesk_<domain>_discover` tool that
+  describes its tools without connecting to ControlDesk.
+- The `controldesk://server/domains`, `controldesk://tools/{domain}`, and
+  `controldesk://server/tool-groups` resources list domains and groups.
+- Keep `controldesk_app_*` and `controldesk_project_*` enabled for most
+  workflows, because other domains require an attached application and an
+  open project.
+
+Disabling a tool in the client does not change what the server permits;
+other clients can still call every registered tool.
+
+### Calling tools without arguments
+
+`*_discover` tools take no arguments. Tools with an input model require a
+`params` object. If every field in that model is optional, `params` may be
+omitted, so `{}` and `{"params": {}}` are equivalent. Omitted fields use
+their published defaults, including `dry_run=false`; send
+`{"params": {"dry_run": true}}` to preview where supported.
 
 ---
 
@@ -380,22 +462,28 @@ npx @modelcontextprotocol/inspector `
 
 ---
 
-## Client E — HTTP Transport (Remote / Headless)
+## Client E — HTTP Transport (OAuth Not Yet Configured)
 
-Use `streamable-http` transport when you need to:
+**Do not use Streamable HTTP for normal work yet.** The current endpoint is
+unauthenticated; loopback binding does not prevent other local processes from
+calling it. OAuth 2.1 and per-request authorization are required before this
+transport is considered ready. Use the stdio transport until the approved
+identity provider and token-validation configuration are implemented.
 
-- Access the server from a different machine on the same network
-- Run the server as a long-lived background service
-- Connect multiple clients to one server instance simultaneously
+The following local-only procedure is retained for isolated development:
+
+- Connect multiple local clients to one server instance
+- Run the server as a local background service
 
 ### Step 1 — Start the server in HTTP mode
 
-On the **Windows machine with ControlDesk**:
+On the **Windows machine with ControlDesk**. The server rejects non-loopback
+bind addresses:
 
 ```powershell
 # Using environment variables
 $env:MCP_TRANSPORT = "streamable-http"
-$env:MCP_HOST      = "0.0.0.0"   # listen on all interfaces (use 127.0.0.1 for local only)
+$env:MCP_HOST      = "127.0.0.1"
 $env:MCP_PORT      = "8000"
 $env:LOG_LEVEL     = "INFO"
 $env:CONTROLDESK_VERSION = "2026-A"
@@ -406,7 +494,7 @@ controldesk-mcp
 The server will output:
 
 ```
-INFO     Serving on http://0.0.0.0:8000/mcp
+INFO     Serving on http://127.0.0.1:8000/mcp
 ```
 
 ### Step 2 — Configure the client for HTTP transport
@@ -417,14 +505,12 @@ INFO     Serving on http://0.0.0.0:8000/mcp
 {
     "servers": {
         "controlDeskHttp": {
-            "url": "http://192.168.1.100:8000/mcp",
+            "url": "http://127.0.0.1:8000/mcp",
             "type": "http"
         }
     }
 }
 ```
-
-Replace `192.168.1.100` with the IP address of the Windows machine running the server.
 
 **Claude Desktop `claude_desktop_config.json`:**
 
@@ -438,28 +524,16 @@ support status.
 {
     "mcpServers": {
         "controldesk": {
-            "url": "http://192.168.1.100:8000/mcp",
+            "url": "http://127.0.0.1:8000/mcp",
             "type": "http"
         }
     }
 }
 ```
 
-### Step 3 — Firewall rule (if connecting from another machine)
-
-```powershell
-# Run as Administrator on the server machine
-New-NetFirewallRule `
-    -DisplayName "ControlDesk MCP Server" `
-    -Direction Inbound `
-    -Protocol TCP `
-    -LocalPort 8000 `
-    -Action Allow
-```
-
-> **Security:** The HTTP server has no built-in authentication. Restrict access
-> with firewall rules and only expose it on trusted internal networks. Do not
-> expose port 8000 to the public internet.
+> **Security:** HTTP is currently localhost-only and unauthenticated. Do not use
+it for normal work, or expose it through a proxy, port forwarding, or firewall
+rule. This configuration is not OAuth-enabled.
 
 ### Step 4 — Run as a Windows Service (optional, for always-on access)
 
@@ -471,7 +545,7 @@ winget install nssm
 nssm install ControlDeskMCP "C:\path\to\ControlDeskMCP\ControlDeskMCP.cmd"
 nssm set ControlDeskMCP AppEnvironmentExtra `
     "MCP_TRANSPORT=streamable-http" `
-    "MCP_HOST=0.0.0.0" `
+    "MCP_HOST=127.0.0.1" `
     "MCP_PORT=8000" `
     "CONTROLDESK_VERSION=2026-A" `
     "LOG_LEVEL=INFO"
@@ -597,10 +671,18 @@ List the calibration objects available on the main platform.
 
 ### Tools time out or return `COM_TIMEOUT`
 
-- ControlDesk may be busy. Increase `COM_TIMEOUT_MS`:
+- The operation may still be running or may already have changed state. Wait
+  for ControlDesk to respond and check the relevant state before retrying.
+  Queued calls cancelled before execution are skipped.
+- For later platform connect/disconnect and measurement/calibration start/stop
+  calls, `COM_STATE_CHANGE_TIMEOUT_MS` defaults to 60000 ms and accepts
+  5000–120000 ms. To change it, reload the MCP server:
     ```json
-    "env": { "COM_TIMEOUT_MS": "30000" }
+    "env": { "COM_STATE_CHANGE_TIMEOUT_MS": "90000" }
     ```
+- Most other COM dispatches default to 8000 ms; launch and hardware registration
+  have separate timeouts. `COM_TIMEOUT_MS` is currently not wired to dispatch
+  and changing it does not change the default call timeout.
 
 ### VS Code shows the server as "stopped" immediately
 
@@ -629,9 +711,8 @@ Then check logs at: `%APPDATA%\Claude\logs\`
 
 ### HTTP transport: connection refused from remote machine
 
-- Confirm the server is listening: `netstat -an | findstr 8000`
-- Check the firewall rule allows inbound TCP 8000.
-- Ensure `MCP_HOST=0.0.0.0` (not `127.0.0.1`) when connecting from another machine.
+Remote HTTP access is not supported. Do not change the bind address or add a
+firewall rule; use a local stdio client until OAuth is configured.
 
 ---
 
@@ -652,8 +733,10 @@ Set these in the `env` block of any client config:
 | ------------------------ | --------------- | ------------------------------------------- |
 | `CONTROLDESK_VERSION`    | _(auto-detect)_ | ControlDesk version, e.g. `2026-A`          |
 | `LOG_LEVEL`              | `INFO`          | `DEBUG` / `INFO` / `WARNING` / `ERROR`      |
-| `COM_TIMEOUT_MS`         | `8000`          | Milliseconds per COM call                   |
+| `COM_TIMEOUT_MS`         | `120000`        | Defined, but not currently used by dispatch |
 | `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window |
+| `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
+| `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | `stdio` or `streamable-http`                |
 | `MCP_HOST`               | `127.0.0.1`     | Bind address (HTTP transport only)          |

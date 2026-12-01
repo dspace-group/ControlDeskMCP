@@ -19,6 +19,13 @@ class TestSettingsDefaults:
 
         assert get_settings().mcp_transport == "stdio"
 
+    def test_default_server_version_matches_runtime(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp import __version__
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("SERVER_VERSION", raising=False)
+        assert Settings(_env_file=None).server_version == __version__
+
     def test_default_log_level_is_info(self) -> None:
         from controldesk_mcp.config.settings import get_settings
 
@@ -119,6 +126,19 @@ class TestSettingsFromEnvironment:
 
         s = Settings(controldesk_version="")
         assert s.controldesk_version == ""
+
+    @pytest.mark.parametrize("version", ["1.2.3", "0.1.0-alpha.1", "2.0.0-rc.1+build.004"])
+    def test_server_version_accepts_semver(self, version: str) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        assert Settings(server_version=version).server_version == version
+
+    @pytest.mark.parametrize("version", ["", "latest", "1.2", "01.2.3", "1.2.3-alpha.01", "1.2.3+"])
+    def test_server_version_rejects_non_semver(self, version: str) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        with pytest.raises(ValidationError, match="semantic version"):
+            Settings(server_version=version)
 
     def test_valid_version_format_accepted(self) -> None:
         from controldesk_mcp.config.settings import Settings

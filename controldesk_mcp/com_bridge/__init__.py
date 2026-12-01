@@ -60,15 +60,15 @@ async def startup() -> None:
     _log.debug("STA thread ready; COM connection deferred until first tool call")
 
 
-async def ensure_connected(controldesk_version: str = "") -> bool:
-    """Guarantee the COM bridge is connected, (re)starting if necessary.
+async def ensure_connected(controldesk_version: str = "", *, attach_only: bool = False) -> bool:
+    """Connect the COM bridge, launching only when attach-only is disabled.
 
     ``startup()`` leaves the connection in DISCONNECTED state.
     The first ``start_controldesk`` call hits this path and establishes the
     COM connection lazily.
 
     Returns:
-        ``True`` if a new connection was established, ``False`` if already connected.
+        ``True`` if an instance was launched, ``False`` if attached or already connected.
     """
     global _connection  # noqa: PLW0603
     if _connection is None:
@@ -76,9 +76,12 @@ async def ensure_connected(controldesk_version: str = "") -> bool:
         await startup()
         # Fall through: DISCONNECTED → connect below.
     if _connection.state is ConnectionState.CONNECTED:
+        if attach_only:
+            future = _sta.get_sta_thread().submit(_connection.restrict_to_existing, controldesk_version)
+            await asyncio.wrap_future(future)
         return False
     # DISCONNECTED (deferred first connect) or RECONNECTING/FAILED.
-    future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version)
+    future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version, attach_only)
     launched: bool = await asyncio.wrap_future(future)
     return launched
 
@@ -109,7 +112,7 @@ async def disconnect_for_switch() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect during version switch (continuing): %s", exc)
+            _log.warning("COM disconnect during version switch (continuing; exception_type=%s)", type(exc).__name__)
 
 
 async def shutdown() -> None:
@@ -120,7 +123,7 @@ async def shutdown() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect error (ignored on shutdown): %s", exc)
+            _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)
         _connection = None
     _sta.shutdown()
 

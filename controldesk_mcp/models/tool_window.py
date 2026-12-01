@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -35,7 +35,7 @@ class ToolWindowState(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class ToolWindowShowInput(BaseModel):
+class ToolWindowShowInput(ToolInput):
     """Input for tool_window_show."""
 
     window_name: str = Field(
@@ -50,7 +50,7 @@ class ToolWindowShowInput(BaseModel):
     )
 
 
-class ToolWindowCloseInput(BaseModel):
+class ToolWindowCloseInput(ToolInput):
     """Input for tool_window_close."""
 
     window_name: str = Field(
@@ -69,7 +69,7 @@ class ToolWindowCloseInput(BaseModel):
     )
 
 
-class ToolWindowGetStateInput(BaseModel):
+class ToolWindowGetStateInput(ToolInput):
     """Input for tool_window_get_state."""
 
     window_name: str = Field(
@@ -80,7 +80,7 @@ class ToolWindowGetStateInput(BaseModel):
     )
 
 
-class ToolWindowSetDockStateInput(BaseModel):
+class ToolWindowSetDockStateInput(ToolInput):
     """Input for tool_window_set_dock_state."""
 
     window_name: str = Field(
@@ -102,7 +102,7 @@ class ToolWindowSetDockStateInput(BaseModel):
     )
 
 
-class ToolWindowCheckExistsInput(BaseModel):
+class ToolWindowCheckExistsInput(ToolInput):
     """Input for tool_window_check_exists."""
 
     window_name: str = Field(
@@ -117,7 +117,7 @@ class ToolWindowCheckExistsInput(BaseModel):
 # ── Response models ───────────────────────────────────────────────────────────
 
 
-class ToolWindowListInput(BaseModel):
+class ToolWindowListInput(ToolInput):
     """Input for tool_window_list."""
 
     limit: int = Field(
@@ -204,7 +204,7 @@ class ToolWindowCheckExistsResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
-class ToolWindowGetGeometryInput(BaseModel):
+class ToolWindowGetGeometryInput(ToolInput):
     """Input for tool_window_get_geometry."""
 
     window_name: str = Field(
@@ -248,20 +248,42 @@ class ToolWindowQueryAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class ToolWindowManageInput(BaseModel):
+class ToolWindowManageInput(ToolInput):
     """Input for tool_window_manage (mutating actions only)."""
 
-    action: ToolWindowManageAction
-    window_name: Optional[str] = None
-    save_layout: bool = True
-    dock_state: Optional[ToolWindowState] = None
+    action: ToolWindowManageAction = Field(
+        description="Mutation to perform: 'close' or 'set_dock_state'.",
+        examples=["close", "set_dock_state"],
+    )
+    window_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='close' and 'set_dock_state'. Exact caption of the panel (case-sensitive). "
+            "Use tool_window_list to see valid captions."
+        ),
+        examples=ToolWindowCloseInput.model_fields["window_name"].examples,
+    )
+    save_layout: bool = action_field(ToolWindowCloseInput, "save_layout", "action='close'", default=True)
+    dock_state: Optional[ToolWindowState] = action_field(
+        ToolWindowSetDockStateInput, "dock_state", "action='set_dock_state' (required)"
+    )
 
 
-class ToolWindowQueryInput(BaseModel):
+class ToolWindowQueryInput(ToolInput):
     """Input for tool_window_query (read-only actions)."""
 
-    action: ToolWindowQueryAction
-    window_name: Optional[str] = None
+    action: ToolWindowQueryAction = Field(
+        description="Query to perform: 'get_state', 'check_exists', or 'get_geometry'.",
+        examples=["get_state"],
+    )
+    window_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for every action. Exact caption of the panel (case-sensitive). "
+            "Use tool_window_list to see valid captions."
+        ),
+        examples=ToolWindowGetStateInput.model_fields["window_name"].examples,
+    )
 
 
 # ── Discover result models ─────────────────────────────────────────────────────

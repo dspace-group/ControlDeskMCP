@@ -7,9 +7,9 @@ Tools implemented (domain: instrument management):
     instrument_query   — Read-only query: get_info for a named instrument
     instrument_manage  — Mutating instrument operations: add, remove, move,
                          configure, arrange
-    instrument_discover — Returns catalogue of all lazy add-on tools and their actions
+    instrument_discover — Returns an optional catalogue of instrument tools and actions
 
-  ADD_ON lazy (access via instrument_discover):
+  Additional operations (optional catalog: instrument_discover):
     GROUP: INSTRUMENT_SIGNAL
       instrument_signal_manage — Connect or disconnect variables/signals to/from instruments
 
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.instrument import (
     InstrumentAddResult,
@@ -67,6 +66,8 @@ from controldesk_mcp.utils.pagination import paginate
         "instrument types from the instrument library. "
         "Default (list_types=False): returns name, type, position (x, y), size "
         "(width, height), and main_variable for each instrument on the active layout. "
+        "A non-null main_variable_unavailable_reason means the path could not be determined; "
+        "a null main_variable alone does not prove the instrument is unconnected. "
         "With list_types=True: returns all available instrument type strings, their "
         "category (Controls, Data Displays, Calibration, Decorations, Utility), and "
         "signal connection mode — useful before calling instrument_manage(action='add'). "
@@ -100,6 +101,9 @@ async def instrument_list(
         "Read-only queries for instruments on the active ControlDesk layout (readOnlyHint=true). "
         "'get_info' — retrieve detailed metadata including signal connections "
         "(requires instrument_name). "
+        "Unreadable connection collections produce an error rather than an incomplete list; "
+        "unresolved variable paths are marked '<unresolved>' with a reason. "
+        "XY Plotter signal queries are unsupported; inspect its curves in ControlDesk. "
         "Use instrument_list to discover available instrument names."
     ),
     annotations=AnnotationInfo(read_only=True),
@@ -130,8 +134,8 @@ async def instrument_query(
         "'add' — add a new instrument (requires instrument_type and instrument_name; "
         "optional x, y, width, height; "
         "use instrument_list(list_types=True) for valid type strings; "
-        "replay risk: calling 'add' again with the same instrument_name returns an error "
-        "and does not create a second instrument); "
+        "replay risk: repeating 'add' with the same instrument_name is not guaranteed safe; "
+        "check instrument_list before retrying); "
         "'remove' — remove an instrument from the layout (requires instrument_name); "
         "'move' — reposition or resize an instrument "
         "(requires instrument_name; optional x, y, width, height); "
@@ -143,7 +147,7 @@ async def instrument_query(
         "center_horizontally, center_vertically, "
         "space_evenly_horizontal, space_evenly_vertical, group, ungroup). "
         "Use instrument_query to retrieve instrument metadata. "
-        "Use instrument_discover to access signal connect/disconnect operations. "
+        "Use instrument_signal_manage for signal connect/disconnect operations. "
         "Prerequisite: a layout must be active (layout_manage(action='activate'))."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -254,7 +258,7 @@ async def instrument_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via instrument_discover
+# Additional tools; see instrument_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: INSTRUMENT_SIGNAL ──────────────────────────────────────────────────
@@ -270,18 +274,25 @@ async def instrument_manage(
         "Set 'action' to specify what to do: "
         "'connect' — connect a variable to an instrument "
         "(requires instrument_name and variable_path; "
-        "optional signal_color '#RRGGBB', axis_index for Plotter instruments; "
+        "optional signal_color '#RRGGBB'; "
         "connection mode is resolved automatically by instrument type: "
-        "simple instruments use MainVariable, Time/XY Plotters use YAxis/Signal, "
+        "simple instruments use MainVariable, Time/Index Plotters use YAxis/Signal, "
         "variable Array uses Row, Table Editor uses SubInstrument); "
         "'disconnect' — remove a signal connection "
         "(requires instrument_name; "
-        "optional variable_path and axis_index — omit variable_path to clear all connections). "
+        "optional variable_path and axis_index — omit variable_path to clear all connections; "
+        "a targeted disconnect removes only an exact path match and reports disconnected=false if none exists). "
+        "For Time/Index Plotter connect, omit axis_index to add a new Y-axis or specify an existing "
+        "zero-based axis to add the signal there; out-of-range indexes fail before mutation. "
+        "For targeted disconnect, axis_index selects the Y-axis and defaults to 0 when omitted. "
+        "XY Plotter signal operations are unsupported; configure its X/Y curves in ControlDesk. "
+        "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
+        "connections before retrying because the outcome may be unknown. "
         "Use instrument_list to discover instrument names and types. "
         "Use variable_find or variable_discover to find valid variable_path values. "
-        "Call instrument_discover first to activate this tool."
+        "Use instrument_discover for an optional overview; this tool is available directly."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_SIGNAL),
 )
 async def instrument_signal_manage(
@@ -309,12 +320,12 @@ async def instrument_signal_manage(
     return await instrument_service.instrument_disconnect_signal(
         instrument_name=params.instrument_name,
         variable_path=params.variable_path,
-        axis_index=params.axis_index,
+        axis_index=params.axis_index if params.axis_index is not None else 0,
     )
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 3 — instrument_discover ──────────────────────────────────────────────
@@ -325,7 +336,7 @@ async def instrument_signal_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available instrument operations "
-        "that are not loaded by default. Call this tool first when you need to "
+        "for an overview. Call this tool when you need to "
         "connect or disconnect signals to instruments. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -333,18 +344,15 @@ async def instrument_signal_manage(
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
 )
 async def instrument_discover(ctx: Context) -> InstrumentDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.INSTRUMENT, ctx)
     return InstrumentDiscoverResult(
         tools=[
             ToolActionEntry(
                 tool_name="controldesk_instrument_signal_manage",
                 purpose=(
                     "Connect or disconnect variables/signals to/from instruments "
-                    "on the active layout. Supports all instrument types including "
-                    "Plotter (Time/XY), variable Array, Table Editor, and simple controls."
+                    "on the active layout. Uses Y-axis/signal logic for Time/Index Plotters, "
+                    "rows for variable Array, sub-instruments for Table Editor, and MainVariable "
+                    "for simple controls. XY Plotter signal operations are unsupported."
                 ),
                 actions=["connect", "disconnect"],
                 required_params_per_action={

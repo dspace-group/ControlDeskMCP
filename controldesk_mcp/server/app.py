@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.server.observability import InvocationMiddleware
 from controldesk_mcp.server.server import MCPServer
 from controldesk_mcp.utils.logger import configure_root_level, get_logger
 
@@ -84,6 +85,7 @@ _cfg = get_settings()
 
 mcp = MCPServer(
     name="ControlDesk MCP Server",
+    version=_cfg.server_version,
     instructions=(
         "Provides tools to automate dSPACE ControlDesk via COM. "
         "Read the resource `controldesk://server/info` to confirm the server version. "
@@ -94,6 +96,7 @@ mcp = MCPServer(
     lifespan=_lifespan,
     log_level=_cfg.log_level,
 )
+mcp.middleware.insert(1, InvocationMiddleware(mcp))
 
 
 # ── Domain tool registration ──────────────────────────────────────────────────

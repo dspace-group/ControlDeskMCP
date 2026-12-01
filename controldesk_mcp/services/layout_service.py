@@ -53,7 +53,7 @@ async def layout_list() -> LayoutListResult | ErrorEnvelope:
             layouts=[LayoutInfo(**lay) for lay in layouts],
         )
     except BridgeError as exc:
-        _log.warning("layout_list failed: %s", exc)
+        _log.error("layout_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -71,7 +71,7 @@ async def layout_create(name: str) -> LayoutCreateResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_create('%s') failed: %s", name, exc)
+        _log.error("layout_create failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -90,7 +90,7 @@ async def layout_open(name: str) -> LayoutOpenResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_open('%s') failed: %s", name, exc)
+        _log.error("layout_open failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -108,7 +108,7 @@ async def layout_save(name: str) -> LayoutSaveResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_save('%s') failed: %s", name, exc)
+        _log.error("layout_save failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -126,7 +126,7 @@ async def layout_close(name: str, save_before_close: bool) -> LayoutCloseResult 
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_close('%s') failed: %s", name, exc)
+        _log.error("layout_close failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -143,7 +143,7 @@ async def layout_activate(name: str) -> LayoutActivateResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_activate('%s') failed: %s", name, exc)
+        _log.error("layout_activate failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -163,7 +163,7 @@ async def layout_get_info(name: str) -> LayoutGetInfoResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_get_info('%s') failed: %s", name, exc)
+        _log.error("layout_get_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -181,7 +181,7 @@ async def layout_configure(name: str, editing_mode: str) -> LayoutConfigureResul
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_configure('%s', '%s') failed: %s", name, editing_mode, exc)
+        _log.error("layout_configure failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -199,7 +199,7 @@ async def layout_export(export_path: str) -> LayoutExportResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_export('%s') failed: %s", export_path, exc)
+        _log.error("layout_export failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -217,7 +217,7 @@ async def layout_import(import_path: str) -> LayoutImportResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_import('%s') failed: %s", import_path, exc)
+        _log.error("layout_import failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -240,7 +240,7 @@ async def layout_import_connection_file(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_import_connection_file('%s') failed: %s", connection_file_path, exc)
+        _log.error("layout_import_connection_file failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -263,5 +263,5 @@ async def layout_export_connection_file(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("layout_export_connection_file('%s') failed: %s", connection_file_path, exc)
+        _log.error("layout_export_connection_file failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)

@@ -124,6 +124,55 @@ class TestStopCalibration:
         assert result.get("category") is not None
 
 
+class TestDryRunStopCalibration:
+    async def _preview(self, check: dict[str, object]):
+        conn = _make_connected_bridge()
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, check],
+        ) as dispatch:
+            from controldesk_mcp.services.calibration_service import dry_run_stop_calibration
+
+            result = await dry_run_stop_calibration(CalibrationStopInput(dry_run=True))
+
+        assert dispatch.await_args_list[1].args[0] is bridge.domains.calibration_com.calibration_start_check
+        return result
+
+    @pytest.mark.asyncio
+    async def test_does_not_attempt_stop_when_already_stopped(self) -> None:
+        result = await self._preview({"calibration_state": "Stopped", "platforms": None, "already_started": False})
+
+        assert result["would_execute"] is False
+        assert result["current_state"]["calibration_state"] == "Stopped"
+        assert "would not be called" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_reports_attempt_and_platform_states_when_started(self) -> None:
+        platforms = [{"platform_name": "ECU1", "calibration_state": "Started"}]
+        result = await self._preview({"calibration_state": "Started", "platforms": platforms, "already_started": True})
+
+        assert result["would_execute"] is True
+        assert result["current_state"]["platforms"] == platforms
+        assert "would be attempted" in result["message"]
+        assert "does not guarantee" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_preserves_state_query_errors(self) -> None:
+        error = BridgeOperationError("Unrecognized state", error_code="CALIBRATION_STATE_UNKNOWN")
+        conn = _make_connected_bridge()
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, error],
+        ):
+            from controldesk_mcp.services.calibration_service import dry_run_stop_calibration
+
+            result = await dry_run_stop_calibration(CalibrationStopInput(dry_run=True))
+
+        assert result["error_code"] == "CALIBRATION_STATE_UNKNOWN"
+
+
 # ── Test activate_reference_page ──────────────────────────────────────────────
 
 
@@ -277,7 +326,7 @@ class TestStopProposedCalibration:
         app_mock = conn.get_app.return_value
         expected = {
             "stopped": True,
-            "changes_applied": False,
+            "changes_applied": None,
             "proposed_calibration_active": False,
         }
 
@@ -291,7 +340,7 @@ class TestStopProposedCalibration:
             result = await stop_proposed_calibration(ProposedCalibrationStopInput())
 
         assert result["stopped"] is True
-        assert result["changes_applied"] is False
+        assert result["changes_applied"] is None
         assert result["proposed_calibration_active"] is False
 
 
@@ -303,7 +352,7 @@ class TestApplyProposedCalibration:
     async def test_returns_dict_on_success(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {"applied": True, "proposed_calibration_active": False}
+        expected = {"applied": True, "proposed_calibration_active": True}
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -315,7 +364,7 @@ class TestApplyProposedCalibration:
             result = await apply_proposed_calibration(ProposedCalibrationApplyInput())
 
         assert result["applied"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
@@ -344,7 +393,7 @@ class TestCancelProposedCalibration:
     async def test_returns_dict_on_success(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {"cancelled": True, "proposed_calibration_active": False}
+        expected = {"cancelled": True, "proposed_calibration_active": True}
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -356,7 +405,7 @@ class TestCancelProposedCalibration:
             result = await cancel_proposed_calibration(ProposedCalibrationCancelInput())
 
         assert result["cancelled"] is True
-        assert result["proposed_calibration_active"] is False
+        assert result["proposed_calibration_active"] is True
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
@@ -381,46 +430,64 @@ class TestCancelProposedCalibration:
 
 
 class TestDryRunStartCalibration:
+    async def _preview(self, check: object):
+        conn = _make_connected_bridge()
+        side_effect = [conn.get_app.return_value, check]
+        with patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, side_effect=side_effect) as dispatch:
+            from controldesk_mcp.services.calibration_service import dry_run_start_calibration
+
+            result = await dry_run_start_calibration(CalibrationStartInput(dry_run=True))
+        assert dispatch.await_args_list[1].args[0] is bridge.domains.calibration_com.calibration_start_check
+        return result
+
     @pytest.mark.asyncio
     async def test_reports_would_execute_when_stopped(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        state = {
-            "calibration_state": "Stopped",
-            "calibration_state_raw": 0,
-            "proposed_calibration_state": "Inactive",
-            "proposed_calibration_state_raw": 1,
-        }
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, state],
-        ):
-            from controldesk_mcp.services.calibration_service import dry_run_start_calibration
-
-            result = await dry_run_start_calibration(CalibrationStartInput(dry_run=True))
+        result = await self._preview({"calibration_state": "Stopped", "platforms": None, "already_started": False})
 
         assert result["would_execute"] is True
+        assert "does not" in result["message"].lower()
+        assert "would succeed" not in result["message"].lower()
 
     @pytest.mark.asyncio
-    async def test_reports_would_not_execute_when_already_started(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        state = {
-            "calibration_state": "Started",
-            "calibration_state_raw": 1,
-            "proposed_calibration_state": "Inactive",
-            "proposed_calibration_state_raw": 1,
-        }
+    async def test_reports_no_call_when_every_platform_is_started(self) -> None:
+        platforms = [{"platform_name": "ECU1", "calibration_state": "Started"}]
+        result = await self._preview({"calibration_state": "Started", "platforms": platforms, "already_started": True})
 
+        assert result["would_execute"] is False
+        assert result["current_state"]["platforms"] == platforms
+        assert "would not be called" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_names_platforms_not_confirmed_started(self) -> None:
+        platforms = [
+            {"platform_name": "ECU1", "calibration_state": "Started"},
+            {"platform_name": "ECU2", "calibration_state": "Stopped"},
+            {"platform_name": None, "calibration_state": "Unknown"},
+        ]
+        result = await self._preview({"calibration_state": "Started", "platforms": platforms, "already_started": False})
+
+        assert result["would_execute"] is True
+        assert "ECU2, <unnamed>" in result["message"]
+        assert "ECU1" not in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_reports_unreadable_platform_states(self) -> None:
+        result = await self._preview({"calibration_state": "Started", "platforms": None, "already_started": False})
+
+        assert result["would_execute"] is True
+        assert "could not be read" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_returns_envelope_when_state_is_unknown(self) -> None:
+        error = BridgeOperationError("Unrecognized state", error_code="CALIBRATION_STATE_UNKNOWN")
+        conn = _make_connected_bridge()
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
             new_callable=AsyncMock,
-            side_effect=[app_mock, state],
+            side_effect=[conn.get_app.return_value, error],
         ):
             from controldesk_mcp.services.calibration_service import dry_run_start_calibration
 
             result = await dry_run_start_calibration(CalibrationStartInput(dry_run=True))
 
-        assert result["would_execute"] is False
+        assert result["error_code"] == "CALIBRATION_STATE_UNKNOWN"

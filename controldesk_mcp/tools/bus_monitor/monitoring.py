@@ -8,13 +8,13 @@ Tools implemented (domain: bus monitor):
     bus_monitor_manage    — Lifecycle operations: start, stop, get_state, list, remove,
                             clear_all, rename
 
-  ADD_ON lazy (access via bus_monitor_discover):
+  Additional operations (optional catalog: bus_monitor_discover):
     GROUP: MONITOR_MANAGEMENT
       bus_monitor_save      — Save monitor buffer to a log file (with optional time axis)
       bus_monitor_load_data — Load a log file into the monitor buffer
 
   META / Discovery:
-    bus_monitor_discover  — Returns a catalogue of all lazy add-on tools and their actions
+    bus_monitor_discover  — Returns an optional catalogue of bus monitor tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_monitor_service.
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_monitor import (
     BusMonitorClearAllAborted,
@@ -108,12 +107,12 @@ async def bus_monitor_create(
         "Configures monitor display and buffering behavior. "
         + "Settings control how frames are captured, buffered, and refreshed "
         + "in the BusNavigator UI. "
-        + "Must be called BEFORE bus_monitor_start. "
+        + "Must be called BEFORE bus_monitor_manage(action='start'). "
         + "Configuration options include update rate (ms), buffer size (frames), "
         + "buffer mode (FixedBuffer or RingBuffer), "
         + "and J1939 PGN resolving (CAN only)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_configure(
@@ -132,13 +131,13 @@ async def bus_monitor_configure(
         "Manages bus monitor lifecycle operations (mutating only). "
         "Set 'action' to specify what to do: "
         "'start' — activate and start monitoring (requires monitor_name). "
-        "Do not call 'start' if the monitor is already running — a repeated call returns "
-        "an error and does not restart it; call 'stop' first. "
+        "Do not call 'start' if the monitor is already running. Repeated calls are not "
+        "guaranteed safe; query bus_monitor_query(action='get_state') before retrying. "
         "'stop' — stop monitoring, frames remain in buffer (requires monitor_name); "
         "'remove' — remove a specific monitor (requires monitor_name; stop first); "
         "'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); "
         "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-        "Use bus_monitor_discover to query state or list monitors (bus_monitor_query)."
+        "Use bus_monitor_query to query state or list monitors."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -237,9 +236,9 @@ async def bus_monitor_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_monitor_discover
+# Additional tools; see bus_monitor_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via bus_monitor_discover
+# Additional tools; see bus_monitor_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MONITOR_MANAGEMENT ─────────────────────────────────────────────────
@@ -256,7 +255,7 @@ async def bus_monitor_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) (requires monitor_name); "
         "'list' — enumerate all monitors on a physical bus access with pagination. "
-        "Use bus_monitor_discover to activate this tool."
+        "Use bus_monitor_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -307,13 +306,10 @@ async def bus_monitor_query(
         "This captures a snapshot of the frames currently in the monitor's buffer "
         "at the time of the call. "
         "The monitor does not need to be stopped to save data. "
-        "Optionally provide time_axis to control the time representation: "
-        "'Absolute' (UTC wall-clock timestamps), "
-        "'Relative' (seconds from start of monitoring), "
-        "or 'RecordingTime' (hardware recording time). "
+        "Optionally provide time_axis: 'ApplicationTime' or 'SyncTime'. "
         "When time_axis is omitted, uses default save behavior."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_save(
@@ -354,7 +350,7 @@ async def bus_monitor_save(
         + "The monitor does not need to be running to load data. "
         + "Use log_file_section=0 for single-session log files; increment for multi-session files."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_load_data(
@@ -364,7 +360,7 @@ async def bus_monitor_load_data(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 6 — bus_monitor_discover ────────────────────────────────────────────
@@ -375,7 +371,7 @@ async def bus_monitor_load_data(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available bus monitor operations "
-        "that are not loaded by default. Call this tool first when you need to save "
+        "for an overview. Call this tool when you need to save "
         "monitor buffer data to a file or load a log file into a monitor. "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -383,10 +379,6 @@ async def bus_monitor_load_data(
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.BUS_MONITOR, ctx)
     return BusMonitorDiscoverResult(
         tools=[
             ToolActionEntry(
@@ -402,20 +394,18 @@ async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
                 tool_name="controldesk_bus_monitor_save",
                 purpose=(
                     "Save the current monitor buffer contents to a log file on disk. "
-                    "Optionally specify a time axis (Absolute, Relative, RecordingTime)."
+                    "Optionally specify a time axis (ApplicationTime or SyncTime)."
                 ),
-                actions=["save"],
-                required_params_per_action={
-                    "save": ["monitor_name", "system_index", "bus_type", "output_file_path"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["monitor_name", "system_index", "bus_type", "output_file_path"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_monitor_load_data",
                 purpose="Load a previously saved log file into the monitor buffer for offline viewing.",
-                actions=["load"],
-                required_params_per_action={
-                    "load": ["monitor_name", "system_index", "bus_type", "log_file_path"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["monitor_name", "system_index", "bus_type", "log_file_path"],
             ),
         ]
     )

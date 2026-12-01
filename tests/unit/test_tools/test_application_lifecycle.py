@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, patch
+import json
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge.domains import application_com
@@ -68,7 +73,7 @@ class TestAppStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[conn.get_app.return_value, None, "2026-A"],
+                side_effect=[conn.get_app.return_value, None, "2026-A", True, "Normal"],
             ),
             patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
         ):
@@ -94,7 +99,7 @@ class TestAppStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[conn.get_app.return_value, None, "2026-A"],
+                side_effect=[conn.get_app.return_value, None, "2026-A", True, "Normal"],
             ),
             patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
         ):
@@ -112,8 +117,14 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
             return None
 
         with (
@@ -126,8 +137,10 @@ class TestAppStartOrAttach:
 
             result = await start_controldesk(AppStartOrAttachInput(make_visible=False))
 
-        assert result["window_visible"] is False
+        assert result["window_visible"] is True
+        assert result["window_state"] == "Minimized"
         assert application_com.show_window not in dispatched_fns
+        assert application_com.set_window_state not in dispatched_fns
 
     @pytest.mark.asyncio
     async def test_initial_window_state_maximized_calls_set_state(self) -> None:
@@ -136,8 +149,14 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
             return None
 
         with (
@@ -150,7 +169,7 @@ class TestAppStartOrAttach:
 
             result = await start_controldesk(AppStartOrAttachInput(initial_window_state=MainWindowState.Maximized))
 
-        assert result["window_state"] == "Maximized"
+        assert result["window_state"] == "Minimized"
         assert application_com.set_window_state in dispatched_fns
 
     @pytest.mark.asyncio
@@ -165,7 +184,7 @@ class TestAppStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[conn.get_app.return_value, None, "2025-B"],
+                side_effect=[conn.get_app.return_value, None, "2025-B", True, "Normal"],
             ),
             patch(
                 "controldesk_mcp.services.application_service.get_settings",
@@ -178,7 +197,7 @@ class TestAppStartOrAttach:
 
             await start_controldesk(AppStartOrAttachInput(controldesk_version="2025-B"))
 
-        mock_ensure.assert_awaited_once_with("2025-B")
+        mock_ensure.assert_awaited_once_with("2025-B", attach_only=False)
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_cd_error(self) -> None:
@@ -201,8 +220,14 @@ class TestAppStartOrAttach:
 
         async def _capture(fn, *args, **kwargs):
             dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return conn.get_app.return_value
             if fn == application_com.get_version:
                 return "2026-A"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Normal"
             return None
 
         with (
@@ -254,7 +279,7 @@ class TestAppStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[conn.get_app.return_value, None, "2026-A"],
+                side_effect=[conn.get_app.return_value, None, "2026-A", True, "Normal"],
             ),
             patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
         ):
@@ -262,7 +287,7 @@ class TestAppStartOrAttach:
 
             result = await start_controldesk(AppStartOrAttachInput(controldesk_version="2026"))
 
-        mock_ensure.assert_awaited_once_with("2026-A")
+        mock_ensure.assert_awaited_once_with("2026-A", attach_only=False)
         assert result["status"] == "ok"
         assert result["controldesk_version"] == "2026-A"
 
@@ -293,6 +318,10 @@ class TestAppStartOrAttach:
             dispatched_fns.append(fn)
             if fn == application_com.get_version:
                 return "2024-A"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Normal"
             return MagicMock()
 
         with (
@@ -314,7 +343,7 @@ class TestAppStartOrAttach:
 
         assert application_com.quit_application in dispatched_fns
         mock_disconnect.assert_awaited_once()
-        mock_ensure.assert_awaited_once_with("2024-A")
+        mock_ensure.assert_awaited_once_with("2024-A", attach_only=False)
         assert result["status"] == "ok"
         assert result["is_new_instance"] is True
         assert result["launched_at_utc"] is not None
@@ -383,7 +412,7 @@ class TestAppStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[conn.get_app.return_value, None, "2024-A"],
+                side_effect=[conn.get_app.return_value, None, "2024-A", True, "Normal"],
             ),
             patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
         ):
@@ -393,6 +422,86 @@ class TestAppStartOrAttach:
 
         assert result["status"] == "ok"
         assert result["action"] == "attached"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("visibility", "error_code"), [(None, "WINDOW_VISIBILITY_UNKNOWN"), ("error", "COM_TYPE_LIBRARY_UNAVAILABLE")]
+)
+async def test_attach_window_metadata_failure_survives_mcp_serialization(visibility: object, error_code: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    window = MagicMock(spec_set=["Visible", "State"])
+    window.State = 1
+    if visibility == "error":
+        type(window).Visible = PropertyMock(side_effect=Exception(-2147312566, "Type library cannot be loaded"))
+    else:
+        window.Visible = visibility
+    app = SimpleNamespace(Version="26.2", MainWindow=window)
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
+    ):
+        async with Client(mcp, mode="legacy") as client:
+            result = await client.call_tool("controldesk_app_start_or_attach", {"params": {"make_visible": False}})
+
+    connect.assert_awaited_once()
+    assert not result.is_error
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    payload = json.loads(result.content[0].text)
+    assert payload["action"] == "attached"
+    assert payload["window_visible"] is None and payload["window_state"] == "Minimized"
+    assert any(error_code in warning for warning in payload["warnings"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("running_object_available", [True, False])
+async def test_attach_only_never_launches_through_mcp(running_object_available: bool) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    app = SimpleNamespace(Version="26.2", MainWindow=SimpleNamespace(Visible=True, State=1))
+    get_active = MagicMock(
+        return_value=app,
+        side_effect=None if running_object_available else Exception(-2147221021, "Object unavailable"),
+    )
+    launch = MagicMock(side_effect=AssertionError("Attach-only must not launch ControlDesk"))
+    client_module = ModuleType("win32com.client")
+    setattr(client_module, "GetActiveObject", get_active)
+    setattr(client_module, "Dispatch", launch)
+    package = ModuleType("win32com")
+    setattr(package, "client", client_module)
+
+    with (
+        patch.dict(sys.modules, {"win32com": package, "win32com.client": client_module}),
+        patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+    ):
+        async with Client(mcp, mode="legacy") as mcp_client:
+            result = await mcp_client.call_tool(
+                "controldesk_app_start_or_attach",
+                {"params": {"controldesk_version": "2026-B", "attach_only": True, "make_visible": False}},
+            )
+
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    text = result.content[0].text
+    payload = json.loads(text)
+    get_active.assert_called_once_with("ControlDeskNG.Application.2026-B")
+    launch.assert_not_called()
+    if running_object_available:
+        assert not result.is_error
+        assert payload["action"] == "attached" and payload["is_new_instance"] is False
+        assert payload["window_visible"] is True and payload["window_state"] == "Minimized"
+    else:
+        assert result.is_error
+        assert payload["error_code"] == "COM_ACTIVE_OBJECT_UNAVAILABLE"
+        assert payload["com_method"] == "GetActiveObject"
+        assert payload["retryable"] is False
 
 
 # ── app_window_manage: set_visible ────────────────────────────────────────────

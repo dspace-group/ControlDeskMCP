@@ -10,6 +10,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from controldesk_mcp import __version__
+
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
 except ModuleNotFoundError:  # pragma: no cover - import-time guard
@@ -52,11 +54,11 @@ class Settings(BaseSettings):
 
     mcp_transport: Literal["stdio", "streamable-http"] = Field(
         default="stdio",
-        description="MCP transport to use: 'stdio' for local/VS Code, 'streamable-http' for remote/network access.",
+        description="MCP transport to use: 'stdio' for local clients, 'streamable-http' for localhost-only HTTP.",
     )
     mcp_host: str = Field(
         default="127.0.0.1",
-        description="Bind host for the HTTP transport. Ignored for stdio.",
+        description="Loopback bind host for the HTTP transport. Non-local addresses are rejected.",
     )
     mcp_port: int = Field(
         default=8000,
@@ -103,6 +105,13 @@ class Settings(BaseSettings):
         description="Max ms to wait for ControlDesk to finish initializing after launch. "
         "ControlDesk may take 10-30s to fully start before its COM objects are ready.",
     )
+    com_state_change_timeout_ms: int = Field(
+        default=60_000,
+        ge=5_000,
+        le=120_000,
+        description="Wall-clock timeout (ms) for platform connect/disconnect and measurement/calibration "
+        "start/stop. These calls can take tens of seconds; a timed-out call may still complete.",
+    )
     com_hardware_timeout_ms: int = Field(
         default=30_000,
         ge=5_000,
@@ -121,30 +130,8 @@ class Settings(BaseSettings):
     # ── Server identity ───────────────────────────────────────────────────────
 
     server_version: str = Field(
-        default="0.1.0",
-        description="Semantic version reported in the MCP initialize response.",
-    )
-
-    # ── Tool TTL / lazy eviction ──────────────────────────────────────────────
-
-    tool_ttl_enabled: bool = Field(
-        default=True,
-        description=(
-            "Enable lazy TTL eviction of inactive ADD_ON tool domains. "
-            "When True, domains idle longer than tool_ttl_seconds are removed from the "
-            "tool list on the next SEARCH (discover) call, freeing LLM context. "
-            "Stateful domains (bus_logging, bus_monitor, bus_replay, measurement, recorder) "
-            "are never auto-evicted regardless of this setting."
-        ),
-    )
-    tool_ttl_seconds: float = Field(
-        default=120.0,
-        ge=30.0,
-        description=(
-            "Inactivity threshold in seconds before an ADD_ON domain is evicted. "
-            "A domain is considered active as long as any of its tools was called within "
-            "this window. Default: 120 (2 minutes)."
-        ),
+        default=__version__,
+        description="Semantic server version reported through initialization, discovery, and the server-info resource.",
     )
 
     # ── Variable resolution hardening ────────────────────────────────────────
@@ -160,6 +147,23 @@ class Settings(BaseSettings):
     )
 
     # ── Validators ────────────────────────────────────────────────────────────
+
+    @field_validator("server_version")
+    @classmethod
+    def _server_semantic_version(cls, value: str) -> str:
+        match = re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+            r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+            r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+            value,
+        )
+        prerelease = match.group(1) if match else None
+        if match is None or (
+            prerelease is not None
+            and any(part.isdigit() and len(part) > 1 and part.startswith("0") for part in prerelease.split("."))
+        ):
+            raise ValueError("server_version must be a semantic version, e.g. 1.2.3 or 1.2.3-rc.1")
+        return value
 
     @field_validator("mcp_host")
     @classmethod

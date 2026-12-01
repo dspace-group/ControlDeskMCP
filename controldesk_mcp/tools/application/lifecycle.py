@@ -7,14 +7,14 @@ Tools implemented (domain: application lifecycle):
     stop_controldesk            — Gracefully shut down ControlDesk
         app_get_logs        — Return available ControlDesk application log file paths
 
-  ADD_ON lazy (access via app_discover):
+  Additional operations (optional catalog: app_discover):
     GROUP: WINDOW_MANAGEMENT
       app_window_manage — Window visibility, state, position, and fullscreen operations
                           (actions: set_visible, get_visibility, set_state, get_state,
                                     set_position, set_fullscreen)
 
   META / Discovery:
-    app_discover        — Returns a catalogue of all lazy add-on tools and their actions
+    app_discover        — Returns an optional catalogue of application tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.application_service.
@@ -24,7 +24,6 @@ from __future__ import annotations
 
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.application import (
     AppDiscoverResult,
     AppGetLogsInput,
@@ -74,20 +73,24 @@ def _to_dict(data):
     name="controldesk_app_start_or_attach",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts a new ControlDesk instance or attaches to an existing running instance. "
-        + "If ControlDesk is not running, this launches a new process. "
-        + "If already running, this returns a handle to the existing application "
-        + "without launching a second copy. "
+        "Attempts to attach to the requested or configured ControlDesk version, "
+        + "or launch it if an existing instance is unavailable. Product behavior may "
+        + "depend on COM registration and other running versions. "
+        + "Set attach_only=True to attach without ever launching or quitting ControlDesk; "
+        + "it cannot be combined with force_version_switch=True. "
         + "This is the entry point for all ControlDesk automation. "
         + "All other tools depend on a successful call to this tool first. "
-        + "WARNING: if force_version_switch=True and a different ControlDesk version "
-        + "is already running, this quits the running instance (discarding unsaved "
-        + "work) before starting the requested version. "
-        + "Dry-run: set dry_run=True to preview whether a forced version switch would "
-        + "be needed and whether the active project has unsaved changes, without "
-        + "quitting or launching anything."
+        + "WARNING: if force_version_switch=True and this MCP server is connected to "
+        + "a different ControlDesk version, this quits that instance (discarding unsaved "
+        + "work) before starting the requested version. When the MCP server is disconnected, "
+        + "it does not explicitly quit a detected instance; starting another version may "
+        + "still affect it. "
+        + "make_visible=False leaves window visibility unchanged. The result reports the "
+        + "observed window visibility and state, or null with warnings when unavailable. "
+        + "Dry-run: set dry_run=True to preview the action without quitting or launching; "
+        + "unsaved project state may be unavailable."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
 )
 async def start_controldesk(
@@ -167,7 +170,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via app_discover
+# Additional tools; see app_discover for an optional catalog.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 4 — app_window_manage ───────────────────────────────────────────────
@@ -189,7 +192,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
         "'set_fullscreen' — enable or disable full-screen mode (requires enabled). "
         "Full-screen differs from Maximized: full-screen removes the window frame entirely."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.WINDOW_MANAGEMENT),
 )
 async def app_window_manage(
@@ -283,7 +286,7 @@ async def app_window_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
+# META / Optional tool catalog
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 5 — app_discover ────────────────────────────────────────────────────
@@ -294,7 +297,7 @@ async def app_window_manage(
     tool_category=MCPToolCategory.SEARCH,
     description=(
         "Returns a catalogue of all available application management operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
+        "for an overview. Call this tool when you need to manage "
         "the ControlDesk window (visibility, state, position, or full-screen). "
         "The catalogue lists each tool, its purpose, and the actions it supports."
     ),
@@ -302,10 +305,6 @@ async def app_window_manage(
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
 )
 async def app_discover(ctx: Context) -> AppDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.APPLICATION, ctx)
     return AppDiscoverResult(
         tools=[
             ToolActionEntry(

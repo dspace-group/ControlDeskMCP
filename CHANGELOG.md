@@ -10,6 +10,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Governance and contribution guidance for external collaboration.
+- `attach_only` mode for `controldesk_app_start_or_attach`.
+- `dry_run` previews for measurement start and stop and for online
+  calibration stop.
+- Offset pagination for `controldesk_app_get_logs` and for diagnostic
+  vehicle, logical-link, and ODX file lists.
+- Invocation records with an input hash, outcome, duration, and W3C trace
+  context, plus an `mcp.server.operation.duration` metric that is a no-op
+  unless the host installs an OpenTelemetry SDK meter provider. This adds a
+  direct `opentelemetry-api` dependency.
+- Replay of recorded tool calls that executes only read-only or `dry_run`
+  calls.
+- `params` may be omitted when every field of a tool's input model is
+  optional.
+- `COM_STATE_CHANGE_TIMEOUT_MS` for platform connect/disconnect and
+  measurement and calibration start/stop.
+- Output schemas for measurement tools, and audience and priority
+  annotations on resources.
+
+### Changed
+
+- `SERVER_VERSION` overrides must be valid semantic versions; invalid values
+  stop server startup.
+- All tools are registered at startup, so the tool list no longer changes
+  during a session.
+- **Breaking:** `force_driver_reset` in `controldesk_platform_hardware_manage`
+  now defaults to `false`. Pass `true` explicitly to force a driver reset.
+- Tool arguments are validated in strict JSON mode against the published
+  schema; wrongly typed values are rejected instead of coerced.
+- Negative zero-based bus, recording, and registry indexes are rejected.
+- Streamable HTTP is restricted to loopback addresses and remains
+  unauthenticated; use stdio for normal work.
+- Tool risk and retry hints are conservative. State-changing tools never
+  report retryable errors, because a mutation may already have taken effect.
+- `*_discover` catalogues match the published tool schemas.
+
+### Fixed
+
+- MCP initialization and modern discovery now advertise the configured server
+  version consistently with the server-info resource.
+- Unknown tool names now return a JSON-RPC invalid-parameters error instead of
+  an execution error.
+- Unknown outer tool arguments are rejected before execution and disallowed in
+  the published input schemas, preventing misplaced preview flags from being
+  silently ignored.
+- Invalid tool arguments now return a machine-readable `INVALID_ARGUMENT`
+  envelope without including rejected values.
+- Domain failures now return directly parseable JSON error envelopes without
+  an SDK text prefix.
+- Unexpected tool failures now report a non-retryable
+  `TOOL_OUTCOME_UNKNOWN` error instead of an unstructured SDK message.
+- Layout failure and project-COM/STA diagnostic logs no longer include
+  caller-supplied names, paths, or exception messages. Service logs and
+  unexpected-error envelopes also omit caller values and non-COM exception
+  text.
+- Measurement state is read from the documented `IsMeasuring` property.
+- Platform, measurement, online and proposed calibration, recorder, and bus
+  logger, monitor, and replay lifecycle actions check the current state
+  first. They report explicit no-ops and return non-retryable errors when the
+  outcome is unknown.
+- Variable writes check writability on the COM thread. Array listing is
+  corrected, and mismatched curve or map access is rejected. `variable_write`
+  previews apply the same name resolution, writability, and type checks as
+  the write, and report the fields each action writes.
+- Bus and recorder tools report `BRIDGE_NO_PROJECT`, `BRIDGE_NO_EXPERIMENT`,
+  and `BRIDGE_SYSTEM_NOT_FOUND` in that order of precedence. Bus filter
+  `list` returns `total_count`.
+- Project, bus monitor, layout, instrument, recorder, and diagnostics calls
+  are aligned with the documented ControlDesk COM contracts.
 
 ## [0.1.0] - 2026-07-27
 

@@ -6,8 +6,12 @@ Calls: com_bridge.dispatch() exclusively — never imports win32com/comtypes.
 
 from __future__ import annotations
 
+from typing import Any
+
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
+from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
@@ -94,9 +98,12 @@ async def signal_add(
                     if isinstance(item, dict) and str(item.get("name", "")).strip()
                 ]
             except BridgeError as exc:
-                _log.warning("measurement_signal_add instrument hint discovery failed: %s", exc)
+                _log.warning("measurement_signal_add instrument hint discovery failed (error_code=%s)", exc.error_code)
             except Exception as exc:
-                _log.warning("measurement_signal_add instrument hint discovery unexpected error: %s", exc)
+                _log.warning(
+                    "measurement_signal_add instrument hint discovery unexpected error (exception_type=%s)",
+                    type(exc).__name__,
+                )
 
             resolved_or_error = await variable_service.resolve_variable_path(
                 connection_path,
@@ -187,13 +194,14 @@ async def get_configuration(  # noqa: ARG001
 async def start_measurement(
     params: MeasurementStartInput,
 ) -> MeasurementStartResult | ErrorEnvelope:  # noqa: ARG001
-    """Start measurement on all connected platforms."""
+    """Request measurement on all devices."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(
             com_bridge.domains.measurement_com.start_measurement,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return MeasurementStartResult(**result)
     except BridgeError as exc:
@@ -203,17 +211,53 @@ async def start_measurement(
 async def stop_measurement(
     params: MeasurementStopInput,
 ) -> MeasurementStopResult | ErrorEnvelope:  # noqa: ARG001
-    """Stop measurement on all platforms."""
+    """Request measurement stop on all devices."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(
             com_bridge.domains.measurement_com.stop_measurement,
             app,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         return MeasurementStopResult(**result)
     except BridgeError as exc:
         return build_envelope(exc)
+
+
+async def _dry_run_measurement(preview: Any, tool: str, action: str) -> DryRunPreviewResult | ErrorEnvelope:
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        check = await com_bridge.dispatch(preview, app)
+    except BridgeError as exc:
+        return build_envelope(exc)
+    return DryRunPreviewResult(
+        tool=tool,
+        action=action,
+        target="measurement",
+        would_execute=check["would_execute"],
+        current_state={"measuring": check["measuring"], "blocked_by": check["blocked_by"]},
+        message=check["message"],
+    )
+
+
+async def dry_run_start_measurement(
+    params: MeasurementStartInput,  # noqa: ARG001
+) -> DryRunPreviewResult | ErrorEnvelope:
+    """Preview measurement_start using its read-only state and precondition checks."""
+    return await _dry_run_measurement(
+        com_bridge.domains.measurement_com.preview_start_measurement, "measurement_start", "start"
+    )
+
+
+async def dry_run_stop_measurement(
+    params: MeasurementStopInput,  # noqa: ARG001
+) -> DryRunPreviewResult | ErrorEnvelope:
+    """Preview measurement_stop using its read-only state check."""
+    return await _dry_run_measurement(
+        com_bridge.domains.measurement_com.preview_stop_measurement, "measurement_stop", "stop"
+    )
 
 
 async def get_measurement_state(
@@ -310,7 +354,7 @@ async def configure_trigger_based_condition(
 async def list_recordings(
     params: MeasurementListRecordingsInput,
 ) -> MeasurementListRecordingsResult | ErrorEnvelope:  # noqa: ARG001
-    """List all recordings in the measurement data pool."""
+    """List opened measurements in the measurement data pool."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)

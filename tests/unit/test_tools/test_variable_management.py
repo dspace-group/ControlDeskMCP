@@ -6,9 +6,13 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.variable import (
@@ -48,6 +52,177 @@ from controldesk_mcp.models.variable import (
 
 _TS = "2024-01-01T00:00:00Z"
 _ERROR = ErrorEnvelope(error_code="E001", category="UNKNOWN", message="fail", retryable=False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("action", ["scalar", "array_element"])
+@pytest.mark.parametrize(
+    ("has_sub_platforms", "error_code"),
+    [(False, "VARIABLE_INIT_ONLY_LOCKED"), (True, "VARIABLE_APPLICATION_STATE_UNKNOWN")],
+)
+async def test_runtime_lock_reaches_mcp_without_writing(
+    mode: str, action: str, has_sub_platforms: bool, error_code: str
+) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    parent = MagicMock()
+    parent.Identifier = SimpleNamespace(UniqueName="Fixed", Path="VEOS()://Fixed", PlatformName="VEOS")
+    parent.IsWritable = True
+    parent.IsChangeableOnlyDuringInitialization = True
+    parent.Type = "Parameter"
+    type(parent).ValueConverted = PropertyMock(return_value=1.0)
+    element = MagicMock()
+    element.Identifier = SimpleNamespace(Path="VEOS()://Fixed[0]")
+    element.IsWritable = True
+    type(element).ValueConverted = PropertyMock(return_value=1.0)
+    parent.SubElements.Item.return_value = element
+    variables = SimpleNamespace(ItemByPath=lambda path: {"VEOS()://Fixed": parent, "VEOS()://Fixed[0]": element}[path])
+    platform = SimpleNamespace(
+        ActiveVariableDescription=SimpleNamespace(Variables=variables),
+        RealTimeApplication=SimpleNamespace(State=2 if has_sub_platforms else 1),
+        Platforms=SimpleNamespace(Count=int(has_sub_platforms), Item=lambda _: SimpleNamespace()),
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda _: platform)))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    params = (
+        {"action": action, "variable_name": "VEOS()://Fixed", "value": 2.0}
+        if action == "scalar"
+        else {"action": action, "element_path": "VEOS()://Fixed[0]", "value": 2.0}
+    )
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            result = await client.call_tool("controldesk_variable_write", {"params": params})
+
+    assert result.is_error
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    text = result.content[0].text
+    payload = json.loads(text)
+    assert payload["error_code"] == error_code
+    assert payload["retryable"] is False
+    type(parent).__dict__["ValueConverted"].assert_not_called()
+    type(element).__dict__["ValueConverted"].assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_offline_setter_failure_reaches_mcp_as_unknown_outcome(mode: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    path = "VEOS()://Parameter"
+    variable = MagicMock()
+    variable.Identifier = SimpleNamespace(UniqueName="Parameter", Path=path, PlatformName="VEOS")
+    variable.IsWritable = True
+    variable.IsChangeableOnlyDuringInitialization = False
+    variable.Type = "Parameter"
+    exc = Exception(-2147352567, "Exception occurred", (None, None, "The device must be in online mode."))
+    type(variable).ValueConverted = PropertyMock(side_effect=exc)
+    variables = SimpleNamespace(ItemByPath=lambda _path: variable)
+    platform = SimpleNamespace(Name="VEOS", ActiveVariableDescription=SimpleNamespace(Variables=variables))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda _: platform)))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            result = await client.call_tool(
+                "controldesk_variable_write", {"params": {"action": "scalar", "variable_name": path, "value": 1.0}}
+            )
+
+    assert result.is_error
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    text = result.content[0].text
+    payload = json.loads(text)
+    assert payload["error_code"] == "VARIABLE_WRITE_OUTCOME_UNKNOWN"
+    assert payload["category"] == "OPERATION"
+    assert "DEVICE_NOT_ONLINE" in payload["message"]
+    assert "may have changed" in payload["message"]
+    assert payload["retryable"] is False
+    assert "before retry" in payload["recovery_hint"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_variable_tool_contract_discloses_mirrored_memory(mode: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    assert "mirrored-memory" in tools["controldesk_variable_read"].description
+    write = tools["controldesk_variable_write"]
+    assert "mirrored memory" in write.description
+    assert "does not independently confirm" in write.description
+    assert "VARIABLE_APPLICATION_STATE_UNKNOWN" in write.description
+    assert "VARIABLE_WRITE_OUTCOME_UNKNOWN" in write.description
+    assert "online calibration is not required" in tools["controldesk_variable_list"].description
+    for kind in ("Scalar", "ArrayElement", "String", "Curve", "Map"):
+        description = write.output_schema["$defs"][f"VariableWrite{kind}Result"]["properties"]["written"]["description"]
+        assert "does not confirm" in description
+        assert "mirrored memory" in description
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("action", ["curve", "map"])
+async def test_curve_and_map_write_receipts_reach_mcp(mode: str, action: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    path = f"VEOS()://{action}"
+    variable = SimpleNamespace(
+        Identifier=SimpleNamespace(UniqueName=action, Path=path, ConnectionPath=path, PlatformName="VEOS"),
+        Type="Curve" if action == "curve" else "Map",
+        IsWritable=True,
+        IsChangeableOnlyDuringInitialization=False,
+        FunctionValues=SimpleNamespace(ValueConverted=()),
+        Axis=SimpleNamespace(AxisType=0, ValueConverted=()),
+        XAxis=SimpleNamespace(AxisType=0, ValueConverted=()),
+        YAxis=SimpleNamespace(AxisType=0, ValueConverted=()),
+    )
+    variables = SimpleNamespace(ItemByPath=lambda _path: variable)
+    platform = SimpleNamespace(Name="VEOS", ActiveVariableDescription=SimpleNamespace(Variables=variables))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda _: platform)))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    params = (
+        {"action": action, "variable_name": path, "function_values": [1.0, 2.0], "axis_values": [3.0, 4.0]}
+        if action == "curve"
+        else {"action": action, "variable_name": path, "function_values": [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]}
+    )
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            result = await client.call_tool("controldesk_variable_write", {"params": params})
+
+    assert not result.is_error, result.content
+    assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
+    payload = json.loads(result.content[0].text)
+    assert payload["written"] is True
+    if action == "curve":
+        assert payload["function_values_count"] == 2
+        assert payload["axis_values_count"] == 2
+        assert variable.FunctionValues.ValueConverted == (1.0, 2.0)
+        assert variable.Axis.ValueConverted == (3.0, 4.0)
+    else:
+        assert (payload["rows"], payload["cols"]) == (2, 3)
+        assert variable.FunctionValues.ValueConverted == [[1.0, 4.0], [2.0, 5.0], [3.0, 6.0]]
 
 
 def _patch_svc(method: str, *, return_value):
@@ -500,6 +675,54 @@ class TestVariableWrite:
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
 
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("action", "expected_name", "expected_value"),
+        [
+            (VariableWriteAction.scalar, "f_Kp_1", 0.5),
+            (VariableWriteAction.string, "f_Kp_1", "0.5"),
+            (VariableWriteAction.array_element, "XCP()://Vec[1]", 0.5),
+            (VariableWriteAction.curve, "f_Kp_1", [1.0, 2.0]),
+            (VariableWriteAction.map, "f_Kp_1", [1.0, 2.0]),
+        ],
+    )
+    async def test_dry_run_previews_the_fields_the_action_writes(self, action, expected_name, expected_value) -> None:
+        from controldesk_mcp.tools.variable_management.management import variable_write
+
+        with _patch_svc("dry_run_write", return_value=_ERROR) as preview:
+            await variable_write(
+                VariableWriteInput(
+                    action=action,
+                    variable_name="f_Kp_1",
+                    element_path="XCP()://Vec[1]",
+                    value=0.5,
+                    function_values=[1.0, 2.0],
+                    dry_run=True,
+                )
+            )
+
+        assert preview.await_args.kwargs["variable_name"] == expected_name
+        assert preview.await_args.kwargs["proposed_value"] == expected_value
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("action", "fields", "missing"),
+        [
+            (VariableWriteAction.array_element, {"variable_name": "f_Kp_1", "value": 0.5}, "element_path"),
+            (VariableWriteAction.curve, {"variable_name": "f_Kp_1", "value": 0.5}, "function_values"),
+            (VariableWriteAction.scalar, {"element_path": "XCP()://Vec[1]", "value": 0.5}, "variable_name"),
+        ],
+    )
+    async def test_dry_run_rejects_fields_the_action_does_not_write(self, action, fields, missing) -> None:
+        from controldesk_mcp.tools.variable_management.management import variable_write
+
+        with _patch_svc("dry_run_write", return_value=_ERROR) as preview:
+            result = await variable_write(VariableWriteInput(action=action, dry_run=True, **fields))
+
+        assert result["error_code"] == "MISSING_PARAM"
+        assert missing in result["message"]
+        preview.assert_not_awaited()
+
 
 # ── TestVariableList ──────────────────────────────────────────────────────────
 
@@ -518,6 +741,26 @@ class TestVariableList:
 
         assert isinstance(result, VariableListAllResult)
         assert result["total_count"] == 2
+
+    @pytest.mark.asyncio
+    async def test_list_all_paginates_flattened_entries(self) -> None:
+        expected = VariableListAllResult(
+            total_count=3,
+            by_type={"Parameter": [{"name": "a"}, {"name": "b"}], "Measurement": [{"name": "c"}]},
+        )
+        with _patch_svc("list_all_variables", return_value=expected):
+            from controldesk_mcp.tools.variable_management.management import variable_list
+
+            first = await variable_list(VariableListInput(action=VariableListAction.list_all, limit=2))
+            second = await variable_list(VariableListInput(action=VariableListAction.list_all, offset=2, limit=2))
+
+        assert first["by_type"] == {"Parameter": [{"name": "a"}, {"name": "b"}]}
+        assert first["total_count"] == 3
+        assert first["has_more"] is True
+        assert first["next_offset"] == 2
+        assert second["by_type"] == {"Measurement": [{"name": "c"}]}
+        assert second["has_more"] is False
+        assert second["next_offset"] is None
 
     @pytest.mark.asyncio
     async def test_list_array_elements_calls_service(self) -> None:

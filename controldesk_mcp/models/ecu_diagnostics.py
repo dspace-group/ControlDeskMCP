@@ -7,11 +7,11 @@ Domain: ControlDesk ECU Diagnostics (Diagnostic2 platform) — ODX database setu
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -19,13 +19,8 @@ from controldesk_mcp.models.base import DictModelMixin
 class ECUDiagnosticsProtocol(str, Enum):
     """Supported ECU diagnostics protocols.
 
-    Integer COM values (ECUDiagnosticsProtocol):
-            ISO_14229_UDS → 2
-            KWP2000       → 1
-            ISO_14230     → 1 (K-Line variant)
-
-        Note: Some ControlDesk installations can expose variant-specific protocol
-        values. The COM bridge applies runtime-safe fallbacks where needed.
+    In the 2026-A COM contract, KWP2000 and ISO_14230 both represent
+    ISO_14230_KWP2000onKLine.
     """
 
     ISO_14229_UDS = "ISO_14229_UDS"
@@ -36,13 +31,9 @@ class ECUDiagnosticsProtocol(str, Enum):
 class ECUDiagnosticsPhysicalConnection(str, Enum):
     """Physical connection types for ECU diagnostics logical links.
 
-    Integer COM values (ECUDiagnosticsPhysicalConnection):
-      CAN       → 0
-      LIN       → 1
-      Ethernet  → 2
-      FlexRay   → 3
-      K_Line    → 4
-      DoIP      → 5
+    CAN, K_Line, and Ethernet are supported by the 2026-A COM contract.
+    LIN, FlexRay, and DoIP are retained for input compatibility but rejected
+    before configuration because their COM values are not documented.
     """
 
     CAN = "CAN"
@@ -141,10 +132,33 @@ class ToolActionEntry(DictModelMixin, BaseModel):
     group: str = Field(default="", description="Tool group name.")
 
 
+# ── Optional list paging ───────────────────────────────────────────────────────
+# Paging is opt-in: when limit is omitted the whole list is returned, as before.
+
+
+def _offset_field(actions: str) -> int:
+    return Field(
+        default=0,
+        ge=0,
+        description=f"For {actions}. Zero-based index of the first item to return.",
+        examples=[0],
+    )
+
+
+def _limit_field(actions: str) -> Optional[int]:
+    return Field(
+        default=None,
+        ge=1,
+        le=1000,
+        description=f"For {actions}. Maximum items to return; omit to return all remaining items.",
+        examples=[100],
+    )
+
+
 # ── ODX Database input / result models ─────────────────────────────────────────
 
 
-class DiagAddOdxDirectoryInput(BaseModel):
+class DiagAddOdxDirectoryInput(ToolInput):
     """Input for add_odx_directory action."""
 
     platform_name: str = Field(
@@ -178,12 +192,22 @@ class DiagAddOdxDirectoryResult(DictModelMixin, BaseModel):
     platform_name: str
     directory_path: str
     db_name: str
-    files_added: int
+    files_added: int | None = Field(
+        description="Number of files added by this import; null because ControlDesk does not report it."
+    )
+    database_file_count: int | None = Field(
+        default=None,
+        description="Total files in the database after import, or null if unavailable; not the number added.",
+    )
     optimized: bool
     timestamp: str
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Warnings about unavailable import metadata or diagnostic settings that could not be restored.",
+    )
 
 
-class DiagAddOdxFileInput(BaseModel):
+class DiagAddOdxFileInput(ToolInput):
     """Input for add_file action (ADD-ON db_manage tool)."""
 
     platform_name: str = Field(
@@ -204,33 +228,41 @@ class DiagAddOdxFileResult(DictModelMixin, BaseModel):
     timestamp: str
 
 
-class DiagListOdxFilesInput(BaseModel):
+class DiagListOdxFilesInput(ToolInput):
     """Input for list_odx_files / list_files action."""
 
     platform_name: str = Field(
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListOdxFilesResult(DictModelMixin, BaseModel):
-    """Result of list_odx_files."""
+    """Database file source paths, which may no longer exist at their original locations."""
 
     platform_name: str
     files: list[str]
-    count: int
+    count: int = Field(description="Number of files in this page.")
+    offset: int = Field(default=0, description="Index of the first returned file.")
+    total_available: int = Field(default=0, description="Number of files across all pages.")
+    has_more: bool = Field(default=False, description="Whether more files follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
 # ── Vehicle input / result models ───────────────────────────────────────────────
 
 
-class DiagListVehiclesInput(BaseModel):
+class DiagListVehiclesInput(ToolInput):
     """Input for list_vehicles action."""
 
     platform_name: str = Field(
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListVehiclesResult(DictModelMixin, BaseModel):
@@ -238,10 +270,14 @@ class DiagListVehiclesResult(DictModelMixin, BaseModel):
 
     platform_name: str
     vehicles: list[VehicleInfo]
-    count: int
+    count: int = Field(description="Number of vehicles in this page.")
+    offset: int = Field(default=0, description="Index of the first returned vehicle.")
+    total_available: int = Field(default=0, description="Number of vehicles across all pages.")
+    has_more: bool = Field(default=False, description="Whether more vehicles follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
-class DiagSelectVehicleInput(BaseModel):
+class DiagSelectVehicleInput(ToolInput):
     """Input for select_vehicle action."""
 
     platform_name: str = Field(
@@ -265,13 +301,15 @@ class DiagSelectVehicleResult(DictModelMixin, BaseModel):
 # ── Logical link input / result models ─────────────────────────────────────────
 
 
-class DiagListLogicalLinksInput(BaseModel):
+class DiagListLogicalLinksInput(ToolInput):
     """Input for list_logical_links action."""
 
     platform_name: str = Field(
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
@@ -279,10 +317,14 @@ class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
 
     platform_name: str
     logical_links: list[LogicalLinkInfo]
-    count: int
+    count: int = Field(description="Number of logical links in this page.")
+    offset: int = Field(default=0, description="Index of the first returned logical link.")
+    total_available: int = Field(default=0, description="Number of logical links across all pages.")
+    has_more: bool = Field(default=False, description="Whether more logical links follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
-class DiagSelectLogicalLinkInput(BaseModel):
+class DiagSelectLogicalLinkInput(ToolInput):
     """Input for select_logical_link action."""
 
     platform_name: str = Field(
@@ -305,7 +347,7 @@ class DiagSelectLogicalLinkResult(DictModelMixin, BaseModel):
     timestamp: str
 
 
-class DiagConfigureLogicalLinkInput(BaseModel):
+class DiagConfigureLogicalLinkInput(ToolInput):
     """Input for configure_logical_link / configure_link action."""
 
     platform_name: str = Field(
@@ -321,7 +363,7 @@ class DiagConfigureLogicalLinkInput(BaseModel):
         examples=["ISO_14229_UDS"],
     )
     physical_connection: ECUDiagnosticsPhysicalConnection = Field(
-        description="Physical bus connection type (e.g. 'CAN').",
+        description="Physical connection: CAN, K_Line, or Ethernet. LIN, FlexRay, and DoIP are unsupported.",
         examples=["CAN"],
     )
 
@@ -339,7 +381,7 @@ class DiagConfigureLogicalLinkResult(DictModelMixin, BaseModel):
 # ── Interface selection input / result models ───────────────────────────────────
 
 
-class DiagListInterfacesInput(BaseModel):
+class DiagListInterfacesInput(ToolInput):
     """Input for list_interfaces action."""
 
     platform_name: str = Field(
@@ -360,7 +402,7 @@ class DiagListInterfacesResult(DictModelMixin, BaseModel):
     vendors: list[VendorInfo]
 
 
-class DiagSelectInterfaceInput(BaseModel):
+class DiagSelectInterfaceInput(ToolInput):
     """Input for select_interface action."""
 
     platform_name: str = Field(
@@ -400,7 +442,7 @@ class DiagSelectInterfaceResult(DictModelMixin, BaseModel):
 # ── Consolidated action inputs (MAIN tools) ────────────────────────────────────
 
 
-class DiagSetupInput(BaseModel):
+class DiagSetupInput(ToolInput):
     """Consolidated input for controldesk_ecu_diagnostics_setup (MAIN tool).
 
     The *action* field determines which fields are required:
@@ -412,7 +454,7 @@ class DiagSetupInput(BaseModel):
         description=(
             "Setup action to perform: "
             "'add_odx_directory' — add all ODX files from a directory to the active database; "
-            "'list_odx_files' — list currently loaded ODX file paths."
+            "'list_odx_files' — list the original source paths of database files."
         )
     )
     platform_name: str = Field(
@@ -434,9 +476,11 @@ class DiagSetupInput(BaseModel):
         description="Optional for action='add_odx_directory'. Optimize database for faster loading.",
         examples=[False],
     )
+    offset: int = _offset_field("action='list_odx_files'")
+    limit: Optional[int] = _limit_field("action='list_odx_files'")
 
 
-class DiagLinkSetupInput(BaseModel):
+class DiagLinkSetupInput(ToolInput):
     """Consolidated input for controldesk_ecu_diagnostics_link_setup (MAIN tool).
 
     The *action* field determines which additional fields are required:
@@ -477,7 +521,10 @@ class DiagLinkSetupInput(BaseModel):
     )
     physical_connection: Optional[ECUDiagnosticsPhysicalConnection] = Field(
         default=None,
-        description="Required for action='configure_logical_link'. Physical bus type.",
+        description=(
+            "Required for action='configure_logical_link'. CAN, K_Line, or Ethernet; "
+            "LIN, FlexRay, and DoIP are unsupported."
+        ),
         examples=["CAN"],
     )
     vendor_name: Optional[str] = Field(
@@ -495,13 +542,15 @@ class DiagLinkSetupInput(BaseModel):
         description="For action='select_interface'. Zero-based channel index.",
         examples=[0],
     )
+    offset: int = _offset_field("action='list_vehicles' or 'list_logical_links'")
+    limit: Optional[int] = _limit_field("action='list_vehicles' or 'list_logical_links'")
 
 
-class DiagDbManageInput(BaseModel):
+class DiagDbManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_db_manage ADD-ON tool."""
 
     action: DiagDbManageAction = Field(
-        description="'add_file' — add a single ODX file; 'list_files' — list loaded files."
+        description="'add_file' — add a single ODX file; 'list_files' — list database file source paths."
     )
     platform_name: str = Field(
         description="Name of the Diagnostic2 platform.",
@@ -512,9 +561,11 @@ class DiagDbManageInput(BaseModel):
         description="Required for action='add_file'. Absolute path to a single ODX file.",
         examples=["C:\\DiagDemo\\MyECU.odx"],
     )
+    offset: int = _offset_field("action='list_files'")
+    limit: Optional[int] = _limit_field("action='list_files'")
 
 
-class DiagVehicleManageInput(BaseModel):
+class DiagVehicleManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_vehicle_manage ADD-ON tool."""
 
     action: DiagVehicleManageAction = Field(
@@ -529,9 +580,11 @@ class DiagVehicleManageInput(BaseModel):
         description="Required for action='select_vehicle'. Vehicle short name.",
         examples=["VI_DemoCar"],
     )
+    offset: int = _offset_field("action='list_vehicles'")
+    limit: Optional[int] = _limit_field("action='list_vehicles'")
 
 
-class DiagLinkManageInput(BaseModel):
+class DiagLinkManageInput(ToolInput):
     """Input for controldesk_ecu_diagnostics_link_manage ADD-ON tool."""
 
     action: DiagLinkManageAction = Field(
@@ -553,7 +606,9 @@ class DiagLinkManageInput(BaseModel):
     )
     physical_connection: Optional[ECUDiagnosticsPhysicalConnection] = Field(
         default=None,
-        description="Required for action='configure_link'.",
+        description=(
+            "Required for action='configure_link'. CAN, K_Line, or Ethernet; LIN, FlexRay, and DoIP are unsupported."
+        ),
         examples=["CAN"],
     )
     vendor_name: Optional[str] = Field(
@@ -571,14 +626,17 @@ class DiagLinkManageInput(BaseModel):
         description="For action='select_interface'. Zero-based channel index.",
         examples=[0],
     )
+    offset: int = _offset_field("action='list_links'")
+    limit: Optional[int] = _limit_field("action='list_links'")
 
 
 # ── Discover result ────────────────────────────────────────────────────────────
 
 
 class DiagDiscoverResult(DictModelMixin, BaseModel):
-    """Catalogue of lazy add-on tools returned by controldesk_ecu_diagnostics_discover."""
+    """Catalogue of tools returned by controldesk_ecu_diagnostics_discover."""
 
+    status: Literal["ok"] = "ok"
     tools: list[ToolActionEntry] = Field(
         description="List of available add-on tool entries.",
     )

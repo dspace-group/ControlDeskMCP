@@ -140,8 +140,71 @@ The appropriate sequence depends on the task, but a normal online workflow is:
 6. Call `controldesk_app_stop(...)` only when ControlDesk should be closed
 
 Use the relevant `*_discover()` tool when a domain offers additional on-demand
-operations. Tool calls return structured results; failures contain an error code,
-retryability indicator, and recovery hint.
+operations. Tool calls return structured results; domain failures set `isError`
+and return a JSON error envelope containing an error code, retryability
+indicator, and recovery hint.
+Unknown tool names and malformed tool-call requests instead return a JSON-RPC
+`-32602` error; refresh the tool list and correct the request before retrying.
+Tool arguments must match the published schema: place tool-specific fields
+inside `params`, and do not send unknown fields at either level. Invalid
+arguments are rejected before the tool executes with a non-retryable
+`INVALID_ARGUMENT` error that identifies the affected fields. Rejected values
+and mapping keys are omitted; unknown parameter names are reported.
+An unexpected execution failure returns non-retryable `TOOL_OUTCOME_UNKNOWN`:
+inspect the relevant ControlDesk state before considering another call.
+Layout failure diagnostics omit caller-supplied names and backend exception
+messages or tracebacks because they can echo sensitive data. This temporarily
+deviates from the logging guideline's exception-detail requirement; error codes
+and invocation trace identifiers remain available. Other diagnostic and
+returned error messages may contain ControlDesk details and should be handled
+accordingly.
+
+The start/attach tool's `force_version_switch` can quit a different ControlDesk
+instance only when this MCP server is connected to it. When disconnected, the
+tool may attempt to launch another version without explicitly quitting an
+already-running instance. Use its dry run and check unsaved work before
+switching; the preview cannot determine every effect of launching another version.
+To attach without launching or quitting ControlDesk, specify the intended
+`controldesk_version` and set `attach_only=True` and `force_version_switch=False`.
+If the running COM object is unavailable, the tool returns
+`COM_ACTIVE_OBJECT_UNAVAILABLE` instead of launching. Reconnecting an
+attach-only connection also cannot launch an instance. After a server reload,
+first run an attach-only dry run and confirm `current_state.attach_only` is
+`true`; older server processes may ignore the new option.
+Setting `make_visible=False` leaves the window's visibility unchanged. A
+successful start/attach reports the window visibility and state observed after
+the operation; either can be `null` with a warning if it cannot be read.
+Unrecognized visibility values produce `WINDOW_VISIBILITY_UNKNOWN` rather than
+being guessed.
+
+`controldesk_measurement_recording_manage(action="list_recordings")` lists
+measurements currently opened in the data pool; it is not an inventory of every
+recording file.
+`controldesk_recorder_signal_manage(action="list_signals")` reports the
+connection path supplied by ControlDesk. If required signal metadata cannot be
+read, the query returns an error instead of guessing its contents.
+`controldesk_recorder_query(action="get_state")` reports files from the most
+recent recording in `last_recorded_files`, not the configured output filename.
+For a recorder waiting for its start trigger, `is_running` is false even though
+the recorder has been started. Recorder dry runs check the full state; a start
+preview does not verify measurement or recorder-configuration preconditions.
+After a successful recorder start or stop, unreadable metadata is `null` with a
+warning rather than an indication that the operation failed. A stop result
+reports `last_recorded_files` separately; those files may predate the stop.
+`output_files` is `null` when the files produced by that stop cannot be proven.
+
+The measurement configuration's legacy `platforms_connected` field lists
+measurement-platform names, not connection states. A measurement signal's
+`is_connected` indicates whether an instrument on a layout uses it, not
+whether its platform is online. For platform connectivity, use
+`controldesk_platform_discover()` followed by
+`controldesk_platform_query(action="get_connection_state", platform_name=...)`.
+
+All tool inputs reject unknown fields instead of silently ignoring them, so a
+misspelled option such as `dryrun` cannot fall back to a real mutation. Missing
+required fields and invalid values produce MCP tool errors naming the affected
+parameter. Existing defaults and accepted value conversions are unchanged;
+this is not a global strict-type policy.
 
 > **ControlDesk VEOS platform:** When a VEOS platform is configured in the
 > experiment, `controldesk_platform_connect(...)` starts the VEOS process via
@@ -165,25 +228,41 @@ retryability indicator, and recovery hint.
 The complete, current catalog is available through the MCP resources
 `controldesk://server/tool-catalog` and `controldesk://server/tool-groups`.
 
-## Dynamic Tool Discovery
+## Tool Discovery
 
-ControlDesk MCP uses a **two-tier tool model** to keep the LLM's context window lean:
+All 93 tools are registered at startup and remain available for the full server
+process lifetime. The sorted tool list is stable; it does not rely on
+`tools/list_changed` or discovery-triggered registration. The `*_discover` tools
+and domain catalog resources remain optional guides and do not activate tools.
+The project tools include mutating actions, which require appropriate
+authorization. Legacy initialization, modern `server/discover`, and the
+`controldesk://server/info` resource report the same server version, defaulting
+to the package version; `SERVER_VERSION` overrides the advertised value and
+must be a semantic version (an invalid override stops startup).
 
-| Tier                            | Description                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------- |
-| **MAIN tools** (always visible) | Entry points, discovery tools, and lifecycle operations — always present in `tools/list`. |
-| **ADD-ON tools** (on-demand)    | Per-domain helper tools, loaded only after a `*_discover` call activates that domain.     |
+## Invocation Logs
 
-When an ADD-ON domain is activated the server emits a `notifications/tools/list_changed`
-notification so clients that support it (VS Code Copilot, Claude Code, etc.) refresh their
-tool list automatically.
+Every MCP tool call emits a JSON Lines record to stderr, even when `LOG_LEVEL`
+is above `INFO`. Stdout remains reserved for the MCP protocol. Each record
+includes the tool name, server package version (tools are not independently
+versioned), duration, outcome code, and trace/span IDs. Known domain failures
+use their error code; invalid arguments, unknown tools, internal failures, and
+cancellations have separate outcome codes. Cancellation does not establish
+whether an already-running COM operation stopped.
 
-**TTL eviction:** an idle ADD-ON domain is evicted after `TOOL_TTL_SECONDS` (default: 120 s)
-of inactivity. Stateful domains (`bus_logging`, `bus_monitor`, `bus_replay`, `measurement`,
-`recorder`) are **never** auto-evicted while a session is running.
+The input reference is an HMAC-SHA256 of the canonical arguments with a random
+process-local key. Equal inputs can be correlated within one server process,
+but not across restarts. Invocation records do not contain raw arguments,
+request metadata, exception details, or unknown tool names. If an input cannot
+be serialized for hashing, `InputHash` is `null` and `InputHashStatus` is
+`UNAVAILABLE`; the request is still handled. SDK tool-failure messages that
+could expose inputs are replaced by the invocation record. Other diagnostic
+logs have not been comprehensively audited for sensitive data.
 
-**Typical sequence:** call `*_discover` to activate a domain → use its ADD-ON tools →
-the domain expires when unused; call `*_discover` again to reactivate if needed.
+Valid W3C `traceparent` and `tracestate` request metadata are continued and
+the context follows work onto the COM thread. Invalid context starts a new
+trace. Without an OpenTelemetry provider the server creates local, non-exported
+span IDs for log correlation; it does not configure a trace exporter.
 
 ## Server Verification
 
@@ -215,6 +294,15 @@ Run the quality gate after changes:
 
 ```powershell
 .\scripts\quality-gate.ps1
+```
+
+The quality gate and Windows CI run every offline test under `tests/`,
+including MCP wire-protocol tests, and require at least 80% combined line and
+branch coverage of `controldesk_mcp`. CI tests Python 3.11, 3.12, and 3.13
+independently. To run just the tests with the same coverage gate:
+
+```powershell
+uv run pytest tests -m "not integration" --cov=controldesk_mcp --cov-report=term-missing:skip-covered
 ```
 
 Start the MCP Inspector to browse tool schemas and test calls. Node.js 18 or
