@@ -7,7 +7,7 @@ Domain: ControlDesk ECU Diagnostics (Diagnostic2 platform) — ODX database setu
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -636,6 +636,7 @@ class DiagLinkManageInput(ToolInput):
 class DiagDiscoverResult(DictModelMixin, BaseModel):
     """Catalogue of tools returned by controldesk_ecu_diagnostics_discover."""
 
+    status: Literal["ok"] = "ok"
     tools: list[ToolActionEntry] = Field(
         description="List of available add-on tool entries.",
     )

@@ -874,6 +874,10 @@ class ToolActionEntry(DictModelMixin, BaseModel):
     purpose: str
     actions: list[str]
     required_params_per_action: dict[str, list[str]]
+    required_params: list[str] = Field(
+        default_factory=list,
+        description="Required parameters for tools without an action field.",
+    )
 
 
 class BusLoggingDiscoverResult(DictModelMixin, BaseModel):

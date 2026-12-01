@@ -8,7 +8,7 @@ Convention: every tool domain owns its own models module under controldesk_mcp/m
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -409,4 +409,5 @@ class ToolActionEntry(DictModelMixin, BaseModel):
 class InstrumentDiscoverResult(DictModelMixin, BaseModel):
     """Result of instrument_discover."""
 
+    status: Literal["ok"] = "ok"
     tools: list[ToolActionEntry]

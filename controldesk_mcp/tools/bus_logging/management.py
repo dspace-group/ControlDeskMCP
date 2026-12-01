@@ -529,18 +529,16 @@ async def bus_logging_discover(ctx: Context) -> BusLoggingDiscoverResult:
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_create",
                 purpose="Create a new message filter on a physical bus access.",
-                actions=["create"],
-                required_params_per_action={
-                    "create": ["filter_name", "system_index", "bus_type"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["filter_name", "system_index", "bus_type"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_configure",
                 purpose="Configure filter rules (pass/block mode and message ID/mask criteria).",
-                actions=["configure"],
-                required_params_per_action={
-                    "configure": ["filter_name", "system_index", "bus_type"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["filter_name", "system_index", "bus_type"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_filter_manage",

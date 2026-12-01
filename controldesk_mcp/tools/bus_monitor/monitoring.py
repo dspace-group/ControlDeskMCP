@@ -396,18 +396,16 @@ async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
                     "Save the current monitor buffer contents to a log file on disk. "
                     "Optionally specify a time axis (ApplicationTime or SyncTime)."
                 ),
-                actions=["save"],
-                required_params_per_action={
-                    "save": ["monitor_name", "system_index", "bus_type", "output_file_path"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["monitor_name", "system_index", "bus_type", "output_file_path"],
             ),
             ToolActionEntry(
                 tool_name="controldesk_bus_monitor_load_data",
                 purpose="Load a previously saved log file into the monitor buffer for offline viewing.",
-                actions=["load"],
-                required_params_per_action={
-                    "load": ["monitor_name", "system_index", "bus_type", "log_file_path"],
-                },
+                actions=[],
+                required_params_per_action={},
+                required_params=["monitor_name", "system_index", "bus_type", "log_file_path"],
             ),
         ]
     )

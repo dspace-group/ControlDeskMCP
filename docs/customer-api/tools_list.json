@@ -4393,6 +4393,14 @@
                 },
                 "title": "Required Params Per Action",
                 "type": "object"
+              },
+              "required_params": {
+                "description": "Required parameters for tools without an action field.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Required Params",
+                "type": "array"
               }
             },
             "required": [
@@ -5102,6 +5110,14 @@
                 },
                 "title": "Required Params Per Action",
                 "type": "object"
+              },
+              "required_params": {
+                "description": "Required parameters for tools without an action field.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Required Params",
+                "type": "array"
               }
             },
             "required": [
@@ -10111,6 +10127,12 @@
         },
         "description": "Catalogue of tools returned by controldesk_ecu_diagnostics_discover.",
         "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
           "tools": {
             "description": "List of available add-on tool entries.",
             "items": {
@@ -12261,6 +12283,12 @@
         },
         "description": "Result of instrument_discover.",
         "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
           "tools": {
             "items": {
               "$ref": "#/$defs/ToolActionEntry"
@@ -13956,6 +13984,12 @@
         },
         "description": "Result of layout_discover.",
         "properties": {
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          },
           "tools": {
             "items": {
               "$ref": "#/$defs/ToolActionEntry"

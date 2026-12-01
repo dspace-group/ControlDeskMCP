@@ -8,6 +8,7 @@ Run without a live ControlDesk installation; no COM connection is made.
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -258,6 +259,42 @@ class TestToolSurface:
             if not prop.get("description")
         ]
         assert undocumented == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_discover_catalogues_match_published_schemas(self, registered_mcp, mode: str) -> None:
+        def resolve(schema: dict, node: dict) -> dict:
+            if "$ref" in node:
+                return resolve(schema, schema["$defs"][node["$ref"].split("/")[-1]])
+            for key in ("anyOf", "allOf"):
+                for option in node.get(key, []):
+                    resolved = resolve(schema, option)
+                    if resolved.get("type") != "null":
+                        return resolved
+            return node
+
+        problems: list[str] = []
+        async with Client(registered_mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            for name in sorted(n for n in tools if n.endswith("_discover")):
+                result = await client.call_tool(name, {})
+                catalogue = json.loads(result.content[0].text)
+                if catalogue.get("status") != "ok":
+                    problems.append(f"{name}: status={catalogue.get('status')!r}")
+                for entry in catalogue["tools"]:
+                    schema = tools[entry["tool_name"]].input_schema
+                    params = resolve(schema, schema["properties"]["params"])
+                    fields = params.get("properties", {})
+                    action = resolve(schema, fields["action"]) if "action" in fields else {}
+                    unknown_actions = set(entry["actions"]) - set(action.get("enum", []))
+                    if unknown_actions:
+                        problems.append(f"{name}: {entry['tool_name']} lists {sorted(unknown_actions)}")
+                    required = [p for ps in entry["required_params_per_action"].values() for p in ps]
+                    required += entry.get("required_params", [])
+                    unknown_params = set(required) - set(fields)
+                    if unknown_params:
+                        problems.append(f"{name}: {entry['tool_name']} requires {sorted(unknown_params)}")
+        assert problems == []
 
     def test_consolidated_calibration_behavior_lists_accepted_values(self) -> None:
         from controldesk_mcp.com_bridge.domains.platform_com import _ONLINE_CALIBRATION_BEHAVIOR
