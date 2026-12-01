@@ -35,7 +35,10 @@ def _make_monitor(
     """Return a mock IBnMonitor."""
     mon = MagicMock()
     type(mon).Name = PropertyMock(return_value=name)
-    type(mon).State = PropertyMock(return_value=state)
+    state_property = PropertyMock(return_value=state)
+    type(mon).State = state_property
+    mon.Start.side_effect = lambda: setattr(state_property, "return_value", 1)
+    mon.Stop.side_effect = lambda: setattr(state_property, "return_value", 0)
     config = MagicMock()
     type(config).UpdateRate = PropertyMock(return_value=update_rate)
     type(config).BufferSize = PropertyMock(return_value=buffer_size)
@@ -189,6 +192,46 @@ class TestStartMonitor:
         assert result["state"] == "Running"
         mon.Start.assert_called_once()
 
+    def test_rejects_already_running_monitor_before_mutation(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=1)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_MONITOR_ALREADY_RUNNING"
+        mon.Start.assert_not_called()
+
+    def test_rejects_unknown_state_before_mutation(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            start_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_MONITOR_STATE_UNKNOWN"
+        mon.Start.assert_not_called()
+
+    def test_reports_unknown_outcome_when_start_state_is_unconfirmed(self) -> None:
+        mon = _make_monitor(name="CANMonitor")
+        mon.Start.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            start_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_MONITOR_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+
+    def test_reports_unknown_outcome_when_start_raises(self) -> None:
+        mon = _make_monitor(name="CANMonitor")
+        mon.Start.side_effect = RuntimeError("Start failed")
+
+        with pytest.raises(BridgeError) as caught:
+            start_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_MONITOR_START_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnMonitor"
+        assert caught.value.com_method == "Start"
+
     def test_raises_when_monitor_not_found(self) -> None:
         monitors_col = _make_monitors_collection([])
         app = _make_app(monitors_col=monitors_col)
@@ -208,6 +251,37 @@ class TestStopMonitor:
         assert result["monitor_name"] == "CANMonitor"
         assert result["state"] == "Stopped"
         mon.Stop.assert_called_once()
+
+    def test_rejects_unknown_state_before_mutation(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            stop_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_MONITOR_STATE_UNKNOWN"
+        mon.Stop.assert_not_called()
+
+    def test_reports_unknown_outcome_when_stop_state_is_unconfirmed(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=1)
+        mon.Stop.side_effect = None
+
+        with pytest.raises(BridgeError) as caught:
+            stop_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_MONITOR_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+
+    def test_reports_unknown_outcome_when_stop_raises(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=1)
+        mon.Stop.side_effect = RuntimeError("Stop failed")
+
+        with pytest.raises(BridgeError) as caught:
+            stop_monitor(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BUS_MONITOR_STOP_OUTCOME_UNKNOWN"
+        assert caught.value.retryable is False
+        assert caught.value.com_interface == "IBnMonitor"
+        assert caught.value.com_method == "Stop"
 
 
 # ── get_monitor_state ─────────────────────────────────────────────────────────
@@ -244,6 +318,14 @@ class TestGetMonitorState:
         result = get_monitor_state(app, "CANMonitor", 0, "CAN")
         assert result["state"] == "Running"
         assert result["is_running"] is True
+
+    def test_unknown_state_is_not_reported_as_stopped(self) -> None:
+        mon = _make_monitor(name="CANMonitor", state=7)
+
+        with pytest.raises(BridgePreconditionError) as caught:
+            get_monitor_state(_make_app(monitors_col=_make_monitors_collection([mon])), "CANMonitor", 0, "CAN")
+
+        assert caught.value.error_code == "BRIDGE_MONITOR_STATE_UNKNOWN"
 
     def test_raises_when_monitor_not_found(self) -> None:
         monitors_col = _make_monitors_collection([])

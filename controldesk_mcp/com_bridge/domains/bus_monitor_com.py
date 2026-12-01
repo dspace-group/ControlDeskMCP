@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 # Bus-type → COM property name on the bus platform object.
 _BUS_TYPE_PROPERTY: dict[str, str] = {
@@ -168,6 +168,48 @@ def _get_monitor_by_name(
     )
 
 
+def _read_monitor_state(monitor: Any) -> str:
+    try:
+        state_raw = monitor.State
+    except Exception as exc:
+        raise map_com_error(exc, interface="IBnMonitor", method="State") from exc
+
+    state_text = str(state_raw).strip().lower()
+    if state_raw == 1 or state_text in {"1", "running"}:
+        return "Running"
+    if state_raw == 0 or state_text in {"0", "stopped"}:
+        return "Stopped"
+    error = BridgePreconditionError(
+        f"Monitor state '{state_raw}' is not recognized.",
+        error_code="BRIDGE_MONITOR_STATE_UNKNOWN",
+        recovery_hint="Query the monitor state and verify it is Running or Stopped before retrying.",
+    )
+    error.com_interface, error.com_method = "IBnMonitor", "State"
+    raise error
+
+
+def _unknown_monitor_outcome(exc: Exception, operation: str, method: str) -> BridgeOperationError:
+    mapped = map_com_error(exc, interface="IBnMonitor", method=method)
+    error = BridgeOperationError(
+        f"Monitor {operation} did not return a confirmed result; the monitor state may have changed: {mapped}",
+        error_code=f"BUS_MONITOR_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the monitor state on the selected physical bus access before retrying.",
+        hresult=mapped.hresult,
+    )
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
+def _unconfirmed_monitor_outcome(operation: str, monitor_name: str) -> BridgeOperationError:
+    error = BridgeOperationError(
+        f"Monitor '{monitor_name}' {operation} was invoked but its expected state was not confirmed.",
+        error_code=f"BUS_MONITOR_{operation.upper()}_OUTCOME_UNKNOWN",
+        recovery_hint="Inspect the monitor state on the selected physical bus access before retrying.",
+    )
+    error.com_interface, error.com_method = "IBnMonitor", "State"
+    return error
+
+
 # ── create_monitor ────────────────────────────────────────────────────────────
 
 
@@ -252,13 +294,21 @@ def start_monitor(
     monitor = _get_monitor_by_name(
         app, monitor_name, system_index, bus_type, bus_platform_index, physical_bus_access_index
     )
+    state = _read_monitor_state(monitor)
+    if state == "Running":
+        raise BridgePreconditionError(
+            f"Monitor '{monitor_name}' is already running.",
+            error_code="BRIDGE_MONITOR_ALREADY_RUNNING",
+            recovery_hint="Query the monitor state; do not start a running monitor.",
+        )
     try:
         monitor.Start()
-        return {"monitor_name": monitor_name, "state": "Running"}
-    except BridgePreconditionError:
-        raise
+        state = _read_monitor_state(monitor)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnMonitor", method="Start") from exc
+        raise _unknown_monitor_outcome(exc, "start", "Start") from exc
+    if state != "Running":
+        raise _unconfirmed_monitor_outcome("start", monitor_name)
+    return {"monitor_name": monitor_name, "state": state}
 
 
 # ── stop_monitor ──────────────────────────────────────────────────────────────
@@ -276,13 +326,15 @@ def stop_monitor(
     monitor = _get_monitor_by_name(
         app, monitor_name, system_index, bus_type, bus_platform_index, physical_bus_access_index
     )
+    _read_monitor_state(monitor)
     try:
         monitor.Stop()
-        return {"monitor_name": monitor_name, "state": "Stopped"}
-    except BridgePreconditionError:
-        raise
+        state = _read_monitor_state(monitor)
     except Exception as exc:
-        raise map_com_error(exc, interface="IBnMonitor", method="Stop") from exc
+        raise _unknown_monitor_outcome(exc, "stop", "Stop") from exc
+    if state != "Stopped":
+        raise _unconfirmed_monitor_outcome("stop", monitor_name)
+    return {"monitor_name": monitor_name, "state": state}
 
 
 # ── get_monitor_state ─────────────────────────────────────────────────────────
@@ -301,14 +353,13 @@ def get_monitor_state(
         app, monitor_name, system_index, bus_type, bus_platform_index, physical_bus_access_index
     )
     try:
-        raw_state = monitor.State
-        state = _INT_TO_RUN_STATE.get(int(raw_state), str(raw_state))
+        state = _read_monitor_state(monitor)
         return {
             "monitor_name": monitor_name,
             "state": state,
             "is_running": state == "Running",
         }
-    except BridgePreconditionError:
+    except BridgeError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IBnMonitor", method="State") from exc
