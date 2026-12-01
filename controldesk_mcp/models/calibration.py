@@ -114,7 +114,11 @@ class ProposedCalibrationCancelInput(ToolInput):
 class CalibrationQueryInput(ToolInput):
     """Input for calibration_query (read-only actions)."""
 
-    action: CalibrationQueryAction = CalibrationQueryAction.get_state
+    action: CalibrationQueryAction = Field(
+        default=CalibrationQueryAction.get_state,
+        description="Query to perform. Only 'get_state' is supported.",
+        examples=["get_state"],
+    )
 
 
 class CalibrationGetStateInput(ToolInput):

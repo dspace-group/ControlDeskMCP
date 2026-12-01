@@ -77,7 +77,11 @@ class LayoutListInput(ToolInput):
 class LayoutQueryInput(ToolInput):
     """Input for layout_query (read-only actions)."""
 
-    action: LayoutQueryAction = LayoutQueryAction.get_info
+    action: LayoutQueryAction = Field(
+        default=LayoutQueryAction.get_info,
+        description="Query to perform. Only 'get_info' is supported.",
+        examples=["get_info"],
+    )
     name: Optional[str] = Field(
         default=None,
         description="Layout name. Required for action='get_info'.",

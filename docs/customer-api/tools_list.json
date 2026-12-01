@@ -150,7 +150,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/AppGetLogsInput"
+            "$ref": "#/$defs/AppGetLogsInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -498,7 +499,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/AppStartOrAttachInput"
+            "$ref": "#/$defs/AppStartOrAttachInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -861,7 +863,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/AppQuitInput"
+            "$ref": "#/$defs/AppQuitInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -1245,7 +1248,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/AppWindowManageInput"
+            "$ref": "#/$defs/AppWindowManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -1671,7 +1675,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusFilterConfigureInput"
+            "$ref": "#/$defs/BusFilterConfigureInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -1935,7 +1940,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusFilterCreateInput"
+            "$ref": "#/$defs/BusFilterCreateInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -2246,7 +2252,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusFilterManageInput"
+            "$ref": "#/$defs/BusFilterManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -2661,7 +2668,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusLoggerAdminManageInput"
+            "$ref": "#/$defs/BusLoggerAdminManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -3139,7 +3147,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusLoggerConfigureInput"
+            "$ref": "#/$defs/BusLoggerConfigureInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -3429,7 +3438,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusLoggerCreateInput"
+            "$ref": "#/$defs/BusLoggerCreateInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -3770,7 +3780,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusLoggerManageInput"
+            "$ref": "#/$defs/BusLoggerManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -4104,7 +4115,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusLoggerQueryInput"
+            "$ref": "#/$defs/BusLoggerQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -4515,7 +4527,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorConfigureInput"
+            "$ref": "#/$defs/BusMonitorConfigureInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -4792,7 +4805,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorCreateInput"
+            "$ref": "#/$defs/BusMonitorCreateInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -5206,7 +5220,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorLoadDataInput"
+            "$ref": "#/$defs/BusMonitorLoadDataInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -5519,7 +5534,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorManageInput"
+            "$ref": "#/$defs/BusMonitorManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -5966,7 +5982,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorQueryInput"
+            "$ref": "#/$defs/BusMonitorQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -6276,7 +6293,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusMonitorSaveInput"
+            "$ref": "#/$defs/BusMonitorSaveInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -6639,7 +6657,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusReplayAdminManageInput"
+            "$ref": "#/$defs/BusReplayAdminManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -7073,7 +7092,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusReplayConfigureInput"
+            "$ref": "#/$defs/BusReplayConfigureInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -7353,7 +7373,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusReplayCreateInput"
+            "$ref": "#/$defs/BusReplayCreateInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -7777,7 +7798,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusReplayManageInput"
+            "$ref": "#/$defs/BusReplayManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -8111,7 +8133,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/BusReplayQueryInput"
+            "$ref": "#/$defs/BusReplayQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -8466,7 +8489,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/CalibrationManageInput"
+            "$ref": "#/$defs/CalibrationManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -8731,7 +8755,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/CalibrationPageManageInput"
+            "$ref": "#/$defs/CalibrationPageManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -8960,7 +8985,11 @@
             "properties": {
               "action": {
                 "$ref": "#/$defs/CalibrationQueryAction",
-                "default": "get_state"
+                "default": "get_state",
+                "description": "Query to perform. Only 'get_state' is supported.",
+                "examples": [
+                  "get_state"
+                ]
               }
             },
             "title": "CalibrationQueryInput",
@@ -8970,7 +8999,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/CalibrationQueryInput"
+            "$ref": "#/$defs/CalibrationQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -9171,7 +9201,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/CalibrationStartInput"
+            "$ref": "#/$defs/CalibrationStartInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -9449,7 +9480,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/CalibrationStopInput"
+            "$ref": "#/$defs/CalibrationStopInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -9748,7 +9780,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DiagDbManageInput"
+            "$ref": "#/$defs/DiagDbManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -10258,7 +10291,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DiagLinkManageInput"
+            "$ref": "#/$defs/DiagLinkManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -10865,7 +10899,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DiagLinkSetupInput"
+            "$ref": "#/$defs/DiagLinkSetupInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -11504,7 +11539,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DiagSetupInput"
+            "$ref": "#/$defs/DiagSetupInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -11869,7 +11905,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DiagVehicleManageInput"
+            "$ref": "#/$defs/DiagVehicleManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -12252,7 +12289,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/InstrumentListInput"
+            "$ref": "#/$defs/InstrumentListInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -12808,7 +12846,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/InstrumentManageInput"
+            "$ref": "#/$defs/InstrumentManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -13221,7 +13260,11 @@
             "properties": {
               "action": {
                 "$ref": "#/$defs/InstrumentQueryAction",
-                "default": "get_info"
+                "default": "get_info",
+                "description": "Query to perform. Only 'get_info' is supported.",
+                "examples": [
+                  "get_info"
+                ]
               },
               "instrument_name": {
                 "anyOf": [
@@ -13247,7 +13290,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/InstrumentQueryInput"
+            "$ref": "#/$defs/InstrumentQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -13603,7 +13647,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/InstrumentSignalManageInput"
+            "$ref": "#/$defs/InstrumentSignalManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -13981,7 +14026,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/LayoutIoManageInput"
+            "$ref": "#/$defs/LayoutIoManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -14277,7 +14323,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/LayoutListInput"
+            "$ref": "#/$defs/LayoutListInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -14579,7 +14626,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/LayoutManageInput"
+            "$ref": "#/$defs/LayoutManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -14978,7 +15026,11 @@
             "properties": {
               "action": {
                 "$ref": "#/$defs/LayoutQueryAction",
-                "default": "get_info"
+                "default": "get_info",
+                "description": "Query to perform. Only 'get_info' is supported.",
+                "examples": [
+                  "get_info"
+                ]
               },
               "name": {
                 "anyOf": [
@@ -15004,7 +15056,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/LayoutQueryInput"
+            "$ref": "#/$defs/LayoutQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -15307,7 +15360,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DataLoggerManageInput"
+            "$ref": "#/$defs/DataLoggerManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -15860,7 +15914,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/MeasurementManageInput"
+            "$ref": "#/$defs/MeasurementManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -16219,7 +16274,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/MeasurementQueryInput"
+            "$ref": "#/$defs/MeasurementQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -16567,7 +16623,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/MeasurementRasterManageInput"
+            "$ref": "#/$defs/MeasurementRasterManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -16955,7 +17012,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecordingManageInput"
+            "$ref": "#/$defs/RecordingManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -17312,7 +17370,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/MeasurementStartInput"
+            "$ref": "#/$defs/MeasurementStartInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -17520,7 +17579,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/MeasurementStopInput"
+            "$ref": "#/$defs/MeasurementStopInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -17860,7 +17920,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/TriggerManageInput"
+            "$ref": "#/$defs/TriggerManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -18179,7 +18240,11 @@
             "description": "Consolidated input for platform_admin_manage.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/PlatformAdminManageAction"
+                "$ref": "#/$defs/PlatformAdminManageAction",
+                "description": "Administrative operation: 'remove', 'rename', or 'set_enabled'.",
+                "examples": [
+                  "rename"
+                ]
               },
               "platform_name": {
                 "anyOf": [
@@ -18242,7 +18307,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformAdminManageInput"
+            "$ref": "#/$defs/PlatformAdminManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -18498,7 +18564,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformConnectInput"
+            "$ref": "#/$defs/PlatformConnectInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -18711,7 +18778,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformDisconnectInput"
+            "$ref": "#/$defs/PlatformDisconnectInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -18998,7 +19066,12 @@
             "description": "Consolidated input for platform_hardware_manage.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/PlatformHardwareManageAction"
+                "$ref": "#/$defs/PlatformHardwareManageAction",
+                "description": "Operation to perform: 'register_hardware', 'clear_registered', 'list_registered_hardware', 'get_registered_info', 'refresh_configuration', or 'refresh_interface_connections'.",
+                "examples": [
+                  "list_registered_hardware",
+                  "register_hardware"
+                ]
               },
               "platform_type": {
                 "anyOf": [
@@ -19009,7 +19082,14 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='register_hardware'. Hardware type to register. IP-addressable types (use ip_address): SCALEXIO, DS1202, DS1203, DS1403, MABX. VEOS: for remote VEOS (running on a different host) provide ip_address; for local VEOS use platform_manage(action='add') directly instead. XILAPIMAPort: registration requires a config file path via the ControlDesk Register Platform dialog — use the ControlDesk UI for this type. Device types (CANMonitoring, EthernetMonitoring, LINMonitoring, FlexRayMonitoring, GNSS, Diagnostic2, XCPonCAN, XCPonEthernet, CCP, GSI2) and DS1104 are added via platform_manage(action='add') — do NOT use platform_hardware_manage(action='register_hardware').",
+                "examples": [
+                  "SCALEXIO",
+                  "MABX",
+                  "DS1202",
+                  "VEOS"
+                ]
               },
               "ip_address": {
                 "anyOf": [
@@ -19021,6 +19101,12 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='register_hardware'. IPv4 address of the hardware platform in dotted-decimal notation (e.g., '192.168.140.110'). Required for: SCALEXIO, DS1202, DS1203, DS1403, MABX, and remote VEOS. Do not use hostnames or IPv6.",
+                "examples": [
+                  "192.168.140.110",
+                  "192.168.140.200",
+                  "127.0.0.1"
+                ],
                 "title": "Ip Address"
               },
               "confirm": {
@@ -19033,10 +19119,20 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='clear_registered'. Must be true to proceed. Acts as a safety guard against accidental invocation. If false, returns immediately with a warning without making any changes.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Confirm"
               },
               "force_driver_reset": {
                 "default": true,
+                "description": "For action='clear_registered' and 'refresh_interface_connections'. When true (the default for both actions in this tool), also resets the hardware interface drivers.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Force Driver Reset",
                 "type": "boolean"
               },
@@ -19050,16 +19146,28 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='get_registered_info'. Zero-based index of the registered platform, as reported by action='list_registered_hardware'.",
+                "examples": [
+                  0
+                ],
                 "title": "Index"
               },
               "offset": {
                 "default": 0,
+                "description": "For action='list_registered_hardware'. Zero-based offset for pagination.",
+                "examples": [
+                  0
+                ],
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 200,
+                "description": "For action='list_registered_hardware'. Maximum number of records to return per call.",
+                "examples": [
+                  200
+                ],
                 "maximum": 1000,
                 "minimum": 1,
                 "title": "Limit",
@@ -19101,7 +19209,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformHardwareManageInput"
+            "$ref": "#/$defs/PlatformHardwareManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -19482,7 +19591,12 @@
             "description": "Consolidated input for platform_manage (mutating actions only).",
             "properties": {
               "action": {
-                "$ref": "#/$defs/PlatformManageAction"
+                "$ref": "#/$defs/PlatformManageAction",
+                "description": "Mutation to perform: 'add', 'activate_registered', 'configure', 'configure_calibration_behavior', 'configure_transport', 'set_api_version', 'select_interface_manual', or 'add_variable_description'.",
+                "examples": [
+                  "configure",
+                  "add_variable_description"
+                ]
               },
               "platform_name": {
                 "anyOf": [
@@ -19494,6 +19608,11 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for every action except 'add', 'activate_registered', and 'set_api_version'. Name of the platform. Use platform_query(action='list') to enumerate names.",
+                "examples": [
+                  "XCP",
+                  "SCALEXIO_1"
+                ],
                 "title": "Platform Name"
               },
               "platform_type": {
@@ -19505,7 +19624,14 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='add'. Type of platform to add to the active experiment. Device types (added directly via platform_manage(action='add')): CANMonitoring, EthernetMonitoring, LINMonitoring, FlexRayMonitoring (Bus Devices); GNSS (GPS Device); Diagnostic2 (Diagnostics); XCPonCAN, XCPonEthernet, CCP, GSI2 (Measurement & Calibration). Also use platform_manage(action='add') for: DS1104 (direct-add hardware) and local VEOS (Virtual ECU OS running on the same host as ControlDesk). For IP-addressable hardware (SCALEXIO, DS1202, DS1203, DS1403, MABX), use platform_hardware_manage(action='register_hardware') + platform_manage(action='activate_registered') instead. For remote VEOS (VEOS on a different host), also use register + activate. APIVersion2 prerequisite: call platform_manage(action='set_api_version', version='APIVersion2') before adding XCPonEthernet platforms.",
+                "examples": [
+                  "XCPonCAN",
+                  "CANMonitoring",
+                  "Diagnostic2",
+                  "VEOS"
+                ]
               },
               "unique_name": {
                 "anyOf": [
@@ -19517,6 +19643,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='activate_registered'. The unique platform name returned by platform_hardware_manage(action='register_hardware') (e.g., 'SCALEXIO_192.168.140.110'). Do not construct this manually.",
+                "examples": [
+                  "SCALEXIO_192.168.140.110",
+                  "MABX_192.168.140.200"
+                ],
                 "title": "Unique Name"
               },
               "can_interface": {
@@ -19529,6 +19660,12 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure'. CAN interface to select. Pass 'Virtual' to use the dSPACE Virtual interface, 'Automatic' to enable automatic assignment, or an exact interface name (e.g. 'DS4302') to select it. Applies to: XCPonCAN, CCP, CANMonitoring, LINMonitoring, FlexRayMonitoring. Use platform_query(action='list_interfaces') to discover valid names.",
+                "examples": [
+                  "Virtual",
+                  "Automatic",
+                  "DS4302"
+                ],
                 "title": "Can Interface"
               },
               "ip_address": {
@@ -19541,6 +19678,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure'. IP address of the hardware unit. For SMART-assignment platforms (SCALEXIO, DS1202, DS1203, DS1403): sets Assignment.Assignments[0].IPAddress (mutually exclusive with board_name). For MABX: sets Assignment.NetClient and switches to Net connection. For VEOS: sets Assignment.NetClient (default 127.0.0.1).",
+                "examples": [
+                  "192.168.140.110",
+                  "127.0.0.1"
+                ],
                 "title": "Ip Address"
               },
               "mac_address": {
@@ -19553,6 +19695,10 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure'. MAC address for SMART-assignment platforms (SCALEXIO, DS1202, DS1203, DS1403) when assignment_mode='Identical'. For DS1104 family: treated as the hardware serial number.",
+                "examples": [
+                  "00:1A:2B:3C:4D:5E"
+                ],
                 "title": "Mac Address"
               },
               "board_name": {
@@ -19565,6 +19711,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure'. Board name to filter the hardware unit. For SMART-assignment platforms: sets Assignment.Assignments[0].BoardName (mutually exclusive with ip_address). For DS1104 family: sets Assignment.BoardName.",
+                "examples": [
+                  "ds1202",
+                  "ds1104"
+                ],
                 "title": "Board Name"
               },
               "assignment_mode": {
@@ -19577,6 +19728,12 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure'. Assignment mode for hardware platforms. 'FirstAvailable' — connect to the first available unit. 'AnyEqual' — connect to any unit matching board_name or ip_address. 'Identical' — connect to the exact unit identified by mac_address/serial_number. Applies to: SCALEXIO, DS1202, DS1203, DS1403, MABX, DS1104 family.",
+                "examples": [
+                  "AnyEqual",
+                  "FirstAvailable",
+                  "Identical"
+                ],
                 "title": "Assignment Mode"
               },
               "calibration_behavior": {
@@ -19589,6 +19746,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure' (optional) and 'configure_calibration_behavior' (required). Online calibration startup behavior; one of the OnlineCalibrationBehavior values: 'PromptUser', 'UploadWorkingPageDownloadReferencePage', 'DownloadWorkingPageUploadReferencePage', 'DownloadWorkingPageDownloadReferencePage', 'UploadWorkingPageUploadReferencePage', 'UploadConnectedVariables', 'IgnoreDifferences', 'Upload', 'Download', 'DownloadConnectedVariables'.",
+                "examples": [
+                  "UploadConnectedVariables",
+                  "PromptUser"
+                ],
                 "title": "Calibration Behavior"
               },
               "initial_page": {
@@ -19600,7 +19762,12 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='configure_calibration_behavior'. Initial memory page after calibration start or automatic reconnect. ECUDefined: page currently active on hardware (0). WorkingPage: force working page (1). ReferencePage: force reference page (2). ToolDefined: page last active before calibration start/unplug (3).",
+                "examples": [
+                  "WorkingPage",
+                  "ECUDefined"
+                ]
               },
               "ethernet_protocol": {
                 "anyOf": [
@@ -19611,7 +19778,12 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='configure_transport'. Ethernet transport protocol: 'TCP' or 'UDP'. Applies to XCPonEthernet only.",
+                "examples": [
+                  "TCP",
+                  "UDP"
+                ]
               },
               "automatic_adapter": {
                 "anyOf": [
@@ -19623,6 +19795,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure_transport'. Ethernet adapter assignment mode. True = auto-select (recommended); False = manual selection via adapter_name. Applies to XCPonEthernet only.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Automatic Adapter"
               },
               "adapter_name": {
@@ -19635,6 +19812,10 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure_transport'. Network adapter description string. Required when automatic_adapter=False. Applies to XCPonEthernet only.",
+                "examples": [
+                  "Intel(R) Ethernet Connection I217-LM"
+                ],
                 "title": "Adapter Name"
               },
               "baud_rate": {
@@ -19647,6 +19828,12 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure_transport'. CAN baud rate in bits/s (e.g., 100000, 500000, 1000000). Applies to XCPonCAN only. Must match ECU firmware CAN baud rate.",
+                "examples": [
+                  500000,
+                  100000,
+                  1000000
+                ],
                 "title": "Baud Rate"
               },
               "version": {
@@ -19658,7 +19845,12 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='set_api_version'. APIVersion1 (default, all platforms except XCPonEthernet) or APIVersion2 (required for XCPonEthernet). Must be called before platform_manage(action='add', platform_type='XCPonEthernet').",
+                "examples": [
+                  "APIVersion2",
+                  "APIVersion1"
+                ]
               },
               "vendor_name": {
                 "anyOf": [
@@ -19670,6 +19862,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='select_interface_manual'. Vendor name (e.g., 'dSPACE', 'Peak', 'Vector'). Must match a value from platform_query(action='list_interfaces').",
+                "examples": [
+                  "dSPACE",
+                  "Peak"
+                ],
                 "title": "Vendor Name"
               },
               "interface_name": {
@@ -19682,6 +19879,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='select_interface_manual'. Interface name (e.g., 'Virtual', 'DS2211', 'PCAN-USB'). Must match a value from platform_query(action='list_interfaces').",
+                "examples": [
+                  "Virtual",
+                  "DS2211"
+                ],
                 "title": "Interface Name"
               },
               "channel_index": {
@@ -19694,6 +19896,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='select_interface_manual'. Zero-based channel index (0 to channel_count-1).",
+                "examples": [
+                  0,
+                  1
+                ],
                 "title": "Channel Index"
               },
               "file_path": {
@@ -19706,16 +19913,31 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='add_variable_description'. Absolute path to the variable description file. The file extension determines the type and COM call used: .a2l → XCP/CCP/GSI2 calibration database (a companion .mot is auto-discovered in the same folder; if found, VariableDescriptions.AddWithImage is called, otherwise .Add); .sdf → hardware platforms (SCALEXIO, DS1202, DS1203, DS1403, MABX, VEOS); .dbc → CANMonitoring bus configuration; .ldf → LINMonitoring bus configuration; .fibex → FlexRayMonitoring bus configuration; .arxml → AUTOSAR bus configuration (CANMonitoring, LINMonitoring, EthernetMonitoring, FlexRayMonitoring).",
+                "examples": [
+                  "C:\\ECU\\myecu.a2l",
+                  "C:\\ECU\\scalexio_demo.sdf",
+                  "C:\\BusConfig\\mycan.dbc",
+                  "C:\\BusConfig\\ethernet.arxml"
+                ],
                 "title": "File Path"
               },
               "offset": {
                 "default": 0,
+                "description": "Not used by any platform_manage action; accepted for compatibility and ignored.",
+                "examples": [
+                  0
+                ],
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 200,
+                "description": "Not used by any platform_manage action; accepted for compatibility and ignored.",
+                "examples": [
+                  200
+                ],
                 "maximum": 1000,
                 "minimum": 1,
                 "title": "Limit",
@@ -19757,7 +19979,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformManageInput"
+            "$ref": "#/$defs/PlatformManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -20137,7 +20360,12 @@
             "description": "Input for platform_query (read-only actions).",
             "properties": {
               "action": {
-                "$ref": "#/$defs/PlatformQueryAction"
+                "$ref": "#/$defs/PlatformQueryAction",
+                "description": "Query to perform: 'list', 'get_info', 'get_connection_state', 'list_interfaces', 'list_types', or 'list_hardware_types'.",
+                "examples": [
+                  "list",
+                  "get_info"
+                ]
               },
               "platform_name": {
                 "anyOf": [
@@ -20149,16 +20377,29 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='get_info', 'get_connection_state', and 'list_interfaces'. Name of the platform. Use action='list' to enumerate names.",
+                "examples": [
+                  "XCP",
+                  "SCALEXIO_1"
+                ],
                 "title": "Platform Name"
               },
               "offset": {
                 "default": 0,
+                "description": "For action='list'. Zero-based offset for pagination.",
+                "examples": [
+                  0
+                ],
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 200,
+                "description": "For action='list'. Maximum number of records to return per call.",
+                "examples": [
+                  200
+                ],
                 "maximum": 1000,
                 "minimum": 1,
                 "title": "Limit",
@@ -20175,7 +20416,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/PlatformQueryInput"
+            "$ref": "#/$defs/PlatformQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -20554,7 +20796,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProjectBackupManageInput"
+            "$ref": "#/$defs/ProjectBackupManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -21070,7 +21313,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ExperimentIoManageInput"
+            "$ref": "#/$defs/ExperimentIoManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -21442,7 +21686,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ExperimentManageInput"
+            "$ref": "#/$defs/ExperimentManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -21795,7 +22040,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProjectListRecentInput"
+            "$ref": "#/$defs/ProjectListRecentInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -22105,7 +22351,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProjectManageInput"
+            "$ref": "#/$defs/ProjectManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -22551,7 +22798,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProjectOpenInput"
+            "$ref": "#/$defs/ProjectOpenInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -22801,7 +23049,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProjectRootManageInput"
+            "$ref": "#/$defs/ProjectRootManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -23123,7 +23372,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ProposedCalibrationManageInput"
+            "$ref": "#/$defs/ProposedCalibrationManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -23472,7 +23722,11 @@
             "description": "Input for recorder_config_manage.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/RecorderConfigManageAction"
+                "$ref": "#/$defs/RecorderConfigManageAction",
+                "description": "Operation to perform: 'export' or 'import_signals'.",
+                "examples": [
+                  "export"
+                ]
               },
               "full_path": {
                 "anyOf": [
@@ -23484,10 +23738,19 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='export' and 'import_signals'. Absolute path of the recorder configuration file to write (export) or read (import_signals).",
+                "examples": [
+                  "C:\\Recordings\\recorder_config.mf4r"
+                ],
                 "title": "Full Path"
               },
               "overwrite_existing": {
                 "default": false,
+                "description": "For action='export'. If True overwrite an existing file at full_path. Defaults to False.",
+                "examples": [
+                  false,
+                  true
+                ],
                 "title": "Overwrite Existing",
                 "type": "boolean"
               }
@@ -23502,7 +23765,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderConfigManageInput"
+            "$ref": "#/$defs/RecorderConfigManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -23804,7 +24068,11 @@
             "description": "Input for recorder_main_manage (mutating actions only).",
             "properties": {
               "action": {
-                "$ref": "#/$defs/RecorderMainManageAction"
+                "$ref": "#/$defs/RecorderMainManageAction",
+                "description": "Mutation to perform: 'configure' or 'invoke_trigger'.",
+                "examples": [
+                  "configure"
+                ]
               },
               "base_filename": {
                 "anyOf": [
@@ -23816,45 +24084,90 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='configure' (required). Output file name without directory (e.g., 'Recording.mf4'). Must end in '.mf4'.",
+                "examples": [
+                  "Recording.mf4",
+                  "TestRun.mf4"
+                ],
                 "title": "Base Filename"
               },
               "automatic_naming_enabled": {
                 "default": false,
+                "description": "For action='configure'. Set to True to enable sequential naming (e.g., Recording_010.mf4, Recording_011.mf4). Defaults to False.",
+                "examples": [
+                  false,
+                  true
+                ],
                 "title": "Automatic Naming Enabled",
                 "type": "boolean"
               },
               "automatic_naming_start_index": {
                 "default": 1,
+                "description": "For action='configure'. Starting counter for sequential naming (e.g., 10 → starts at 010). Defaults to 1.",
+                "examples": [
+                  1,
+                  10
+                ],
                 "title": "Automatic Naming Start Index",
                 "type": "integer"
               },
               "automatic_naming_minimum_digits": {
                 "default": 3,
+                "description": "For action='configure'. Minimum number of digits in the sequential counter (e.g., 3 → '010', '011'). Defaults to 3.",
+                "examples": [
+                  3,
+                  4
+                ],
                 "title": "Automatic Naming Minimum Digits",
                 "type": "integer"
               },
               "add_to_experiment_enabled": {
                 "default": false,
+                "description": "For action='configure'. Set to True to automatically add completed MF4 files to the active experiment. Defaults to False.",
+                "examples": [
+                  false,
+                  true
+                ],
                 "title": "Add To Experiment Enabled",
                 "type": "boolean"
               },
               "open_in_data_pool_enabled": {
                 "default": false,
+                "description": "For action='configure'. Set to True to auto-open completed files in the Measurement Data Pool window. Defaults to False.",
+                "examples": [
+                  false,
+                  true
+                ],
                 "title": "Open In Data Pool Enabled",
                 "type": "boolean"
               },
               "write_to_file_enabled": {
                 "default": true,
+                "description": "For action='configure'. Set to False for event-based (non-file) recording (advanced use). Defaults to True.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Write To File Enabled",
                 "type": "boolean"
               },
               "automatic_signal_configuration_enabled": {
                 "default": true,
+                "description": "For action='configure'. If True the recorder automatically adds/removes signals to match the current measurement signal list. Defaults to True.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Automatic Signal Configuration Enabled",
                 "type": "boolean"
               },
               "description": {
                 "default": "",
+                "description": "For action='configure'. Optional description stored inside the MF4 recording file. Defaults to empty string.",
+                "examples": [
+                  "",
+                  "Test run on bench A"
+                ],
                 "title": "Description",
                 "type": "string"
               }
@@ -23869,7 +24182,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderMainManageInput"
+            "$ref": "#/$defs/RecorderMainManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -24156,7 +24470,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderMainStartInput"
+            "$ref": "#/$defs/RecorderMainStartInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -24435,7 +24750,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderMainStopInput"
+            "$ref": "#/$defs/RecorderMainStopInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -24711,7 +25027,11 @@
             "properties": {
               "action": {
                 "$ref": "#/$defs/RecorderQueryAction",
-                "default": "get_state"
+                "default": "get_state",
+                "description": "Query to perform. Only 'get_state' is supported.",
+                "examples": [
+                  "get_state"
+                ]
               }
             },
             "title": "RecorderQueryInput",
@@ -24721,7 +25041,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderQueryInput"
+            "$ref": "#/$defs/RecorderQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -24923,7 +25244,12 @@
             "description": "Input for recorder_signal_manage.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/RecorderSignalManageAction"
+                "$ref": "#/$defs/RecorderSignalManageAction",
+                "description": "Operation to perform: 'add_signal', 'remove_signal', or 'list_signals'.",
+                "examples": [
+                  "list_signals",
+                  "add_signal"
+                ]
               },
               "connection_path": {
                 "anyOf": [
@@ -24935,16 +25261,23 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='add_signal' and 'remove_signal'. Connection path of the signal; recording must not be active.",
+                "examples": [
+                  "XCP(5ms)://control_out",
+                  "XCP(100ms)://rpm"
+                ],
                 "title": "Connection Path"
               },
               "offset": {
                 "default": 0,
+                "description": "For action='list_signals'. Zero-based offset for pagination.",
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 200,
+                "description": "For action='list_signals'. Maximum number of records to return per call.",
                 "maximum": 1000,
                 "minimum": 1,
                 "title": "Limit",
@@ -24961,7 +25294,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/RecorderSignalManageInput"
+            "$ref": "#/$defs/RecorderSignalManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -25302,7 +25636,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ToolWindowListInput"
+            "$ref": "#/$defs/ToolWindowListInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -25533,7 +25868,12 @@
             "description": "Input for tool_window_manage (mutating actions only).",
             "properties": {
               "action": {
-                "$ref": "#/$defs/ToolWindowManageAction"
+                "$ref": "#/$defs/ToolWindowManageAction",
+                "description": "Mutation to perform: 'close' or 'set_dock_state'.",
+                "examples": [
+                  "close",
+                  "set_dock_state"
+                ]
               },
               "window_name": {
                 "anyOf": [
@@ -25545,10 +25885,20 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='close' and 'set_dock_state'. Exact caption of the panel (case-sensitive). Use tool_window_list to see valid captions.",
+                "examples": [
+                  "Messages",
+                  "Measurement Configuration"
+                ],
                 "title": "Window Name"
               },
               "save_layout": {
                 "default": true,
+                "description": "For action='close'. If True the panel's dock position and layout configuration is saved before closing. If False layout is discarded. Defaults to True.",
+                "examples": [
+                  true,
+                  false
+                ],
                 "title": "Save Layout",
                 "type": "boolean"
               },
@@ -25561,7 +25911,13 @@
                     "type": "null"
                   }
                 ],
-                "default": null
+                "default": null,
+                "description": "For action='set_dock_state' (required). Target dock state: 'Docked' (anchored to one edge), 'DockedAsDocument' (full content area tab), 'AutoHidden' (collapsed to sidebar tab), 'Floating' (independent floating window), or 'Closed' (hidden entirely).",
+                "examples": [
+                  "Docked",
+                  "AutoHidden",
+                  "Floating"
+                ]
               }
             },
             "required": [
@@ -25586,7 +25942,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ToolWindowManageInput"
+            "$ref": "#/$defs/ToolWindowManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -25838,7 +26195,11 @@
             "description": "Input for tool_window_query (read-only actions).",
             "properties": {
               "action": {
-                "$ref": "#/$defs/ToolWindowQueryAction"
+                "$ref": "#/$defs/ToolWindowQueryAction",
+                "description": "Query to perform: 'get_state', 'check_exists', or 'get_geometry'.",
+                "examples": [
+                  "get_state"
+                ]
               },
               "window_name": {
                 "anyOf": [
@@ -25850,6 +26211,11 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for every action. Exact caption of the panel (case-sensitive). Use tool_window_list to see valid captions.",
+                "examples": [
+                  "Variables",
+                  "Measurement Data Pool"
+                ],
                 "title": "Window Name"
               }
             },
@@ -25863,7 +26229,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ToolWindowQueryInput"
+            "$ref": "#/$defs/ToolWindowQueryInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -26150,7 +26517,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/ToolWindowShowInput"
+            "$ref": "#/$defs/ToolWindowShowInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -26358,7 +26726,11 @@
             "description": "Input for the consolidated data_set_manage tool.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/DataSetManageAction"
+                "$ref": "#/$defs/DataSetManageAction",
+                "description": "Page to activate on all eligible platforms: 'activate_working_page' or 'activate_reference_page'.",
+                "examples": [
+                  "activate_working_page"
+                ]
               }
             },
             "required": [
@@ -26371,7 +26743,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/DataSetManageInput"
+            "$ref": "#/$defs/DataSetManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -26581,7 +26954,11 @@
             "description": "Input for the consolidated variable_description_manage tool.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/VariableDescriptionManageAction"
+                "$ref": "#/$defs/VariableDescriptionManageAction",
+                "description": "Operation to perform: 'list', 'activate', or 'remove'.",
+                "examples": [
+                  "list"
+                ]
               },
               "platform_name": {
                 "anyOf": [
@@ -26593,6 +26970,11 @@
                   }
                 ],
                 "default": null,
+                "description": "For every action (required). Name of the platform to query (e.g., 'XCP'). Use platform_query(action='list') to enumerate valid names.",
+                "examples": [
+                  "XCP",
+                  "SCALEXIO_1"
+                ],
                 "title": "Platform Name"
               },
               "variable_description_name": {
@@ -26605,6 +26987,10 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='activate' and 'remove'. Name of the variable description.",
+                "examples": [
+                  "myecu_v2"
+                ],
                 "title": "Variable Description Name"
               },
               "offset": {
@@ -26633,7 +27019,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/VariableDescriptionManageInput"
+            "$ref": "#/$defs/VariableDescriptionManageInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -27002,7 +27389,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/VariableFindInput"
+            "$ref": "#/$defs/VariableFindInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -27248,7 +27636,11 @@
             "description": "Input for the consolidated variable_list tool.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/VariableListAction"
+                "$ref": "#/$defs/VariableListAction",
+                "description": "Listing to perform: 'list_all', 'list_array_elements', or 'list_group_variables'.",
+                "examples": [
+                  "list_all"
+                ]
               },
               "variable_name": {
                 "anyOf": [
@@ -27260,10 +27652,19 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='list_array_elements' (required). Name or connection path of the array variable (e.g., 'ParamVector', 'XCP()://ParamVector').",
+                "examples": [
+                  "ParamVector"
+                ],
                 "title": "Variable Name"
               },
               "group_path": {
                 "default": "",
+                "description": "For action='list_group_variables'. Optional. Path to a specific group (e.g., 'Engine Control/Fuel Injection'). Defaults to root group if omitted.",
+                "examples": [
+                  "Engine Control",
+                  "Engine Control/Fuel Injection"
+                ],
                 "title": "Group Path",
                 "type": "string"
               },
@@ -27293,7 +27694,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/VariableListInput"
+            "$ref": "#/$defs/VariableListInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -27624,7 +28026,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/VariableReadInput"
+            "$ref": "#/$defs/VariableReadInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [
@@ -28009,7 +28412,11 @@
             "description": "Input for the consolidated variable_write tool.",
             "properties": {
               "action": {
-                "$ref": "#/$defs/VariableWriteAction"
+                "$ref": "#/$defs/VariableWriteAction",
+                "description": "Write type: 'scalar', 'array_element', 'string', 'curve', or 'map'.",
+                "examples": [
+                  "scalar"
+                ]
               },
               "variable_name": {
                 "anyOf": [
@@ -28021,6 +28428,11 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='scalar', 'string', 'curve', and 'map'. Name or connection path of the variable.",
+                "examples": [
+                  "f_Kp_1",
+                  "SignalAmplitude"
+                ],
                 "title": "Variable Name"
               },
               "element_path": {
@@ -28033,6 +28445,10 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='array_element' (required). Fully qualified path to the array element (e.g., 'XCP()://ParamVector[0]').",
+                "examples": [
+                  "XCP()://ParamVector[0]"
+                ],
                 "title": "Element Path"
               },
               "value": {
@@ -28051,11 +28467,17 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='scalar', 'array_element', and 'string'. New value: a number in physical (engineering) units for scalar and array_element, or a string for action='string'.",
+                "examples": [
+                  1.5,
+                  "Calibration_v2.0.0"
+                ],
                 "title": "Value"
               },
               "value_format": {
                 "$ref": "#/$defs/ValueFormat",
-                "default": "Converted"
+                "default": "Converted",
+                "description": "For action='scalar', 'array_element', 'curve', and 'map'. Defaults to 'Converted' (physical value). Set to 'Source' to write raw hardware value (advanced; rarely used)."
               },
               "function_values": {
                 "anyOf": [
@@ -28068,6 +28490,14 @@
                   }
                 ],
                 "default": null,
+                "description": "Required for action='curve' (1-D list of numbers) and 'map' (2-D list of numbers). New function values; must match the current length (curve) or [rows, cols] shape (map).",
+                "examples": [
+                  [
+                    0.0,
+                    0.5,
+                    1.0
+                  ]
+                ],
                 "title": "Function Values"
               },
               "axis_values": {
@@ -28083,6 +28513,7 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='curve'. Optional. New axis values (X-axis). Leave undefined to keep current axis unchanged. Only set if recalibrating the input range.",
                 "title": "Axis Values"
               },
               "x_axis_values": {
@@ -28098,6 +28529,7 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='map'. Optional. New X-axis values. Leave undefined to keep current X-axis unchanged.",
                 "title": "X Axis Values"
               },
               "y_axis_values": {
@@ -28113,6 +28545,7 @@
                   }
                 ],
                 "default": null,
+                "description": "For action='map'. Optional. New Y-axis values. Leave undefined to keep current Y-axis unchanged.",
                 "title": "Y Axis Values"
               },
               "dry_run": {
@@ -28132,7 +28565,8 @@
         "additionalProperties": false,
         "properties": {
           "params": {
-            "$ref": "#/$defs/VariableWriteInput"
+            "$ref": "#/$defs/VariableWriteInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
           }
         },
         "required": [

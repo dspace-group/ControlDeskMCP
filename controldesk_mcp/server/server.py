@@ -234,6 +234,11 @@ class MCPServer(_MCPServer):
             if tool is None:
                 raise RuntimeError("Registered tool could not be found.")
             arguments_model = tool.fn_metadata.arg_model
+            params_field = arguments_model.model_fields.get("params")
+            if params_field is not None and not params_field.description:
+                params_field.description = (
+                    "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+                )
             # The SDK's outer argument model otherwise silently ignores extra fields.
             arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}
             arguments_model.model_rebuild(force=True)

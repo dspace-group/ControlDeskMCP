@@ -246,6 +246,30 @@ class TestToolSurface:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+    async def test_every_published_input_property_is_described(self, registered_mcp, mode: str) -> None:
+        async with Client(registered_mcp, mode=mode) as client:
+            tools = (await client.list_tools()).tools
+
+        undocumented = [
+            f"{tool.name}:{owner}.{name}"
+            for tool in tools
+            for owner, schema in [("<arguments>", tool.input_schema), *tool.input_schema.get("$defs", {}).items()]
+            for name, prop in schema.get("properties", {}).items()
+            if not prop.get("description")
+        ]
+        assert undocumented == []
+
+    def test_consolidated_calibration_behavior_lists_accepted_values(self) -> None:
+        from controldesk_mcp.com_bridge.domains.platform_com import _ONLINE_CALIBRATION_BEHAVIOR
+        from controldesk_mcp.models.platform import PlatformConfigureInput, PlatformManageInput
+
+        for model in (PlatformConfigureInput, PlatformManageInput):
+            description = model.model_fields["calibration_behavior"].description
+            assert all(f"'{value}'" in description for value in _ONLINE_CALIBRATION_BEHAVIOR)
+            assert "UploadWP_DownloadRP" not in description
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
     async def test_mutating_tools_use_conservative_risk_hints(self, registered_mcp, mode: str) -> None:
         additive_tools = {
             "controldesk_bus_filter_create",

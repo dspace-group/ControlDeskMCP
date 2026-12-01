@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -251,17 +251,39 @@ class ToolWindowQueryAction(str, Enum):
 class ToolWindowManageInput(ToolInput):
     """Input for tool_window_manage (mutating actions only)."""
 
-    action: ToolWindowManageAction
-    window_name: Optional[str] = None
-    save_layout: bool = True
-    dock_state: Optional[ToolWindowState] = None
+    action: ToolWindowManageAction = Field(
+        description="Mutation to perform: 'close' or 'set_dock_state'.",
+        examples=["close", "set_dock_state"],
+    )
+    window_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='close' and 'set_dock_state'. Exact caption of the panel (case-sensitive). "
+            "Use tool_window_list to see valid captions."
+        ),
+        examples=ToolWindowCloseInput.model_fields["window_name"].examples,
+    )
+    save_layout: bool = action_field(ToolWindowCloseInput, "save_layout", "action='close'", default=True)
+    dock_state: Optional[ToolWindowState] = action_field(
+        ToolWindowSetDockStateInput, "dock_state", "action='set_dock_state' (required)"
+    )
 
 
 class ToolWindowQueryInput(ToolInput):
     """Input for tool_window_query (read-only actions)."""
 
-    action: ToolWindowQueryAction
-    window_name: Optional[str] = None
+    action: ToolWindowQueryAction = Field(
+        description="Query to perform: 'get_state', 'check_exists', or 'get_geometry'.",
+        examples=["get_state"],
+    )
+    window_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for every action. Exact caption of the panel (case-sensitive). "
+            "Use tool_window_list to see valid captions."
+        ),
+        examples=ToolWindowGetStateInput.model_fields["window_name"].examples,
+    )
 
 
 # ── Discover result models ─────────────────────────────────────────────────────

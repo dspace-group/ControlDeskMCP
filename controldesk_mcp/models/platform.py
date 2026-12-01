@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -614,10 +614,9 @@ class PlatformConfigureInput(ToolInput):
     calibration_behavior: Optional[str] = Field(
         default=None,
         description=(
-            "Online calibration startup behavior. Applies to all platform types. "
-            "Valid values: 'PromptUser', 'UploadWP_DownloadRP', 'DownloadWP_UploadRP', "
-            "'DownloadWP_DownloadRP', 'UploadWP_UploadRP', 'UploadConnectedVariables', "
-            "'IgnoreDifferences', 'Upload', 'Download', 'DownloadConnectedVariables'."
+            "Online calibration startup behavior. Applies to all platform types. Valid values: "
+            + ", ".join(f"'{member.value}'" for member in OnlineCalibrationBehavior)
+            + "."
         ),
         examples=["UploadConnectedVariables", "PromptUser"],
     )
@@ -871,59 +870,164 @@ class PlatformHardwareManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
+_PAGE_OFFSET_DESCRIPTION = "Zero-based offset for pagination."
+_PAGE_LIMIT_DESCRIPTION = "Maximum number of records to return per call."
+
+
 class PlatformQueryInput(ToolInput):
     """Input for platform_query (read-only actions)."""
 
-    action: PlatformQueryAction
-    platform_name: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformQueryAction = Field(
+        description=(
+            "Query to perform: 'list', 'get_info', 'get_connection_state', 'list_interfaces', "
+            "'list_types', or 'list_hardware_types'."
+        ),
+        examples=["list", "get_info"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='get_info', 'get_connection_state', and 'list_interfaces'. "
+            "Name of the platform. Use action='list' to enumerate names."
+        ),
+        examples=["XCP", "SCALEXIO_1"],
+    )
+    offset: int = Field(default=0, ge=0, description=f"For action='list'. {_PAGE_OFFSET_DESCRIPTION}", examples=[0])
+    limit: int = Field(
+        default=200, ge=1, le=1000, description=f"For action='list'. {_PAGE_LIMIT_DESCRIPTION}", examples=[200]
+    )
 
 
 class PlatformManageInput(ToolInput):
     """Consolidated input for platform_manage (mutating actions only)."""
 
-    action: PlatformManageAction
-    platform_name: Optional[str] = None
-    platform_type: Optional[PlatformType] = None
-    unique_name: Optional[str] = None
-    can_interface: Optional[str] = None
-    ip_address: Optional[str] = None
-    mac_address: Optional[str] = None
-    board_name: Optional[str] = None
-    assignment_mode: Optional[str] = None
-    calibration_behavior: Optional[str] = None
-    initial_page: Optional[InitialPageType] = None
-    ethernet_protocol: Optional[EthernetProtocol] = None
-    automatic_adapter: Optional[bool] = None
-    adapter_name: Optional[str] = None
-    baud_rate: Optional[int] = None
-    version: Optional[AutomationAPIVersion] = None
-    vendor_name: Optional[str] = None
-    interface_name: Optional[str] = None
-    channel_index: Optional[int] = None
-    file_path: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformManageAction = Field(
+        description=(
+            "Mutation to perform: 'add', 'activate_registered', 'configure', 'configure_calibration_behavior', "
+            "'configure_transport', 'set_api_version', 'select_interface_manual', or 'add_variable_description'."
+        ),
+        examples=["configure", "add_variable_description"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for every action except 'add', 'activate_registered', and 'set_api_version'. "
+            "Name of the platform. Use platform_query(action='list') to enumerate names."
+        ),
+        examples=["XCP", "SCALEXIO_1"],
+    )
+    platform_type: Optional[PlatformType] = action_field(PlatformAddInput, "platform_type", "action='add'")
+    unique_name: Optional[str] = action_field(PlatformAddRegisteredInput, "unique_name", "action='activate_registered'")
+    can_interface: Optional[str] = action_field(PlatformConfigureInput, "can_interface", "action='configure'")
+    ip_address: Optional[str] = action_field(PlatformConfigureInput, "ip_address", "action='configure'")
+    mac_address: Optional[str] = action_field(PlatformConfigureInput, "mac_address", "action='configure'")
+    board_name: Optional[str] = action_field(PlatformConfigureInput, "board_name", "action='configure'")
+    assignment_mode: Optional[str] = action_field(PlatformConfigureInput, "assignment_mode", "action='configure'")
+    calibration_behavior: Optional[str] = Field(
+        default=None,
+        description=(
+            "For action='configure' (optional) and 'configure_calibration_behavior' (required). "
+            "Online calibration startup behavior; one of the OnlineCalibrationBehavior values: "
+            + ", ".join(f"'{member.value}'" for member in OnlineCalibrationBehavior)
+            + "."
+        ),
+        examples=["UploadConnectedVariables", "PromptUser"],
+    )
+    initial_page: Optional[InitialPageType] = action_field(
+        PlatformConfigureCalibrationBehaviorInput, "initial_page", "action='configure_calibration_behavior'"
+    )
+    ethernet_protocol: Optional[EthernetProtocol] = action_field(
+        PlatformConfigureTransportInput, "ethernet_protocol", "action='configure_transport'"
+    )
+    automatic_adapter: Optional[bool] = action_field(
+        PlatformConfigureTransportInput, "automatic_adapter", "action='configure_transport'"
+    )
+    adapter_name: Optional[str] = action_field(
+        PlatformConfigureTransportInput, "adapter_name", "action='configure_transport'"
+    )
+    baud_rate: Optional[int] = action_field(
+        PlatformConfigureTransportInput, "baud_rate", "action='configure_transport'"
+    )
+    version: Optional[AutomationAPIVersion] = action_field(
+        PlatformSetApiVersionInput, "version", "action='set_api_version'"
+    )
+    vendor_name: Optional[str] = action_field(
+        PlatformSelectInterfaceManualInput, "vendor_name", "action='select_interface_manual'"
+    )
+    interface_name: Optional[str] = action_field(
+        PlatformSelectInterfaceManualInput, "interface_name", "action='select_interface_manual'"
+    )
+    channel_index: Optional[int] = action_field(
+        PlatformSelectInterfaceManualInput, "channel_index", "action='select_interface_manual'"
+    )
+    file_path: Optional[str] = action_field(
+        PlatformAddVariableDescriptionInput, "file_path", "action='add_variable_description'"
+    )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        examples=[0],
+    )
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        examples=[200],
+    )
 
 
 class PlatformHardwareManageInput(ToolInput):
     """Consolidated input for platform_hardware_manage."""
 
-    action: PlatformHardwareManageAction
-    platform_type: Optional[PlatformType] = None
-    ip_address: Optional[str] = None
-    confirm: Optional[bool] = None
-    force_driver_reset: bool = True
-    index: Optional[int] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: PlatformHardwareManageAction = Field(
+        description=(
+            "Operation to perform: 'register_hardware', 'clear_registered', 'list_registered_hardware', "
+            "'get_registered_info', 'refresh_configuration', or 'refresh_interface_connections'."
+        ),
+        examples=["list_registered_hardware", "register_hardware"],
+    )
+    platform_type: Optional[PlatformType] = action_field(
+        PlatformRegisterHardwareInput, "platform_type", "action='register_hardware'"
+    )
+    ip_address: Optional[str] = action_field(PlatformRegisterHardwareInput, "ip_address", "action='register_hardware'")
+    confirm: Optional[bool] = action_field(PlatformClearRegisteredInput, "confirm", "action='clear_registered'")
+    force_driver_reset: bool = Field(
+        default=True,
+        description=(
+            "For action='clear_registered' and 'refresh_interface_connections'. When true (the default for "
+            "both actions in this tool), also resets the hardware interface drivers."
+        ),
+        examples=[True, False],
+    )
+    index: Optional[int] = Field(
+        default=None,
+        description=(
+            "Required for action='get_registered_info'. Zero-based index of the registered platform, "
+            "as reported by action='list_registered_hardware'."
+        ),
+        examples=[0],
+    )
+    offset: int = Field(
+        default=0, ge=0, description=f"For action='list_registered_hardware'. {_PAGE_OFFSET_DESCRIPTION}", examples=[0]
+    )
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description=f"For action='list_registered_hardware'. {_PAGE_LIMIT_DESCRIPTION}",
+        examples=[200],
+    )
 
 
 class PlatformAdminManageInput(ToolInput):
     """Consolidated input for platform_admin_manage."""
 
-    action: PlatformAdminManageAction
+    action: PlatformAdminManageAction = Field(
+        description="Administrative operation: 'remove', 'rename', or 'set_enabled'.",
+        examples=["rename"],
+    )
     platform_name: Optional[str] = Field(
         default=None,
         description=("Name of the platform. Required for: remove, rename, set_enabled."),

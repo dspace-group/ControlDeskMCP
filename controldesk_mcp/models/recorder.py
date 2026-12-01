@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError, action_field
 
 
 def _validate_abs_path(field_name: str, v: str) -> str:
@@ -357,41 +357,88 @@ class RecorderConfigManageAction(str, Enum):
 class RecorderQueryInput(ToolInput):
     """Input for recorder_query (read-only actions)."""
 
-    action: RecorderQueryAction = RecorderQueryAction.get_state
+    action: RecorderQueryAction = Field(
+        default=RecorderQueryAction.get_state,
+        description="Query to perform. Only 'get_state' is supported.",
+        examples=["get_state"],
+    )
 
 
 class RecorderMainManageInput(ToolInput):
     """Input for recorder_main_manage (mutating actions only)."""
 
-    action: RecorderMainManageAction
+    action: RecorderMainManageAction = Field(
+        description="Mutation to perform: 'configure' or 'invoke_trigger'.",
+        examples=["configure"],
+    )
 
     # configure fields
-    base_filename: Optional[str] = None
-    automatic_naming_enabled: bool = False
-    automatic_naming_start_index: int = 1
-    automatic_naming_minimum_digits: int = 3
-    add_to_experiment_enabled: bool = False
-    open_in_data_pool_enabled: bool = False
-    write_to_file_enabled: bool = True
-    automatic_signal_configuration_enabled: bool = True
-    description: str = ""
+    base_filename: Optional[str] = action_field(
+        RecorderMainConfigureInput, "base_filename", "action='configure' (required)"
+    )
+    automatic_naming_enabled: bool = action_field(
+        RecorderMainConfigureInput, "automatic_naming_enabled", "action='configure'", default=False
+    )
+    automatic_naming_start_index: int = action_field(
+        RecorderMainConfigureInput, "automatic_naming_start_index", "action='configure'", default=1
+    )
+    automatic_naming_minimum_digits: int = action_field(
+        RecorderMainConfigureInput, "automatic_naming_minimum_digits", "action='configure'", default=3
+    )
+    add_to_experiment_enabled: bool = action_field(
+        RecorderMainConfigureInput, "add_to_experiment_enabled", "action='configure'", default=False
+    )
+    open_in_data_pool_enabled: bool = action_field(
+        RecorderMainConfigureInput, "open_in_data_pool_enabled", "action='configure'", default=False
+    )
+    write_to_file_enabled: bool = action_field(
+        RecorderMainConfigureInput, "write_to_file_enabled", "action='configure'", default=True
+    )
+    automatic_signal_configuration_enabled: bool = action_field(
+        RecorderMainConfigureInput, "automatic_signal_configuration_enabled", "action='configure'", default=True
+    )
+    description: str = action_field(RecorderMainConfigureInput, "description", "action='configure'", default="")
 
 
 class RecorderSignalManageInput(ToolInput):
     """Input for recorder_signal_manage."""
 
-    action: RecorderSignalManageAction
-    connection_path: Optional[str] = None
-    offset: int = Field(default=0, ge=0)
-    limit: int = Field(default=200, ge=1, le=1000)
+    action: RecorderSignalManageAction = Field(
+        description="Operation to perform: 'add_signal', 'remove_signal', or 'list_signals'.",
+        examples=["list_signals", "add_signal"],
+    )
+    connection_path: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='add_signal' and 'remove_signal'. Connection path of the signal; "
+            "recording must not be active."
+        ),
+        examples=RecorderMainAddSignalInput.model_fields["connection_path"].examples,
+    )
+    offset: int = action_field(RecorderMainListSignalsInput, "offset", "action='list_signals'", default=0, ge=0)
+    limit: int = action_field(
+        RecorderMainListSignalsInput, "limit", "action='list_signals'", default=200, ge=1, le=1000
+    )
 
 
 class RecorderConfigManageInput(ToolInput):
     """Input for recorder_config_manage."""
 
-    action: RecorderConfigManageAction
-    full_path: Optional[str] = None
-    overwrite_existing: bool = False
+    action: RecorderConfigManageAction = Field(
+        description="Operation to perform: 'export' or 'import_signals'.",
+        examples=["export"],
+    )
+    full_path: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='export' and 'import_signals'. Absolute path of the recorder configuration "
+            "file to write (export) or read (import_signals)."
+        ),
+        examples=RecorderMainExportInput.model_fields["full_path"].examples,
+    )
+    overwrite_existing: bool = action_field(
+        RecorderMainExportInput, "overwrite_existing", "action='export'", default=False
+    )
 
     @field_validator("full_path")
     @classmethod

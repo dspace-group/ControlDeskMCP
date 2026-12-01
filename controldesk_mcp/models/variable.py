@@ -13,7 +13,7 @@ from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -703,15 +703,45 @@ class VariableDescriptionManageAction(str, Enum):
 class VariableWriteInput(ToolInput):
     """Input for the consolidated variable_write tool."""
 
-    action: VariableWriteAction
-    variable_name: Optional[str] = None
-    element_path: Optional[str] = None
-    value: Optional[Union[float, int, str]] = None
-    value_format: ValueFormat = ValueFormat.Converted
-    function_values: Optional[list] = None
-    axis_values: Optional[list[float]] = None
-    x_axis_values: Optional[list[float]] = None
-    y_axis_values: Optional[list[float]] = None
+    action: VariableWriteAction = Field(
+        description="Write type: 'scalar', 'array_element', 'string', 'curve', or 'map'.",
+        examples=["scalar"],
+    )
+    variable_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='scalar', 'string', 'curve', and 'map'. Name or connection path of the variable."
+        ),
+        examples=VariableWriteScalarInput.model_fields["variable_name"].examples,
+    )
+    element_path: Optional[str] = action_field(
+        VariableWriteArrayElementInput, "element_path", "action='array_element' (required)"
+    )
+    value: Optional[Union[float, int, str]] = Field(
+        default=None,
+        description=(
+            "Required for action='scalar', 'array_element', and 'string'. New value: a number in physical "
+            "(engineering) units for scalar and array_element, or a string for action='string'."
+        ),
+        examples=[1.5, "Calibration_v2.0.0"],
+    )
+    value_format: ValueFormat = action_field(
+        VariableWriteScalarInput,
+        "value_format",
+        "action='scalar', 'array_element', 'curve', and 'map'",
+        default=ValueFormat.Converted,
+    )
+    function_values: Optional[list] = Field(
+        default=None,
+        description=(
+            "Required for action='curve' (1-D list of numbers) and 'map' (2-D list of numbers). New function "
+            "values; must match the current length (curve) or [rows, cols] shape (map)."
+        ),
+        examples=[[0.0, 0.5, 1.0]],
+    )
+    axis_values: Optional[list[float]] = action_field(VariableWriteCurveInput, "axis_values", "action='curve'")
+    x_axis_values: Optional[list[float]] = action_field(VariableWriteMapInput, "x_axis_values", "action='map'")
+    y_axis_values: Optional[list[float]] = action_field(VariableWriteMapInput, "y_axis_values", "action='map'")
     dry_run: bool = Field(
         default=False,
         description=(
@@ -724,9 +754,16 @@ class VariableWriteInput(ToolInput):
 class VariableListInput(ToolInput):
     """Input for the consolidated variable_list tool."""
 
-    action: VariableListAction
-    variable_name: Optional[str] = None
-    group_path: str = ""
+    action: VariableListAction = Field(
+        description="Listing to perform: 'list_all', 'list_array_elements', or 'list_group_variables'.",
+        examples=["list_all"],
+    )
+    variable_name: Optional[str] = action_field(
+        VariableListArrayElementsInput, "variable_name", "action='list_array_elements' (required)"
+    )
+    group_path: str = action_field(
+        VariableListGroupVariablesInput, "group_path", "action='list_group_variables'", default=""
+    )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
@@ -734,15 +771,29 @@ class VariableListInput(ToolInput):
 class DataSetManageInput(ToolInput):
     """Input for the consolidated data_set_manage tool."""
 
-    action: DataSetManageAction
+    action: DataSetManageAction = Field(
+        description=(
+            "Page to activate on all eligible platforms: 'activate_working_page' or 'activate_reference_page'."
+        ),
+        examples=["activate_working_page"],
+    )
 
 
 class VariableDescriptionManageInput(ToolInput):
     """Input for the consolidated variable_description_manage tool."""
 
-    action: VariableDescriptionManageAction
-    platform_name: Optional[str] = None
-    variable_description_name: Optional[str] = None
+    action: VariableDescriptionManageAction = Field(
+        description="Operation to perform: 'list', 'activate', or 'remove'.",
+        examples=["list"],
+    )
+    platform_name: Optional[str] = action_field(
+        VariableDescriptionListInput, "platform_name", "every action (required)"
+    )
+    variable_description_name: Optional[str] = Field(
+        default=None,
+        description="Required for action='activate' and 'remove'. Name of the variable description.",
+        examples=VariableDescriptionActivateInput.model_fields["variable_description_name"].examples,
+    )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 

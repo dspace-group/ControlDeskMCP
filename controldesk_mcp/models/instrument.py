@@ -160,7 +160,11 @@ class InstrumentListInput(ToolInput):
 class InstrumentQueryInput(ToolInput):
     """Input for instrument_query (read-only actions)."""
 
-    action: InstrumentQueryAction = InstrumentQueryAction.get_info
+    action: InstrumentQueryAction = Field(
+        default=InstrumentQueryAction.get_info,
+        description="Query to perform. Only 'get_info' is supported.",
+        examples=["get_info"],
+    )
     instrument_name: Optional[str] = Field(
         default=None,
         description="Name of the instrument to query. Required for action='get_info'.",
