@@ -132,6 +132,29 @@ class ToolActionEntry(DictModelMixin, BaseModel):
     group: str = Field(default="", description="Tool group name.")
 
 
+# ── Optional list paging ───────────────────────────────────────────────────────
+# Paging is opt-in: when limit is omitted the whole list is returned, as before.
+
+
+def _offset_field(actions: str) -> int:
+    return Field(
+        default=0,
+        ge=0,
+        description=f"For {actions}. Zero-based index of the first item to return.",
+        examples=[0],
+    )
+
+
+def _limit_field(actions: str) -> Optional[int]:
+    return Field(
+        default=None,
+        ge=1,
+        le=1000,
+        description=f"For {actions}. Maximum items to return; omit to return all remaining items.",
+        examples=[100],
+    )
+
+
 # ── ODX Database input / result models ─────────────────────────────────────────
 
 
@@ -212,6 +235,8 @@ class DiagListOdxFilesInput(ToolInput):
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListOdxFilesResult(DictModelMixin, BaseModel):
@@ -219,7 +244,11 @@ class DiagListOdxFilesResult(DictModelMixin, BaseModel):
 
     platform_name: str
     files: list[str]
-    count: int
+    count: int = Field(description="Number of files in this page.")
+    offset: int = Field(default=0, description="Index of the first returned file.")
+    total_available: int = Field(default=0, description="Number of files across all pages.")
+    has_more: bool = Field(default=False, description="Whether more files follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
 # ── Vehicle input / result models ───────────────────────────────────────────────
@@ -232,6 +261,8 @@ class DiagListVehiclesInput(ToolInput):
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListVehiclesResult(DictModelMixin, BaseModel):
@@ -239,7 +270,11 @@ class DiagListVehiclesResult(DictModelMixin, BaseModel):
 
     platform_name: str
     vehicles: list[VehicleInfo]
-    count: int
+    count: int = Field(description="Number of vehicles in this page.")
+    offset: int = Field(default=0, description="Index of the first returned vehicle.")
+    total_available: int = Field(default=0, description="Number of vehicles across all pages.")
+    has_more: bool = Field(default=False, description="Whether more vehicles follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
 class DiagSelectVehicleInput(ToolInput):
@@ -273,6 +308,8 @@ class DiagListLogicalLinksInput(ToolInput):
         description="Name of the Diagnostic2 platform.",
         examples=["ECU Diagnostics"],
     )
+    offset: int = _offset_field("this list")
+    limit: Optional[int] = _limit_field("this list")
 
 
 class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
@@ -280,7 +317,11 @@ class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
 
     platform_name: str
     logical_links: list[LogicalLinkInfo]
-    count: int
+    count: int = Field(description="Number of logical links in this page.")
+    offset: int = Field(default=0, description="Index of the first returned logical link.")
+    total_available: int = Field(default=0, description="Number of logical links across all pages.")
+    has_more: bool = Field(default=False, description="Whether more logical links follow this page.")
+    next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
 class DiagSelectLogicalLinkInput(ToolInput):
@@ -435,6 +476,8 @@ class DiagSetupInput(ToolInput):
         description="Optional for action='add_odx_directory'. Optimize database for faster loading.",
         examples=[False],
     )
+    offset: int = _offset_field("action='list_odx_files'")
+    limit: Optional[int] = _limit_field("action='list_odx_files'")
 
 
 class DiagLinkSetupInput(ToolInput):
@@ -499,6 +542,8 @@ class DiagLinkSetupInput(ToolInput):
         description="For action='select_interface'. Zero-based channel index.",
         examples=[0],
     )
+    offset: int = _offset_field("action='list_vehicles' or 'list_logical_links'")
+    limit: Optional[int] = _limit_field("action='list_vehicles' or 'list_logical_links'")
 
 
 class DiagDbManageInput(ToolInput):
@@ -516,6 +561,8 @@ class DiagDbManageInput(ToolInput):
         description="Required for action='add_file'. Absolute path to a single ODX file.",
         examples=["C:\\DiagDemo\\MyECU.odx"],
     )
+    offset: int = _offset_field("action='list_files'")
+    limit: Optional[int] = _limit_field("action='list_files'")
 
 
 class DiagVehicleManageInput(ToolInput):
@@ -533,6 +580,8 @@ class DiagVehicleManageInput(ToolInput):
         description="Required for action='select_vehicle'. Vehicle short name.",
         examples=["VI_DemoCar"],
     )
+    offset: int = _offset_field("action='list_vehicles'")
+    limit: Optional[int] = _limit_field("action='list_vehicles'")
 
 
 class DiagLinkManageInput(ToolInput):
@@ -577,6 +626,8 @@ class DiagLinkManageInput(ToolInput):
         description="For action='select_interface'. Zero-based channel index.",
         examples=[0],
     )
+    offset: int = _offset_field("action='list_links'")
+    limit: Optional[int] = _limit_field("action='list_links'")
 
 
 # ── Discover result ────────────────────────────────────────────────────────────

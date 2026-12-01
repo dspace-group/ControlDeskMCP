@@ -9707,6 +9707,34 @@
                   "C:\\DiagDemo\\MyECU.odx"
                 ],
                 "title": "File Path"
+              },
+              "offset": {
+                "default": 0,
+                "description": "For action='list_files'. Zero-based index of the first item to return.",
+                "examples": [
+                  0
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For action='list_files'. Maximum items to return; omit to return all remaining items.",
+                "examples": [
+                  100
+                ],
+                "title": "Limit"
               }
             },
             "required": [
@@ -9770,8 +9798,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of files in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned file.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of files across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more files follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [
@@ -10134,6 +10194,34 @@
                 ],
                 "title": "Channel Index",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "For action='list_links'. Zero-based index of the first item to return.",
+                "examples": [
+                  0
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For action='list_links'. Maximum items to return; omit to return all remaining items.",
+                "examples": [
+                  100
+                ],
+                "title": "Limit"
               }
             },
             "required": [
@@ -10257,8 +10345,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of logical links in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned logical link.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of logical links across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more logical links follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [
@@ -10681,6 +10801,34 @@
                 ],
                 "title": "Channel Index",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "For action='list_vehicles' or 'list_logical_links'. Zero-based index of the first item to return.",
+                "examples": [
+                  0
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For action='list_vehicles' or 'list_logical_links'. Maximum items to return; omit to return all remaining items.",
+                "examples": [
+                  100
+                ],
+                "title": "Limit"
               }
             },
             "required": [
@@ -10804,8 +10952,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of logical links in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned logical link.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of logical links across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more logical links follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [
@@ -10831,8 +11011,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of vehicles in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned vehicle.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of vehicles across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more vehicles follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [
@@ -11251,6 +11463,34 @@
                 ],
                 "title": "Optimize",
                 "type": "boolean"
+              },
+              "offset": {
+                "default": 0,
+                "description": "For action='list_odx_files'. Zero-based index of the first item to return.",
+                "examples": [
+                  0
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For action='list_odx_files'. Maximum items to return; omit to return all remaining items.",
+                "examples": [
+                  100
+                ],
+                "title": "Limit"
               }
             },
             "required": [
@@ -11358,8 +11598,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of files in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned file.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of files across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more files follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [
@@ -11556,6 +11828,34 @@
                   "VI_DemoCar"
                 ],
                 "title": "Vehicle Name"
+              },
+              "offset": {
+                "default": 0,
+                "description": "For action='list_vehicles'. Zero-based index of the first item to return.",
+                "examples": [
+                  0
+                ],
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For action='list_vehicles'. Maximum items to return; omit to return all remaining items.",
+                "examples": [
+                  100
+                ],
+                "title": "Limit"
               }
             },
             "required": [
@@ -11595,8 +11895,40 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of vehicles in this page.",
                 "title": "Count",
                 "type": "integer"
+              },
+              "offset": {
+                "default": 0,
+                "description": "Index of the first returned vehicle.",
+                "title": "Offset",
+                "type": "integer"
+              },
+              "total_available": {
+                "default": 0,
+                "description": "Number of vehicles across all pages.",
+                "title": "Total Available",
+                "type": "integer"
+              },
+              "has_more": {
+                "default": false,
+                "description": "Whether more vehicles follow this page.",
+                "title": "Has More",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Offset for the next page; null on the last page.",
+                "title": "Next Offset"
               }
             },
             "required": [

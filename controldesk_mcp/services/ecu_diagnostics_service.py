@@ -41,6 +41,21 @@ from controldesk_mcp.utils.logger import get_logger
 _log = get_logger(__name__)
 
 
+def _page(items: list, offset: int, limit: int | None) -> tuple[list, dict]:
+    """Slice an already-enumerated list; ControlDesk itself does not page these collections."""
+    total = len(items)
+    end = total if limit is None else min(offset + limit, total)
+    page = items[offset:end]
+    has_more = end < total
+    return page, {
+        "count": len(page),
+        "offset": offset,
+        "total_available": total,
+        "has_more": has_more,
+        "next_offset": end if has_more else None,
+    }
+
+
 # ── ODX database operations ───────────────────────────────────────────────────
 
 
@@ -94,7 +109,8 @@ async def list_odx_files(
             app,
             params.platform_name,
         )
-        return DiagListOdxFilesResult(**result)
+        files, page = _page(list(result["files"]), params.offset, params.limit)
+        return DiagListOdxFilesResult(platform_name=result["platform_name"], files=files, **page)
     except BridgeError as exc:
         return build_envelope(exc)
 
@@ -114,12 +130,8 @@ async def list_vehicles(
             app,
             params.platform_name,
         )
-        vehicles = [VehicleInfo(**v) for v in result["vehicles"]]
-        return DiagListVehiclesResult(
-            platform_name=result["platform_name"],
-            vehicles=vehicles,
-            count=result["count"],
-        )
+        vehicles, page = _page([VehicleInfo(**v) for v in result["vehicles"]], params.offset, params.limit)
+        return DiagListVehiclesResult(platform_name=result["platform_name"], vehicles=vehicles, **page)
     except BridgeError as exc:
         return build_envelope(exc)
 
@@ -157,12 +169,8 @@ async def list_logical_links(
             app,
             params.platform_name,
         )
-        links = [LogicalLinkInfo(**lnk) for lnk in result["logical_links"]]
-        return DiagListLogicalLinksResult(
-            platform_name=result["platform_name"],
-            logical_links=links,
-            count=result["count"],
-        )
+        links, page = _page([LogicalLinkInfo(**lnk) for lnk in result["logical_links"]], params.offset, params.limit)
+        return DiagListLogicalLinksResult(platform_name=result["platform_name"], logical_links=links, **page)
     except BridgeError as exc:
         return build_envelope(exc)
 

@@ -122,7 +122,9 @@ async def ecu_diagnostics_setup(
             )
         )
     # list_odx_files
-    return await ecu_diagnostics_service.list_odx_files(DiagListOdxFilesInput(platform_name=params.platform_name))
+    return await ecu_diagnostics_service.list_odx_files(
+        DiagListOdxFilesInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
+    )
 
 
 # ── Tool 2 — controldesk_ecu_diagnostics_link_setup ──────────────────────────
@@ -171,7 +173,9 @@ async def ecu_diagnostics_link_setup(
     | ErrorEnvelope
 ):
     if params.action == DiagLinkSetupAction.list_vehicles:
-        return await ecu_diagnostics_service.list_vehicles(DiagListVehiclesInput(platform_name=params.platform_name))
+        return await ecu_diagnostics_service.list_vehicles(
+            DiagListVehiclesInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
+        )
 
     if params.action == DiagLinkSetupAction.select_vehicle:
         if not params.vehicle_name:
@@ -190,7 +194,7 @@ async def ecu_diagnostics_link_setup(
 
     if params.action == DiagLinkSetupAction.list_logical_links:
         return await ecu_diagnostics_service.list_logical_links(
-            DiagListLogicalLinksInput(platform_name=params.platform_name)
+            DiagListLogicalLinksInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
         )
 
     if params.action == DiagLinkSetupAction.select_logical_link:
@@ -308,7 +312,9 @@ async def ecu_diagnostics_db_manage(
             )
         )
     # list_files
-    return await ecu_diagnostics_service.list_odx_files(DiagListOdxFilesInput(platform_name=params.platform_name))
+    return await ecu_diagnostics_service.list_odx_files(
+        DiagListOdxFilesInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
+    )
 
 
 # ── GROUP: VEHICLE_MANAGEMENT ─────────────────────────────────────────────────
@@ -338,7 +344,9 @@ async def ecu_diagnostics_vehicle_manage(
     params: DiagVehicleManageInput,
 ) -> DiagListVehiclesResult | DiagSelectVehicleResult | ErrorEnvelope:
     if params.action == DiagVehicleManageAction.list_vehicles:
-        return await ecu_diagnostics_service.list_vehicles(DiagListVehiclesInput(platform_name=params.platform_name))
+        return await ecu_diagnostics_service.list_vehicles(
+            DiagListVehiclesInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
+        )
     # select_vehicle
     if not params.vehicle_name:
         return ErrorEnvelope(
@@ -395,7 +403,7 @@ async def ecu_diagnostics_link_manage(
 ):
     if params.action == DiagLinkManageAction.list_links:
         return await ecu_diagnostics_service.list_logical_links(
-            DiagListLogicalLinksInput(platform_name=params.platform_name)
+            DiagListLogicalLinksInput(platform_name=params.platform_name, offset=params.offset, limit=params.limit)
         )
 
     if params.action == DiagLinkManageAction.select_link:

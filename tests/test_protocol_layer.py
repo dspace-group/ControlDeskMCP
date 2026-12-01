@@ -548,6 +548,65 @@ async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, actio
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "kind"),
+    [
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicles"),
+        ("controldesk_ecu_diagnostics_link_setup", "list_vehicles", "vehicles"),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", "logical_links"),
+        ("controldesk_ecu_diagnostics_link_setup", "list_logical_links", "logical_links"),
+        ("controldesk_ecu_diagnostics_setup", "list_odx_files", "files"),
+        ("controldesk_ecu_diagnostics_db_manage", "list_files", "files"),
+    ],
+)
+async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    def item(index):
+        if kind == "files":
+            return rf"C:\ODX\file{index}.odx"
+        return SimpleNamespace(ShortName=f"N{index}", LongName="", Description="", DisplayName="", IsSelected=False)
+
+    collection = SimpleNamespace(Count=3, Item=item)
+    db = SimpleNamespace(DatabaseFiles=collection, VehicleSelection=SimpleNamespace(Vehicles=collection))
+    platform = SimpleNamespace(
+        Type=27, ActiveDiagnosticsDatabase=db, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection)
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    base = {"action": action, "platform_name": "Diagnostic2"}
+    async with Client(mcp, mode=mode) as client:
+        paged = await client.call_tool(tool, {"params": {**base, "offset": 1, "limit": 1}})
+        full = await client.call_tool(tool, {"params": base})
+        invalid = await client.call_tool(tool, {"params": {**base, "limit": 0}})
+
+    page = json.loads(paged.content[0].text)
+    assert paged.is_error is False
+    assert len(page[kind]) == 1
+    assert (page["count"], page["offset"], page["total_available"], page["has_more"], page["next_offset"]) == (
+        1,
+        1,
+        3,
+        True,
+        2,
+    )
+    everything = json.loads(full.content[0].text)
+    assert (len(everything[kind]), everything["count"], everything["has_more"]) == (3, 3, False)
+    assert invalid.is_error is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monkeypatch):
     import json
     from types import SimpleNamespace
