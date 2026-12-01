@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
+from controldesk_mcp.com_bridge.error_handling.preconditions import missing_bus_system_error
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
 _BUS_TYPE_PROPERTY: dict[str, str] = {
@@ -67,14 +68,7 @@ def _get_physical_bus_access(
     try:
         system = bus_nav.Systems.Item(system_index)
     except Exception as exc:
-        raise BridgePreconditionError(
-            f"System index {system_index} not found in BusNavigator.",
-            error_code="BRIDGE_SYSTEM_NOT_FOUND",
-            recovery_hint=(
-                "Check system_index (0 for transceiver, 1 for receiver) and that the active "
-                "experiment contains BusNavigator systems."
-            ),
-        ) from exc
+        raise missing_bus_system_error(app, system_index) from exc
 
     bus_prop = _BUS_TYPE_PROPERTY.get(bus_type)
     if bus_prop is None:

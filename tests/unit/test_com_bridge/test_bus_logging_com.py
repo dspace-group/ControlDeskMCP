@@ -486,6 +486,33 @@ def test_missing_bus_system_reports_the_same_precondition_in_every_bus_domain(do
     assert "active experiment" in caught.value.recovery_hint
 
 
+@pytest.mark.parametrize("domain", ["bus_logging_com", "bus_monitor_com", "bus_replay_com"])
+@pytest.mark.parametrize(
+    ("project", "expected_code"),
+    [(None, "BRIDGE_NO_PROJECT"), (object(), "BRIDGE_NO_EXPERIMENT")],
+    ids=["no_project", "no_experiment"],
+)
+def test_missing_bus_system_reports_missing_project_or_experiment(domain: str, project, expected_code: str) -> None:
+    import importlib
+
+    module = importlib.import_module(f"controldesk_mcp.com_bridge.domains.{domain}")
+    list_fn = {
+        "bus_logging_com": "list_loggers",
+        "bus_monitor_com": "list_monitors",
+        "bus_replay_com": "list_replays",
+    }[domain]
+    app = MagicMock()
+    app.ActiveProject = project
+    app.ActiveExperiment = None
+    app.BusNavigator.Systems.Item.side_effect = RuntimeError("no systems")
+
+    with pytest.raises(BridgePreconditionError) as caught:
+        getattr(module, list_fn)(app, 0, "CAN")
+
+    assert caught.value.error_code == expected_code
+    assert caught.value.retryable is False
+
+
 # ── remove_filter ─────────────────────────────────────────────────────────────
 
 
