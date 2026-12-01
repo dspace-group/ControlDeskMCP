@@ -252,11 +252,18 @@ Failure raises `RuntimeError` during lifespan startup — server exits before ac
 
 ```
 Host sends tool call
-    → 1. Schema presence check (unknown field → protocol error -32601)
-    → 2. Pydantic type coercion (type mismatch → ValidationError -32602)
-    → 3. Pydantic field validators (constraint violated → ValidationError -32602)
+    → 1. Unknown tool or malformed call → JSON-RPC invalid params (-32602)
+    → 2. Pydantic validation and field validators
+         (invalid known-tool input → non-retryable INVALID_ARGUMENT tool error)
     → Tool logic runs (Layer 2+)
 ```
+
+Unknown outer and model fields are rejected. Arguments are
+validated in strict JSON mode against the published schema before the SDK's
+lenient validation, so wrongly typed values (for example `"false"` for a
+boolean, `"5"` for an integer, or a JSON-encoded string in place of an object)
+are rejected instead of coerced. Enum value strings, integers for numbers, and
+`null` for nullable fields remain valid.
 
 Required shape for every tool input model:
 
@@ -314,11 +321,13 @@ Every tool argument must be **descriptive, unambiguous snake_case**:
 | ------------- | ---------------- | ----------------------------- |
 | `-32700`      | Parse error      | Malformed JSON                |
 | `-32600`      | Invalid Request  | Not valid JSON-RPC 2.0        |
-| `-32601`      | Method not found | Unknown tool name             |
-| `-32602`      | Invalid params   | Pydantic `ValidationError`    |
+| `-32601`      | Method not found | Unknown JSON-RPC method       |
+| `-32602`      | Invalid params   | Unknown tool or malformed tool-call parameters |
 | `-32603`      | Internal error   | Unhandled exception in server |
 
 Domain errors (COM failures, preconditions) are **never** protocol errors — they use `isError: true` in the `result` body. See [error-handling.md](error-handling.md).
+Known-tool input validation failures also use `isError: true` with an
+`INVALID_ARGUMENT` JSON envelope.
 
 ### Transport Configuration
 
@@ -592,15 +601,9 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
         "content": [
             {
                 "type": "text",
-                "text": "## ControlDesk Error\n**Code:** `COM_DISCONNECTED`\n..."
+                "text": "{\"error_code\":\"DOMAIN_FAILURE\",\"category\":\"PRECONDITION\",\"message\":\"Target is not connected.\",\"detail\":\"\",\"hresult\":null,\"com_interface\":null,\"com_method\":null,\"retryable\":false,\"recovery_hint\":\"Connect to the target before retrying.\",\"correlation_id\":\"\"}"
             }
         ],
-        "structuredContent": {
-            "error_code": "COM_DISCONNECTED",
-            "category": "CONNECTION",
-            "retryable": true,
-            "recovery_hint": "Call controldesk_app_start_or_attach to re-establish the COM connection."
-        },
         "isError": true
     }
 }
@@ -624,7 +627,9 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 | `controldesk_mcp/com_bridge/error_handling/guard.py`           | COM Guard: STA executor, `asyncio.timeout`, retry                                                           |
 | `controldesk_mcp/com_bridge/error_handling/circuit_breaker.py` | Per-interface CLOSED/OPEN/HALF-OPEN circuit breaker                                                         |
 | `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version/process detection on the local machine                                                  |
-| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_PROG_ID`, `COM_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`                          |
+| `controldesk_mcp/server/observability.py`                      | Invocation records (keyed input hash, outcome, duration), W3C trace continuation, and the `mcp.server.operation.duration` metric (no-op unless the host installs an OpenTelemetry SDK meter provider) |
+| `controldesk_mcp/server/replay.py`                             | `replay_calls`: replays recorded tool calls in-process; only `readOnlyHint` tools or `dry_run=true` calls execute, all others are reported as skipped |
+| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_STATE_CHANGE_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`; `COM_TIMEOUT_MS` is currently not wired to dispatch |
 | `AGENTS.md`                                                    | AI agent context: STA rules, ProgID, mock setup, test markers                                               |
 
 ---

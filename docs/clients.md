@@ -75,6 +75,61 @@ means repeated calls are not guaranteed safe; query the relevant state before
 retrying a stop or disconnect. Local HTTP is not authenticated, so other local
 processes can also invoke its tools.
 
+### Safety and result compatibility
+
+- ControlDesk's UI applies pending proposed-calibration values when stopping
+  proposed calibration. Treat the COM `stop` action as potentially applying
+  them: it is **not rollback**. `cancel` discards pending changes but does not
+  undo values already applied. Apply and cancel do not themselves stop proposed
+  calibration. `changes_applied: null` means the result cannot establish what
+  Stop applied; check actual values before further action.
+- Measurement and online-calibration stop reject already-stopped or unknown
+  global states. An unconfirmed mutation is non-retryable; inspect the
+  relevant measurement, calibration, platform and recorder states first.
+  Measurement start reports individually observed measuring platforms, or
+  `null` if those states could not be verified.
+- Platform connect/disconnect report explicit no-ops for already-matching
+  states. Disconnect is refused while the platform's calibration or
+  measurement is active or unknown.
+- Variable writes require verified writability; initialization-only writes
+  also require a confirmed stopped real-time application. They are refused
+  when the named platform has sub-platforms because the owning application
+  cannot yet be established safely. Missing safety metadata is `null`, not
+  `false`. Offline parameter access may affect mirrored host memory only;
+  `written=true` does not independently confirm target delivery.
+
+These are state snapshots rather than locks. Another ControlDesk client may
+change the target between checks. Some lifecycle paths were checked live on
+2026-B; other guard failures and configurations remain unverified.
+
+### Selecting a subset of the 93 tools
+
+The server always registers all 93 tools and does not filter them. Large tool
+lists use client context and can reduce tool-selection accuracy, so enable
+only the domains a task needs in the client's tool picker or per-server tool
+settings, where the client supports it.
+
+- Names follow `controldesk_<domain>_<operation>`. For example, every
+  measurement tool starts with `controldesk_measurement_`.
+- Each domain has a read-only `controldesk_<domain>_discover` tool that
+  describes its tools without connecting to ControlDesk.
+- The `controldesk://server/domains`, `controldesk://tools/{domain}`, and
+  `controldesk://server/tool-groups` resources list domains and groups.
+- Keep `controldesk_app_*` and `controldesk_project_*` enabled for most
+  workflows, because other domains require an attached application and an
+  open project.
+
+Disabling a tool in the client does not change what the server permits;
+other clients can still call every registered tool.
+
+### Calling tools without arguments
+
+`*_discover` tools take no arguments. Tools with an input model require a
+`params` object. If every field in that model is optional, `params` may be
+omitted, so `{}` and `{"params": {}}` are equivalent. Omitted fields use
+their published defaults, including `dry_run=false`; send
+`{"params": {"dry_run": true}}` to preview where supported.
+
 ---
 
 ## Prerequisites
@@ -407,9 +462,15 @@ npx @modelcontextprotocol/inspector `
 
 ---
 
-## Client E — HTTP Transport (Localhost Only)
+## Client E — HTTP Transport (OAuth Not Yet Configured)
 
-Use `streamable-http` transport when you need to:
+**Do not use Streamable HTTP for normal work yet.** The current endpoint is
+unauthenticated; loopback binding does not prevent other local processes from
+calling it. OAuth 2.1 and per-request authorization are required before this
+transport is considered ready. Use the stdio transport until the approved
+identity provider and token-validation configuration are implemented.
+
+The following local-only procedure is retained for isolated development:
 
 - Connect multiple local clients to one server instance
 - Run the server as a local background service
@@ -417,7 +478,7 @@ Use `streamable-http` transport when you need to:
 ### Step 1 — Start the server in HTTP mode
 
 On the **Windows machine with ControlDesk**. The server rejects non-loopback
-bind addresses because this transport does not provide authentication:
+bind addresses:
 
 ```powershell
 # Using environment variables
@@ -470,8 +531,9 @@ support status.
 }
 ```
 
-> **Security:** HTTP is localhost-only and unauthenticated. Remote binding is
-> rejected; do not use port forwarding or a proxy to expose this endpoint.
+> **Security:** HTTP is currently localhost-only and unauthenticated. Do not use
+it for normal work, or expose it through a proxy, port forwarding, or firewall
+rule. This configuration is not OAuth-enabled.
 
 ### Step 4 — Run as a Windows Service (optional, for always-on access)
 
@@ -609,10 +671,18 @@ List the calibration objects available on the main platform.
 
 ### Tools time out or return `COM_TIMEOUT`
 
-- ControlDesk may be busy. Increase `COM_TIMEOUT_MS`:
+- The operation may still be running or may already have changed state. Wait
+  for ControlDesk to respond and check the relevant state before retrying.
+  Queued calls cancelled before execution are skipped.
+- For later platform connect/disconnect and measurement/calibration start/stop
+  calls, `COM_STATE_CHANGE_TIMEOUT_MS` defaults to 60000 ms and accepts
+  5000–120000 ms. To change it, reload the MCP server:
     ```json
-    "env": { "COM_TIMEOUT_MS": "30000" }
+    "env": { "COM_STATE_CHANGE_TIMEOUT_MS": "90000" }
     ```
+- Most other COM dispatches default to 8000 ms; launch and hardware registration
+  have separate timeouts. `COM_TIMEOUT_MS` is currently not wired to dispatch
+  and changing it does not change the default call timeout.
 
 ### VS Code shows the server as "stopped" immediately
 
@@ -641,9 +711,8 @@ Then check logs at: `%APPDATA%\Claude\logs\`
 
 ### HTTP transport: connection refused from remote machine
 
-- Confirm the server is listening: `netstat -an | findstr 8000`
-- Check the firewall rule allows inbound TCP 8000.
-- Ensure `MCP_HOST=0.0.0.0` (not `127.0.0.1`) when connecting from another machine.
+Remote HTTP access is not supported. Do not change the bind address or add a
+firewall rule; use a local stdio client until OAuth is configured.
 
 ---
 
@@ -664,8 +733,10 @@ Set these in the `env` block of any client config:
 | ------------------------ | --------------- | ------------------------------------------- |
 | `CONTROLDESK_VERSION`    | _(auto-detect)_ | ControlDesk version, e.g. `2026-A`          |
 | `LOG_LEVEL`              | `INFO`          | `DEBUG` / `INFO` / `WARNING` / `ERROR`      |
-| `COM_TIMEOUT_MS`         | `8000`          | Milliseconds per COM call                   |
+| `COM_TIMEOUT_MS`         | `120000`        | Defined, but not currently used by dispatch |
 | `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window |
+| `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
+| `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | `stdio` or `streamable-http`                |
 | `MCP_HOST`               | `127.0.0.1`     | Bind address (HTTP transport only)          |

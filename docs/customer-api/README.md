@@ -13,7 +13,7 @@ Run the updater from the repository root:
 The script exports the MCP schema surfaces over stdio transport using:
 
 ``` powershell
-python -m controldesk_mcp
+.\.venv\Scripts\python.exe -m controldesk_mcp
 ```
 
 ## Generated Files
@@ -27,7 +27,7 @@ python -m controldesk_mcp
 
 ## Notes
 
-- Generated at: 2026-11-28T18:10:59+05:30
-- Source: the registered server's MCP SDK list methods
+- Tool, resource, and resource-template catalogs refreshed on 2026-12-01
+  from the registered server's MCP list methods.
 - Transport: stdio
-- Server command: python -m controldesk_mcp
+- Server command: .\.venv\Scripts\python.exe -m controldesk_mcp
