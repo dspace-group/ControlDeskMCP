@@ -12875,14 +12875,14 @@
               },
               "offset": {
                 "default": 0,
-                "description": "Reserved for future list pagination.",
+                "description": "Not used by any instrument_manage action; accepted for compatibility and ignored.",
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 50,
-                "description": "Reserved for future list pagination.",
+                "description": "Not used by any instrument_manage action; accepted for compatibility and ignored.",
                 "maximum": 200,
                 "minimum": 1,
                 "title": "Limit",
@@ -14655,14 +14655,14 @@
               },
               "offset": {
                 "default": 0,
-                "description": "Reserved for future list pagination.",
+                "description": "Not used by any layout_manage action; accepted for compatibility and ignored.",
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"
               },
               "limit": {
                 "default": 50,
-                "description": "Reserved for future list pagination.",
+                "description": "Not used by any layout_manage action; accepted for compatibility and ignored.",
                 "maximum": 200,
                 "minimum": 1,
                 "title": "Limit",
@@ -15943,7 +15943,7 @@
               },
               "limit": {
                 "default": 200,
-                "description": "Pagination limit.",
+                "description": "Not used by any measurement_manage action; accepted for compatibility and ignored.",
                 "maximum": 1000,
                 "minimum": 1,
                 "title": "Limit",
@@ -15951,7 +15951,7 @@
               },
               "offset": {
                 "default": 0,
-                "description": "Pagination offset.",
+                "description": "Not used by any measurement_manage action; accepted for compatibility and ignored.",
                 "minimum": 0,
                 "title": "Offset",
                 "type": "integer"

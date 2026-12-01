@@ -855,8 +855,17 @@ class MeasurementManageInput(ToolInput):
         description="Auto-save file format (for configure_settings).",
         examples=["MF4", "ASC"],
     )
-    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
-    offset: int = Field(default=0, ge=0, description="Pagination offset.")
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description="Not used by any measurement_manage action; accepted for compatibility and ignored.",
+    )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any measurement_manage action; accepted for compatibility and ignored.",
+    )
 
 
 class MeasurementRasterManageInput(ToolInput):

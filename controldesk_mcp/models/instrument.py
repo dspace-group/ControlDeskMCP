@@ -231,8 +231,17 @@ class InstrumentManageInput(ToolInput):
             "'space_evenly_horizontal', 'space_evenly_vertical', 'group', 'ungroup'."
         ),
     )
-    offset: int = Field(default=0, ge=0, description="Reserved for future list pagination.")
-    limit: int = Field(default=50, ge=1, le=200, description="Reserved for future list pagination.")
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any instrument_manage action; accepted for compatibility and ignored.",
+    )
+    limit: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description="Not used by any instrument_manage action; accepted for compatibility and ignored.",
+    )
 
 
 class InstrumentSignalManageInput(ToolInput):

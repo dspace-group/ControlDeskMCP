@@ -116,8 +116,17 @@ class LayoutManageInput(ToolInput):
         default=None,
         description=("For action='configure': editing mode to set. Values: 'Design', 'Runtime', 'Hybrid'."),
     )
-    offset: int = Field(default=0, ge=0, description="Reserved for future list pagination.")
-    limit: int = Field(default=50, ge=1, le=200, description="Reserved for future list pagination.")
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any layout_manage action; accepted for compatibility and ignored.",
+    )
+    limit: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description="Not used by any layout_manage action; accepted for compatibility and ignored.",
+    )
 
 
 class LayoutIoManageInput(ToolInput):
