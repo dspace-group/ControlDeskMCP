@@ -1225,6 +1225,42 @@ async def test_hardware_clear_actions_do_not_force_driver_reset_by_default(mode,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_verified_zero_based_indexes_reject_negative_values(mode, monkeypatch):
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    names = {"system_index", "bus_platform_index", "physical_bus_access_index", "recording_index", "bookmark_index"}
+
+    def fail_dispatch(*args, **kwargs):
+        raise AssertionError("validation must reject the input before COM dispatch")
+
+    monkeypatch.setattr(com_bridge, "dispatch", fail_dispatch)
+    async with Client(mcp, mode=mode) as client:
+        tools = (await client.list_tools()).tools
+        rejected = await client.call_tool(
+            "controldesk_bus_monitor_query", {"params": {"action": "list", "system_index": -1}}
+        )
+        registry = await client.call_tool(
+            "controldesk_platform_hardware_manage", {"params": {"action": "get_registered_info", "index": -1}}
+        )
+
+    published = []
+    for tool in tools:
+        for definition in [tool.input_schema, *tool.input_schema.get("$defs", {}).values()]:
+            for name, prop in definition.get("properties", {}).items():
+                if name in names or (tool.name == "controldesk_platform_hardware_manage" and name == "index"):
+                    variants = [prop, *prop.get("anyOf", [])]
+                    published.append((tool.name, name, any(v.get("minimum") == 0 for v in variants)))
+    assert len(published) >= 55
+    assert [entry for entry in published if not entry[2]] == []
+    assert rejected.is_error is True
+    assert "system_index" in rejected.content[0].text
+    assert registry.is_error is True
+    assert "index" in registry.content[0].text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
     from controldesk_mcp.server.app import mcp
 

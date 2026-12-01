@@ -1002,6 +1002,7 @@ class PlatformHardwareManageInput(ToolInput):
         examples=[False, True],
     )
     index: Optional[int] = Field(
+        ge=0,
         default=None,
         description=(
             "Required for action='get_registered_info'. Zero-based index of the registered platform, "

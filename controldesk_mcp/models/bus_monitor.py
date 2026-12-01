@@ -61,6 +61,7 @@ class BusMonitorCreateInput(ToolInput):
         examples=["CANMonitor", "RxDisplay"],
     )
     system_index: int = Field(
+        ge=0,
         description=("Zero-based index of the target system (e.g. 0 = transceiver/sender, 1 = receiver)."),
         examples=[0, 1],
     )
@@ -69,11 +70,13 @@ class BusMonitorCreateInput(ToolInput):
         examples=["CAN", "LIN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel (e.g. 0).",
         examples=[0],
@@ -96,7 +99,8 @@ class BusMonitorConfigureInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the monitor was created).",
+        ge=0,
+        description="Zero-based system index (must match the system where the monitor was created).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -138,7 +142,8 @@ class BusMonitorStartInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the monitor exists).",
+        ge=0,
+        description="Zero-based system index (must match the system where the monitor exists).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -155,7 +160,8 @@ class BusMonitorStopInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -172,7 +178,8 @@ class BusMonitorGetStateInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -185,7 +192,8 @@ class BusMonitorListInput(ToolInput):
     """Input for bus_monitor_list."""
 
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -193,13 +201,15 @@ class BusMonitorListInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     limit: int = Field(
@@ -223,7 +233,8 @@ class BusMonitorRemoveInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -236,7 +247,8 @@ class BusMonitorClearAllInput(ToolInput):
     """Input for bus_monitor_clear_all."""
 
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -244,13 +256,15 @@ class BusMonitorClearAllInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     confirm: bool = Field(
@@ -267,6 +281,7 @@ class BusMonitorSaveDataInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -290,6 +305,7 @@ class BusMonitorSaveDataWithTimeAxisInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -315,6 +331,7 @@ class BusMonitorLoadDataInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -338,11 +355,13 @@ class BusMonitorLoadDataInput(ToolInput):
         examples=[0],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -361,6 +380,7 @@ class BusMonitorRenameInput(ToolInput):
         examples=["RxMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system.",
         examples=[1],
     )
@@ -369,11 +389,13 @@ class BusMonitorRenameInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -408,15 +430,17 @@ class BusMonitorQueryInput(ToolInput):
         ),
         examples=["get_state", "list"],
     )
-    system_index: int = Field(description="System index.", examples=[1])
+    system_index: int = Field(ge=0, description="Zero-based system index.", examples=[1])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     monitor_name: Optional[str] = Field(
         default=None,
         description="Name of the monitor. Required for: get_state.",
         examples=["CANMonitor"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum records for 'list'.")
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
@@ -437,7 +461,8 @@ class BusMonitorManageInput(ToolInput):
         examples=["start", "stop", "remove"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -450,13 +475,15 @@ class BusMonitorManageInput(ToolInput):
         examples=["CANMonitor"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     confirm: bool = Field(
@@ -479,6 +506,7 @@ class BusMonitorSaveInput(ToolInput):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )

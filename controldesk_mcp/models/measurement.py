@@ -334,6 +334,7 @@ class MeasurementExportRecordingInput(ToolInput):
     """Input for measurement_export_recording."""
 
     recording_index: int = Field(
+        ge=0,
         description=("Zero-based index of the recording in the data pool (e.g., 0 for the first recording)."),
         examples=[0, 1],
     )
@@ -387,6 +388,7 @@ class MeasurementBookmarkListInput(ToolInput):
     """Input for measurement_bookmark_list."""
 
     recording_index: int = Field(
+        ge=0,
         description=("Zero-based index of the recording in the data pool (e.g., 0 for the first recording)."),
         examples=[0, 1],
     )
@@ -549,10 +551,12 @@ class MeasurementBookmarkRemoveInput(ToolInput):
     """Input for measurement_bookmark_remove."""
 
     recording_index: int = Field(
+        ge=0,
         description="Zero-based index of the recording in the data pool.",
         examples=[0, 1],
     )
     bookmark_index: int = Field(
+        ge=0,
         description="Zero-based index of the bookmark within the recording's bookmark list.",
         examples=[0, 1],
     )
@@ -941,8 +945,9 @@ class RecordingManageInput(ToolInput):
         examples=["list_recordings", "bookmark_add"],
     )
     recording_index: Optional[int] = Field(
+        ge=0,
         default=None,
-        description="Recording index in data pool (for export_recording, bookmark_list, bookmark_remove).",
+        description="Zero-based recording index in the data pool (export_recording, bookmark_list, bookmark_remove).",
         examples=[0, 1],
     )
     export_path: Optional[str] = Field(
@@ -969,8 +974,9 @@ class RecordingManageInput(ToolInput):
         description="Bookmark description (for bookmark_add).",
     )
     bookmark_index: Optional[int] = Field(
+        ge=0,
         default=None,
-        description="Bookmark index (for bookmark_remove).",
+        description="Zero-based bookmark index within the recording (for bookmark_remove).",
         examples=[0, 1],
     )
     limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")

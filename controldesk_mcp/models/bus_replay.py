@@ -54,6 +54,7 @@ class BusReplayCreateInput(ToolInput):
         examples=["CANReplay", "ScenarioPlayback"],
     )
     system_index: int = Field(
+        ge=0,
         description=(
             "Zero-based index of the target system "
             "(0 = transceiver/sender, 1 = receiver, etc.). "
@@ -66,11 +67,13 @@ class BusReplayCreateInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access (channel) (e.g. 0).",
         examples=[0],
@@ -93,7 +96,8 @@ class BusReplayConfigureInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the replay was created).",
+        ge=0,
+        description="Zero-based system index (must match the system where the replay was created).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -134,13 +138,15 @@ class BusReplayConfigureInput(ToolInput):
         examples=[False, True],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -153,7 +159,8 @@ class BusReplayStartInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the replay exists).",
+        ge=0,
+        description="Zero-based system index (must match the system where the replay exists).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -161,13 +168,15 @@ class BusReplayStartInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -180,7 +189,8 @@ class BusReplayStopInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -188,13 +198,15 @@ class BusReplayStopInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -207,7 +219,8 @@ class BusReplayGetStateInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -215,13 +228,15 @@ class BusReplayGetStateInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -230,7 +245,8 @@ class BusReplayListInput(ToolInput):
     """Input for bus_replay_list."""
 
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -238,13 +254,15 @@ class BusReplayListInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     limit: int = Field(
@@ -268,7 +286,8 @@ class BusReplayRemoveInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -276,13 +295,15 @@ class BusReplayRemoveInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -291,7 +312,8 @@ class BusReplayClearAllInput(ToolInput):
     """Input for bus_replay_clear_all."""
 
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -299,13 +321,15 @@ class BusReplayClearAllInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     confirm: bool = Field(
@@ -323,7 +347,8 @@ class BusReplaySetActivatedInput(ToolInput):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -338,13 +363,15 @@ class BusReplaySetActivatedInput(ToolInput):
         examples=[True, False],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -361,6 +388,7 @@ class BusReplayRenameInput(ToolInput):
         examples=["TxReplay"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system.",
         examples=[0],
     )
@@ -369,11 +397,13 @@ class BusReplayRenameInput(ToolInput):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -414,15 +444,17 @@ class BusReplayQueryInput(ToolInput):
         ),
         examples=["get_state", "list"],
     )
-    system_index: int = Field(description="System index (e.g. 0).", examples=[0])
+    system_index: int = Field(ge=0, description="Zero-based system index (e.g. 0).", examples=[0])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     replay_name: Optional[str] = Field(
         default=None,
         description="Name of the replay. Required for: get_state.",
         examples=["CANReplay"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum records for 'list'.")
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
@@ -441,7 +473,8 @@ class BusReplayManageInput(ToolInput):
         examples=["start", "stop"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -454,13 +487,15 @@ class BusReplayManageInput(ToolInput):
         examples=["CANReplay"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
@@ -479,7 +514,8 @@ class BusReplayAdminManageInput(ToolInput):
         examples=["remove", "clear_all", "set_activated", "rename"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -492,13 +528,15 @@ class BusReplayAdminManageInput(ToolInput):
         examples=["CANReplay"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     confirm: bool = Field(

@@ -1589,10 +1589,11 @@
                 "type": "string"
               },
               "system_index": {
-                "description": "System index (e.g. 1).",
+                "description": "Zero-based system index (e.g. 1).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -1635,19 +1636,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -1888,6 +1891,7 @@
                   0,
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -1900,19 +1904,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -2165,10 +2171,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 1).",
+                "description": "Zero-based system index (e.g. 1).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -2197,19 +2204,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -2553,10 +2562,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 1).",
+                "description": "Zero-based system index (e.g. 1).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -2585,19 +2595,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -2987,10 +2999,11 @@
                 "type": "string"
               },
               "system_index": {
-                "description": "System index (must match the system where the logger was created).",
+                "description": "Zero-based system index (must match the system where the logger was created).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -3088,19 +3101,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -3380,6 +3395,7 @@
                   0,
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -3396,6 +3412,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
@@ -3405,6 +3422,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -3708,10 +3726,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 1).",
+                "description": "Zero-based system index (e.g. 1).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -3740,19 +3759,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index.",
+                "description": "Zero-based bus platform index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index.",
+                "description": "Zero-based physical bus access index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -4028,10 +4049,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 1).",
+                "description": "Zero-based system index (e.g. 1).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -4060,19 +4082,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index.",
+                "description": "Zero-based bus platform index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index.",
+                "description": "Zero-based physical bus access index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -4450,10 +4474,11 @@
                 "type": "string"
               },
               "system_index": {
-                "description": "System index (must match the system where the monitor was created).",
+                "description": "Zero-based system index (must match the system where the monitor was created).",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -4746,6 +4771,7 @@
                   0,
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -4763,6 +4789,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
@@ -4772,6 +4799,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -5150,6 +5178,7 @@
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -5183,6 +5212,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
@@ -5192,6 +5222,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -5436,10 +5467,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index.",
+                "description": "Zero-based system index.",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -5468,19 +5500,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index.",
+                "description": "Zero-based bus platform index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index.",
+                "description": "Zero-based physical bus access index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -5895,10 +5929,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index.",
+                "description": "Zero-based system index.",
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -5927,19 +5962,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index.",
+                "description": "Zero-based bus platform index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index.",
+                "description": "Zero-based physical bus access index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -6225,6 +6262,7 @@
                 "examples": [
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -6542,10 +6580,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 0).",
+                "description": "Zero-based system index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -6574,19 +6613,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -6966,10 +7007,11 @@
                 "type": "string"
               },
               "system_index": {
-                "description": "System index (must match the system where the replay was created).",
+                "description": "Zero-based system index (must match the system where the replay was created).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -7041,19 +7083,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -7315,6 +7359,7 @@
                   0,
                   1
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -7331,6 +7376,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
@@ -7340,6 +7386,7 @@
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -7726,10 +7773,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 0).",
+                "description": "Zero-based system index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -7758,19 +7806,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index (e.g. 0).",
+                "description": "Zero-based bus platform index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index (e.g. 0).",
+                "description": "Zero-based physical bus access index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               }
@@ -8046,10 +8096,11 @@
                 ]
               },
               "system_index": {
-                "description": "System index (e.g. 0).",
+                "description": "Zero-based system index (e.g. 0).",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "System Index",
                 "type": "integer"
               },
@@ -8078,19 +8129,21 @@
               },
               "bus_platform_index": {
                 "default": 0,
-                "description": "Bus platform index.",
+                "description": "Zero-based bus platform index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Bus Platform Index",
                 "type": "integer"
               },
               "physical_bus_access_index": {
                 "default": 0,
-                "description": "Physical bus access index.",
+                "description": "Zero-based physical bus access index.",
                 "examples": [
                   0
                 ],
+                "minimum": 0,
                 "title": "Physical Bus Access Index",
                 "type": "integer"
               },
@@ -16895,6 +16948,7 @@
               "recording_index": {
                 "anyOf": [
                   {
+                    "minimum": 0,
                     "type": "integer"
                   },
                   {
@@ -16902,7 +16956,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Recording index in data pool (for export_recording, bookmark_list, bookmark_remove).",
+                "description": "Zero-based recording index in the data pool (export_recording, bookmark_list, bookmark_remove).",
                 "examples": [
                   0,
                   1
@@ -16972,6 +17026,7 @@
               "bookmark_index": {
                 "anyOf": [
                   {
+                    "minimum": 0,
                     "type": "integer"
                   },
                   {
@@ -16979,7 +17034,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Bookmark index (for bookmark_remove).",
+                "description": "Zero-based bookmark index within the recording (for bookmark_remove).",
                 "examples": [
                   0,
                   1
@@ -19257,6 +19312,7 @@
               "index": {
                 "anyOf": [
                   {
+                    "minimum": 0,
                     "type": "integer"
                   },
                   {
