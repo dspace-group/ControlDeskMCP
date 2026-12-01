@@ -689,15 +689,28 @@ async def dry_run_write(
             variable_name = resolved_or_error
 
         app = await com_bridge.dispatch(_get_app_lambda())
-        # Read via the generic scalar path; curves/maps fall back gracefully
-        current_raw = await com_bridge.dispatch(
-            com_bridge.domains.variable_com.read_scalar_variable,
-            app,
-            variable_name,
-            value_format,
-        )
-        current_value = current_raw.get("value")
-        unit = current_raw.get("unit", "")
+        # Read through the same typed path the write uses so the preview fails
+        # with the write's error (e.g. VARIABLE_TYPE_MISMATCH for a ValueBlock).
+        variable_com = com_bridge.domains.variable_com
+        if action in ("curve", "map"):
+            reader = variable_com.read_curve_variable if action == "curve" else variable_com.read_map_variable
+            current_raw = await com_bridge.dispatch(reader, app, variable_name, value_format)
+            function_values = current_raw.get("function_values", {})
+            current_value = function_values.get("values")
+            unit = function_values.get("unit", "")
+        elif action == "string":
+            current_raw = await com_bridge.dispatch(variable_com.read_string_variable, app, variable_name)
+            current_value = current_raw.get("value")
+            unit = ""
+        else:
+            current_raw = await com_bridge.dispatch(
+                variable_com.read_scalar_variable,
+                app,
+                variable_name,
+                value_format,
+            )
+            current_value = current_raw.get("value")
+            unit = current_raw.get("unit", "")
         return VariableWriteDryRunResult(
             action=action,
             variable_name=variable_name,

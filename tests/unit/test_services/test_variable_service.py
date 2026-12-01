@@ -362,6 +362,72 @@ class TestArrayElementNormalization:
 # ── phase2 resolver and write safety gates ───────────────────────────────────
 
 
+class TestDryRunWrite:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("action", "reader", "com_result", "proposed", "expected_current"),
+        [
+            (
+                "curve",
+                "read_curve_variable",
+                {"function_values": {"values": [1.0, 2.0], "unit": "Nm"}},
+                [1, 2],
+                [1.0, 2.0],
+            ),
+            (
+                "map",
+                "read_map_variable",
+                {"function_values": {"values": [[1.0, 2.0]], "unit": ""}},
+                [[1, 3]],
+                [[1.0, 2.0]],
+            ),
+            ("string", "read_string_variable", {"value": "v1"}, "v2", "v1"),
+            ("scalar", "read_scalar_variable", {"value": 5, "unit": "V"}, 6, 5),
+        ],
+    )
+    async def test_reads_current_value_through_the_typed_write_path(
+        self, action, reader, com_result, proposed, expected_current
+    ) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, com_result],
+        ) as dispatch:
+            from controldesk_mcp.services.variable_service import dry_run_write
+
+            result = await dry_run_write(action, "Platform()://V", proposed, "Converted")
+
+        assert dispatch.await_args_list[1].args[0].__name__ == reader
+        assert result["current_value"] == expected_current
+        assert result["would_change"] is (expected_current != proposed)
+
+    @pytest.mark.asyncio
+    async def test_curve_preview_on_a_value_block_reports_the_write_type_mismatch(self) -> None:
+        from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        mismatch = BridgePreconditionError(
+            "Variable is a ValueBlock, not a Curve.", error_code="VARIABLE_TYPE_MISMATCH"
+        )
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, mismatch],
+        ):
+            from controldesk_mcp.services.variable_service import dry_run_write
+
+            result = await dry_run_write("curve", "Platform()://Table", [0, 1], "Converted")
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.error_code == "VARIABLE_TYPE_MISMATCH"
+        assert result.retryable is False
+
+
 class TestPhase2Resolution:
     @pytest.mark.asyncio
     async def test_resolve_for_read_returns_ambiguous_error(self) -> None:
