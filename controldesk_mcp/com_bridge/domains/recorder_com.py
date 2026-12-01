@@ -85,9 +85,24 @@ def _require_lifecycle_state(recorder: Any, operation: str) -> None:
         )
 
 
+def _sanitized_error(message: str, exc: Exception, member: str, **kwargs: Any) -> BridgeOperationError:
+    """Wrap a failure with the mapped (sanitized) COM description and metadata."""
+    mapped = (
+        exc
+        if isinstance(exc, BridgeError)
+        else map_com_error(exc, interface="IXaMainRecorder" if member else "", method=member)
+    )
+    error = BridgeOperationError(f"{message}: {mapped}", hresult=mapped.hresult, **kwargs)
+    error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+    return error
+
+
 def _mutation_error(operation: str, exc: Exception) -> BridgeOperationError:
-    return BridgeOperationError(
-        f"Recorder {operation} outcome is unconfirmed: {exc}",
+    members = {"start": "Start", "stop": "Stop", "trigger": "InvokeTrigger"}
+    return _sanitized_error(
+        f"Recorder {operation} outcome is unconfirmed",
+        exc,
+        members[operation],
         error_code="RECORDER_OPERATION_OUTCOME_UNKNOWN",
         recovery_hint=f"The {operation} may have taken effect; query recorder state before retrying.",
         retryable=False,
@@ -201,7 +216,7 @@ def configure_main_recorder(
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to configure main recorder: {exc}") from exc
+        raise _sanitized_error("Failed to configure main recorder", exc, "") from exc
 
 
 # ── Tool 2: add_signal ────────────────────────────────────────────────────────
@@ -231,7 +246,7 @@ def add_signal(app: Any, connection_path: str) -> dict[str, Any]:
     except BridgeOperationError:
         raise
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to add signal '{connection_path}' to main recorder: {exc}") from exc
+        raise _sanitized_error(f"Failed to add signal '{connection_path}' to main recorder", exc, "") from exc
 
 
 # ── Tool 3: remove_signal ─────────────────────────────────────────────────────
@@ -252,7 +267,9 @@ def remove_signal(app: Any, connection_path: str) -> dict[str, Any]:
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to remove signal '{connection_path}' from main recorder: {exc}") from exc
+        raise _sanitized_error(
+            f"Failed to remove signal '{connection_path}' from main recorder", exc, "Signals.Remove"
+        ) from exc
 
 
 # ── Tool 4: list_signals (transient) ─────────────────────────────────────────
@@ -479,7 +496,7 @@ def export_recorder(app: Any, full_path: str, overwrite_existing: bool) -> dict[
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to export recorder to '{full_path}': {exc}") from exc
+        raise _sanitized_error(f"Failed to export recorder to '{full_path}'", exc, "Export") from exc
 
 
 # ── Tool 10: import_signals ───────────────────────────────────────────────────
@@ -501,4 +518,4 @@ def import_signals(app: Any, full_path: str) -> dict[str, Any]:
             "timestamp_utc": _timestamp_utc(),
         }
     except Exception as exc:
-        raise BridgeOperationError(f"Failed to import signals from '{full_path}': {exc}") from exc
+        raise _sanitized_error(f"Failed to import signals from '{full_path}'", exc, "ImportSignals") from exc

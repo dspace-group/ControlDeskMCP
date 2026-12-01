@@ -603,7 +603,7 @@ async def get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvelope:
         return ErrorEnvelope(
             error_code="LOG_ENUMERATION_FAILED",
             category="OPERATION",
-            message=f"Failed to enumerate ControlDesk log files: {exc}",
+            message="Failed to enumerate ControlDesk log files.",
             retryable=False,
             recovery_hint=(
                 "Verify that the configured log folder exists and is readable, "

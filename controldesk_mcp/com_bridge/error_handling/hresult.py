@@ -164,6 +164,10 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
 }
 
 
+def _is_com_exception(exc: Exception) -> bool:
+    return bool(exc.args) and isinstance(exc.args[0], int)
+
+
 def _extract_description(exc: Exception) -> str:
     """Extract the most informative description from a COM exception.
 
@@ -181,6 +185,15 @@ def _extract_description(exc: Exception) -> str:
     except (IndexError, TypeError):
         pass
     return str(exc)
+
+
+def _public_description(exc: Exception, raw: str) -> str:
+    """Return the description that may appear in tool results.
+
+    Non-COM exception text can echo caller values or local paths, so only the
+    exception type is reported for it.
+    """
+    return raw if _is_com_exception(exc) else f"{type(exc).__name__} (details omitted)"
 
 
 def map_com_error(
@@ -214,7 +227,8 @@ def map_com_error(
 
 def _classify_com_error(exc: Exception, *, interface: str, method: str) -> BridgeError:
     hresult: int | None = None
-    detail = _extract_description(exc)
+    raw_detail = _extract_description(exc)
+    detail = _public_description(exc, raw_detail)
 
     # pywintypes.com_error stores the HRESULT in args[0] as a signed int.
     if exc.args:
@@ -225,7 +239,7 @@ def _classify_com_error(exc: Exception, *, interface: str, method: str) -> Bridg
     location = f"{interface}.{method}" if interface or method else "<unknown>"
 
     # ── 0. Known ControlDesk state messages ───────────────────────────────────
-    if "must be in online mode" in detail.lower():
+    if "must be in online mode" in raw_detail.lower():
         return BridgePreconditionError(
             f"ControlDesk rejected {location} because the device is not online: {detail}",
             error_code="DEVICE_NOT_ONLINE",

@@ -270,6 +270,42 @@ def test_stop_preserves_success_when_recent_files_cannot_be_read() -> None:
     assert any("do not retry" in warning.lower() for warning in result["warnings"])
 
 
+@pytest.mark.parametrize("operation", ["start", "configure", "add", "remove", "export", "import"])
+def test_recorder_failure_does_not_echo_exception_text(operation: str) -> None:
+    secret = RuntimeError(r"secret C:\Users\someone\value=42")
+    recorder = _recorder()
+    recorder.State = 0
+    recorder.Start.side_effect = secret
+    recorder.Signals.Insert.side_effect = secret
+    recorder.Signals.Remove.side_effect = secret
+    recorder.Export.side_effect = secret
+    recorder.ImportSignals.side_effect = secret
+    app = _app_with_recorder(recorder)
+    app.MeasurementDataManagement.MeasurementConfiguration = SimpleNamespace(
+        Signals=SimpleNamespace(Contains=lambda _path: True, Item=lambda _path: _signal())
+    )
+
+    class _RejectingRecorder:
+        def __setattr__(self, name: str, value: object) -> None:
+            raise secret
+
+    actions = {
+        "start": lambda: start_recorder(app, False, False),
+        "configure": lambda: _configure_recorder(_app_with_recorder(_RejectingRecorder())),
+        "add": lambda: add_signal(app, "P(10ms)://S"),
+        "remove": lambda: remove_signal(app, "P(10ms)://S"),
+        "export": lambda: export_recorder(app, r"C:\out.rec", False),
+        "import": lambda: import_signals(app, r"C:\in.rec"),
+    }
+
+    with pytest.raises(BridgeError) as caught:
+        actions[operation]()
+
+    assert "secret" not in str(caught.value)
+    assert "RuntimeError" in str(caught.value)
+    assert caught.value.retryable is False
+
+
 @pytest.mark.parametrize("operation", ["start", "stop"])
 def test_failed_recorder_mutation_is_not_retried(operation: str) -> None:
     action = MagicMock(side_effect=RuntimeError("COM call failed"))

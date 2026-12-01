@@ -790,3 +790,18 @@ class TestGetLogs:
         )
         assert [f["name"] for f in last["files"]] == ["ControlDesk.c.log"]
         assert (last["offset"], last["total_found"], last["has_more"], last["next_offset"]) == (2, 1, False, None)
+
+    @pytest.mark.asyncio
+    async def test_enumeration_failure_does_not_echo_exception_text(self) -> None:
+        with (
+            patch(
+                "controldesk_mcp.services.application_service._discover_candidate_log_folders",
+                side_effect=PermissionError(r"secret C:\Users\someone\Log"),
+            ),
+        ):
+            from controldesk_mcp.services.application_service import get_logs
+
+            result = await get_logs(AppGetLogsInput())
+
+        assert result["error_code"] == "LOG_ENUMERATION_FAILED"
+        assert "secret" not in result["message"]

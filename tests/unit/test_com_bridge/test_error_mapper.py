@@ -157,6 +157,11 @@ class TestUnknownExceptions:
         assert result.hresult is None
         assert result.error_code == "BRIDGE_UNKNOWN"
 
+    def test_non_com_exception_text_is_not_echoed(self) -> None:
+        result = map_com_error(ValueError(r"secret C:\Users\someone\value=42"))
+        assert "secret" not in str(result)
+        assert "ValueError" in str(result)
+
 
 # ── IErrorInfo description extraction ─────────────────────────────────────────
 

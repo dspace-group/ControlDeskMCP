@@ -247,7 +247,7 @@ class TestProjectOpen:
         app = _make_app(active_root=_make_root())
         app.ActiveProjectRoot.Projects.Item.return_value = project
 
-        with pytest.raises(BridgeOperationError, match="count failed"):
+        with pytest.raises(BridgeOperationError, match=r"IXaExperiments\.Count"):
             project_com.project_open(app, "TestProject")
 
         project.Open.assert_called_once_with(False)
@@ -537,7 +537,7 @@ class TestExperimentRemove:
         exp = proj.Experiments.Item.return_value
         type(exp).Active = PropertyMock(side_effect=RuntimeError("active query failed"))
 
-        with pytest.raises(BridgeOperationError, match="active query failed"):
+        with pytest.raises(BridgeOperationError, match=r"IXaExperiment\.Active"):
             project_com.experiment_remove(app, "Experiment1", delete_from_disk=True)
 
         exp.Remove.assert_not_called()
