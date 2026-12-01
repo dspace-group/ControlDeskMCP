@@ -446,6 +446,7 @@ class TestDryRunStartOrAttach:
     async def test_reports_running_instance_when_bridge_is_disconnected(self) -> None:
         with (
             patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
