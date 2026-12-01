@@ -287,11 +287,10 @@ class PlatformClearRegisteredInput(ToolInput):
     force_driver_reset: bool = Field(
         default=False,
         description=(
-            "When true, forces a driver reset in addition to clearing registered platforms. "
-            "Use true when recovering from a hung or stale hardware state "
-            "(e.g., after a crash or failed connection). "
-            "Equivalent to ClearSystem(True) in the COM API. "
-            "Default is false (safe/non-destructive clear)."
+            "Both values delete all registered platforms and clear the device driver. "
+            "When true, the driver is reset even if other applications are connected to it; "
+            "when false (the default), the operation fails if other applications are connected. "
+            "Equivalent to ClearSystem(force_driver_reset) in the COM API."
         ),
         examples=[False, True],
     )
@@ -309,15 +308,14 @@ class PlatformRefreshInterfaceConnectionsInput(ToolInput):
     """Input for platform_refresh_interface_connections."""
 
     force_driver_reset: bool = Field(
-        default=True,
+        default=False,
         description=(
-            "When true, forces a driver reset as part of the interface refresh. "
-            "This resets the hardware interface drivers and re-enumerates all connections. "
-            "Use true (the default) to fully recover after a hardware unplug/replug or "
-            "after a failed connect attempt. "
-            "Use false for a lighter refresh that re-enumerates without resetting drivers."
+            "Both values delete all registered platforms, clear the device driver, and then register "
+            "the platforms from the configuration again. When true, the driver is reset even if other "
+            "applications are connected to it; when false (the default), the operation fails if other "
+            "applications are connected."
         ),
-        examples=[True, False],
+        examples=[False, True],
     )
 
 
@@ -994,12 +992,14 @@ class PlatformHardwareManageInput(ToolInput):
     ip_address: Optional[str] = action_field(PlatformRegisterHardwareInput, "ip_address", "action='register_hardware'")
     confirm: Optional[bool] = action_field(PlatformClearRegisteredInput, "confirm", "action='clear_registered'")
     force_driver_reset: bool = Field(
-        default=True,
+        default=False,
         description=(
-            "For action='clear_registered' and 'refresh_interface_connections'. When true (the default for "
-            "both actions in this tool), also resets the hardware interface drivers."
+            "For action='clear_registered' and 'refresh_interface_connections'. Both actions delete all "
+            "registered platforms and clear the device driver. When true, the driver is reset even if other "
+            "applications are connected to it; when false (the default), the action fails if other "
+            "applications are connected."
         ),
-        examples=[True, False],
+        examples=[False, True],
     )
     index: Optional[int] = Field(
         default=None,

@@ -1192,6 +1192,39 @@ async def test_misplaced_dry_run_cannot_execute_destructive_tool(mode, monkeypat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_hardware_clear_actions_do_not_force_driver_reset_by_default(mode, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    management = MagicMock()
+    app = SimpleNamespace(PlatformManagement=management)
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    tool_name = "controldesk_platform_hardware_manage"
+    async with Client(mcp, mode=mode) as client:
+        schema = next(t for t in (await client.list_tools()).tools if t.name == tool_name).input_schema
+        clear = await client.call_tool(tool_name, {"params": {"action": "clear_registered", "confirm": True}})
+        refresh = await client.call_tool(tool_name, {"params": {"action": "refresh_interface_connections"}})
+
+    assert clear.is_error is False
+    assert refresh.is_error is False
+    management.ClearSystem.assert_called_once_with(False)
+    management.RefreshInterfaceConnections.assert_called_once_with(False)
+    params_schema = schema["properties"]["params"]
+    if "$ref" in params_schema:
+        params_schema = schema["$defs"][params_schema["$ref"].rsplit("/", 1)[-1]]
+    assert params_schema["properties"]["force_driver_reset"]["default"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
     from controldesk_mcp.server.app import mcp
 

@@ -19164,7 +19164,7 @@
     },
     {
       "name": "controldesk_platform_hardware_manage",
-      "description": "Manages hardware platform registry operations. Set 'action' to specify what to do: 'register_hardware' — register IP-addressable hardware (requires platform_type + ip_address); 'clear_registered' — remove ALL registered platforms (requires confirm=true; destructive); 'list_registered_hardware' — enumerate registered platforms (paginated); 'get_registered_info' — metadata for a registered platform by index (requires index); 'refresh_configuration' — re-read platform configuration from hardware; 'refresh_interface_connections' — re-enumerate hardware interface connections (force_driver_reset=true by default). IP-addressable types: SCALEXIO, DS1202, DS1203, DS1403, MABX, remote VEOS.",
+      "description": "Manages hardware platform registry operations. Set 'action' to specify what to do: 'register_hardware' — register IP-addressable hardware (requires platform_type + ip_address); 'clear_registered' — remove ALL registered platforms (requires confirm=true; destructive); 'list_registered_hardware' — enumerate registered platforms (paginated); 'get_registered_info' — metadata for a registered platform by index (requires index); 'refresh_configuration' — re-read the platform configuration; this can connect or disconnect platforms; 'refresh_interface_connections' — delete platforms, clear the device driver, and re-register platforms from the configuration. Both clear actions fail if other applications use the driver unless force_driver_reset=true. IP-addressable types: SCALEXIO, DS1202, DS1203, DS1403, MABX, remote VEOS.",
       "inputSchema": {
         "$defs": {
           "PlatformHardwareManageAction": {
@@ -19245,11 +19245,11 @@
                 "title": "Confirm"
               },
               "force_driver_reset": {
-                "default": true,
-                "description": "For action='clear_registered' and 'refresh_interface_connections'. When true (the default for both actions in this tool), also resets the hardware interface drivers.",
+                "default": false,
+                "description": "For action='clear_registered' and 'refresh_interface_connections'. Both actions delete all registered platforms and clear the device driver. When true, the driver is reset even if other applications are connected to it; when false (the default), the action fails if other applications are connected.",
                 "examples": [
-                  true,
-                  false
+                  false,
+                  true
                 ],
                 "title": "Force Driver Reset",
                 "type": "boolean"

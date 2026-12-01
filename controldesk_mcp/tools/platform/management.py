@@ -508,9 +508,10 @@ async def platform_admin_manage(
         "'clear_registered' — remove ALL registered platforms (requires confirm=true; destructive); "
         "'list_registered_hardware' — enumerate registered platforms (paginated); "
         "'get_registered_info' — metadata for a registered platform by index (requires index); "
-        "'refresh_configuration' — re-read platform configuration from hardware; "
-        "'refresh_interface_connections' — re-enumerate hardware interface connections "
-        "(force_driver_reset=true by default). "
+        "'refresh_configuration' — re-read the platform configuration; this can connect or disconnect platforms; "
+        "'refresh_interface_connections' — delete platforms, clear the device driver, and re-register "
+        "platforms from the configuration. Both clear actions fail if other applications use the driver "
+        "unless force_driver_reset=true. "
         "IP-addressable types: SCALEXIO, DS1202, DS1203, DS1403, MABX, remote VEOS."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

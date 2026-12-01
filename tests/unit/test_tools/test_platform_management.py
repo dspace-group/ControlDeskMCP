@@ -1020,4 +1020,4 @@ class TestPlatformInputModels:
         params = PlatformHardwareManageInput(action=PlatformHardwareManageAction.list_registered_hardware)
         assert params.offset == 0
         assert params.limit == 200
-        assert params.force_driver_reset is True
+        assert params.force_driver_reset is False

@@ -636,9 +636,9 @@ def clear_registered_platforms(app: Any, force_driver_reset: bool = False) -> No
 
     Args:
         app: COM Application object.
-        force_driver_reset: When True, forces a hardware driver reset in addition
-            to clearing registered platforms (ClearSystem(True)). Use True to
-            recover from a hung/stale state. Default False is the safe clear.
+        force_driver_reset: Both values delete all platforms and clear the device
+            driver. When True, the driver is reset even if other applications are
+            connected; when False, ControlDesk raises if they are connected.
     """
     try:
         app.PlatformManagement.ClearSystem(force_driver_reset)
@@ -668,17 +668,16 @@ def refresh_platform_configuration(app: Any) -> dict[str, Any]:
 # ── platform_refresh_interface_connections ────────────────────────────────────
 
 
-def refresh_interface_connections(app: Any, force_driver_reset: bool = True) -> dict[str, Any]:
-    """Re-enumerate all hardware interface connections.
+def refresh_interface_connections(app: Any, force_driver_reset: bool = False) -> dict[str, Any]:
+    """Delete platforms, clear the device driver, and re-register from the configuration.
 
     Calls IPmPlatformManagement.RefreshInterfaceConnections(force_driver_reset).
-    Used to recover from a failed connect attempt, after a hardware unplug/replug,
-    or after ClearSystem to restore a clean interface state.
 
     Args:
         app: COM Application object.
-        force_driver_reset: When True (default), resets hardware interface drivers
-            before re-enumerating. Use False for a lighter refresh.
+        force_driver_reset: When True, the driver is reset even if other
+            applications are connected; when False (default), ControlDesk raises
+            if they are connected.
 
     Source: TTD_FreeMABX.py, TC_0001_Reset_Common_Settings.py:
         cdng.PlatformManagement.RefreshInterfaceConnections(True)  # ForceDriverReset

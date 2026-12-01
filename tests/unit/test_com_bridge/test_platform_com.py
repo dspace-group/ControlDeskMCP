@@ -1823,10 +1823,10 @@ class TestRefreshInterfaceConnections:
         app.PlatformManagement.RefreshInterfaceConnections.assert_called_once_with(False)
         assert result["force_driver_reset"] is False
 
-    def test_default_force_is_true(self) -> None:
+    def test_default_force_is_false(self) -> None:
         app = MagicMock()
         refresh_interface_connections(app)
-        app.PlatformManagement.RefreshInterfaceConnections.assert_called_once_with(True)
+        app.PlatformManagement.RefreshInterfaceConnections.assert_called_once_with(False)
 
     def test_raises_bridge_error_on_com_failure(self) -> None:
         app = MagicMock()
