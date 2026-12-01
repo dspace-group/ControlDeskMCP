@@ -1,4 +1,4 @@
-"""Privacy-preserving invocation logs and W3C trace propagation."""
+"""Privacy-preserving invocation logs, duration metrics, and W3C trace propagation."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import logging
 import re
 import secrets
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Iterator
@@ -19,7 +19,7 @@ from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.shared.exceptions import MCPError
 from mcp_types import CallToolResult, InputRequiredResult
 from opentelemetry import context as otel_context
-from opentelemetry import trace
+from opentelemetry import metrics, trace
 from pydantic import ValidationError
 
 from controldesk_mcp import __version__
@@ -30,6 +30,13 @@ if TYPE_CHECKING:
 
 _log = get_logger("controldesk_mcp.invocation", audit=True)
 _tracer = trace.get_tracer("controldesk_mcp.invocation")
+# OTel MCP semantic convention; a no-op unless the host installs an OpenTelemetry SDK meter provider.
+_duration = metrics.get_meter("controldesk_mcp.invocation", __version__).create_histogram(
+    "mcp.server.operation.duration",
+    unit="s",
+    description="MCP request duration as observed on the receiver.",
+)
+_non_failure_outcomes = frozenset({"OK", "INPUT_REQUIRED"})
 _hash_key = secrets.token_bytes(32)
 _error_code = re.compile(r"[A-Z][A-Z0-9_]{0,127}\Z")
 _message = (
@@ -132,6 +139,7 @@ class InvocationMiddleware:
         try:
             with _invocation_span():
                 outcome = "INTERNAL_ERROR"
+                tool_error = False
                 try:
                     result = await call_next(ctx)
                     failed = (isinstance(result, dict) and result.get("isError") is True) or (
@@ -144,6 +152,7 @@ class InvocationMiddleware:
                         outcome = "INPUT_REQUIRED"
                     elif failed:
                         outcome = invocation.outcome_code or "TOOL_ERROR"
+                        tool_error = True
                     else:
                         outcome = "OK"
                     return result
@@ -160,12 +169,13 @@ class InvocationMiddleware:
                     outcome = "INTERNAL_ERROR"
                     raise
                 finally:
+                    elapsed_ns = time.perf_counter_ns() - started
                     properties = {
                         "ToolName": tool_name,
                         "ToolVersion": __version__,
                         "InputHash": digest,
                         "InputHashStatus": hash_status,
-                        "DurationMs": round((time.perf_counter_ns() - started) / 1_000_000, 3),
+                        "DurationMs": round(elapsed_ns / 1_000_000, 3),
                         "OutcomeCode": outcome,
                     }
                     level = logging.INFO if outcome in {"OK", "CANCELLED", "INPUT_REQUIRED"} else logging.ERROR
@@ -174,5 +184,25 @@ class InvocationMiddleware:
                         _message,
                         extra={"event_name": "ToolInvocationCompleted", "structured_properties": properties},
                     )
+                    _record_duration(tool_name, outcome, elapsed_ns, tool_error=tool_error)
         finally:
             _invocation.reset(token)
+
+
+def _record_duration(tool_name: str, outcome: str, elapsed_ns: int, *, tool_error: bool) -> None:
+    attributes: dict[str, str] = {
+        "mcp.method.name": "tools/call",
+        "gen_ai.operation.name": "execute_tool",
+        "gen_ai.tool.name": tool_name,
+    }
+    if tool_error:
+        # The convention fixes error.type for isError results; keep the low-cardinality domain code separately.
+        attributes["error.type"] = "tool_error"
+        attributes["controldesk.error.code"] = outcome
+    elif outcome.startswith("PROTOCOL_"):
+        attributes["error.type"] = attributes["rpc.status_code"] = outcome.removeprefix("PROTOCOL_")
+    elif outcome not in _non_failure_outcomes:
+        attributes["error.type"] = outcome
+    # A misbehaving metrics exporter must not change the tool result.
+    with suppress(Exception):
+        _duration.record(elapsed_ns / 1_000_000_000, attributes)

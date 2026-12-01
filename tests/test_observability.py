@@ -504,6 +504,90 @@ async def test_input_required_is_not_counted_as_a_completed_success(invocation_l
     assert record["properties"]["OutcomeCode"] == "INPUT_REQUIRED"
 
 
+class _FakeHistogram:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.records: list[tuple[float, dict[str, str]]] = []
+        self._error = error
+
+    def record(self, amount: float, attributes: dict[str, str]) -> None:
+        if self._error is not None:
+            raise self._error
+        self.records.append((amount, dict(attributes)))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_invocation_duration_metric_follows_mcp_semantic_conventions(mode, invocation_log, monkeypatch):
+    from mcp.shared.exceptions import MCPError
+
+    from controldesk_mcp.server import observability
+
+    histogram = _FakeHistogram()
+    monkeypatch.setattr(observability, "_duration", histogram)
+    server = _server()
+    started = asyncio.Event()
+
+    @server.tool(name="test_run")
+    async def test_run(params: _Input) -> str | ErrorEnvelope:
+        if params.value == 2:
+            return ErrorEnvelope(error_code="TEST_FAILURE", category="PRECONDITION", message=params.secret)
+        return "ok"
+
+    @server.tool(name="wait")
+    async def wait() -> str:
+        started.set()
+        await asyncio.Event().wait()
+        return "unreachable"
+
+    secret = "sensitive-value-123"
+    async with Client(server, mode=mode) as client:
+        await client.call_tool("test_run", {"params": {"value": 1, "secret": secret}})
+        await client.call_tool("test_run", {"params": {"value": 2, "secret": secret}})
+        with pytest.raises(MCPError):
+            await client.call_tool(secret, {})
+        task = asyncio.create_task(client.call_tool("wait", {}))
+        await asyncio.wait_for(started.wait(), timeout=3)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    common = {"mcp.method.name": "tools/call", "gen_ai.operation.name": "execute_tool"}
+    assert [attributes for _amount, attributes in histogram.records] == [
+        {**common, "gen_ai.tool.name": "test_run"},
+        {
+            **common,
+            "gen_ai.tool.name": "test_run",
+            "error.type": "tool_error",
+            "controldesk.error.code": "TEST_FAILURE",
+        },
+        {**common, "gen_ai.tool.name": "<unknown>", "error.type": "-32602", "rpc.status_code": "-32602"},
+        {**common, "gen_ai.tool.name": "wait", "error.type": "CANCELLED"},
+    ]
+    durations_ms = [record["properties"]["DurationMs"] for record in _records(invocation_log)]
+    for (amount, _attributes), duration_ms in zip(histogram.records, durations_ms, strict=True):
+        assert amount == pytest.approx(duration_ms / 1000, abs=1e-6)
+    assert secret not in repr(histogram.records)
+
+
+@pytest.mark.asyncio
+async def test_metric_recording_failure_does_not_change_the_result(invocation_log, monkeypatch):
+    from controldesk_mcp.server import observability
+
+    monkeypatch.setattr(observability, "_duration", _FakeHistogram(RuntimeError("exporter down")))
+    server = _server()
+
+    @server.tool(name="test_run")
+    async def test_run() -> str:
+        return "ok"
+
+    async with Client(server, mode="legacy") as client:
+        result = await client.call_tool("test_run", {})
+
+    assert not result.is_error
+    (record,) = _records(invocation_log)
+    assert record["properties"]["OutcomeCode"] == "OK"
+
+
 @pytest.mark.asyncio
 async def test_sdk_log_filter_does_not_hide_uninstrumented_servers(invocation_log, caplog):
     from mcp.server import MCPServer as SDKServer
