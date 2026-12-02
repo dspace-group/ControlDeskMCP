@@ -21,6 +21,7 @@ Key considerations:
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from math import isfinite
 from typing import Any, Callable
 
 from controldesk_mcp.com_bridge.domains.platform_com import (
@@ -1153,23 +1154,47 @@ def add_raster(app: Any, platform_name: str, raster_interval_ms: float) -> dict[
 def list_rasters(app: Any) -> dict[str, Any]:
     """List all measurement rasters for all platforms.
 
-    Returns: dict with total_rasters and rasters array
-    Raises: BridgeOperationError on COM error
+    Returns: dict with total_rasters and rasters array; nonperiodic intervals are null.
+    Raises: BridgeError on COM error or invalid raster metadata
     """
+    interface, method = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
+        interface, method = "IXaMeasurementDataManagement", "MeasurementConfiguration"
         config = mdm.MeasurementConfiguration
-        rasters = config.Rasters
+        interface, method = "IXaMeasurementConfiguration", "Platforms"
+        platforms = config.Platforms
 
         rasters_list = []
-        for i in range(rasters.Count):
-            raster = rasters.Item(i)
-            if raster:
+        interface, method = "IXaMeasurementPlatforms", "Count"
+        platform_count = platforms.Count
+        if type(platform_count) is not int or platform_count < 0:
+            raise ValueError("Invalid measurement platform count")
+        for i in range(platform_count):
+            interface, method = "IXaMeasurementPlatforms", "Item"
+            platform = platforms.Item(i)
+            interface, method = "IXaMeasurementPlatform", "Name"
+            platform_name = str(platform.Name)
+            interface, method = "IXaMeasurementPlatform", "Rasters"
+            rasters = platform.Rasters
+            interface, method = "IXaMeasurementRasters", "Count"
+            raster_count = rasters.Count
+            if type(raster_count) is not int or raster_count < 0:
+                raise ValueError("Invalid measurement raster count")
+            for j in range(raster_count):
+                interface, method = "IXaMeasurementRasters", "Item"
+                raster = rasters.Item(j)
+                interface, method = "IXaMeasurementRaster", "Name"
+                raster_name = str(raster.Name)
+                interface, method = "IXaMeasurementRaster", "SamplingPeriod"
+                period_seconds = float(raster.SamplingPeriod)
+                if not isfinite(period_seconds) or (period_seconds < 0 and period_seconds != -1):
+                    raise ValueError("Invalid measurement raster sampling period")
                 rasters_list.append(
                     {
-                        "platform_name": str(raster.PlatformName),
-                        "raster_name": str(raster.Name),
-                        "raster_interval_ms": float(raster.Interval),
+                        "platform_name": platform_name,
+                        "raster_name": raster_name,
+                        "raster_interval_ms": period_seconds * 1000 if period_seconds > 0 else None,
                     }
                 )
 
@@ -1177,8 +1202,8 @@ def list_rasters(app: Any) -> dict[str, Any]:
             "total_rasters": len(rasters_list),
             "rasters": rasters_list,
         }
-    except Exception:
-        raise BridgeOperationError("Failed to list measurement rasters.")
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
 
 
 # ── Tool 26: remove_raster ────────────────────────────────────────────────────

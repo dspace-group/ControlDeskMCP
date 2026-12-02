@@ -1041,6 +1041,58 @@ async def test_measurement_paginated_output_preserves_page_metadata(mode, monkey
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_raster_list_preserves_nonperiodic_intervals_and_pagination(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.com_bridge.domains.measurement_com import list_rasters
+    from controldesk_mcp.models.measurement import MeasurementRasterListResult
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import measurement_service
+
+    rasters = [SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0), SimpleNamespace(Name="10ms", SamplingPeriod=0.01)]
+    platform = SimpleNamespace(Name="Receiver Node", Rasters=SimpleNamespace(Count=2, Item=rasters.__getitem__))
+    config = SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda index: platform))
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+    monkeypatch.setattr(
+        measurement_service,
+        "list_rasters",
+        AsyncMock(return_value=MeasurementRasterListResult(**list_rasters(app))),
+    )
+
+    async with Client(mcp, mode=mode) as client:
+        first = await client.call_tool(
+            "controldesk_measurement_raster_manage",
+            {"params": {"action": "raster_list", "limit": 1}},
+        )
+        second = await client.call_tool(
+            "controldesk_measurement_raster_manage",
+            {"params": {"action": "raster_list", "limit": 1, "offset": 1}},
+        )
+
+    assert first.is_error is False
+    assert second.is_error is False
+    page = json.loads(first.content[0].text)
+    assert page["rasters"] == [
+        {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None}
+    ]
+    assert page["total_rasters"] == 2
+    assert page["has_more"] is True
+    assert page["next_offset"] == 1
+    last_page = json.loads(second.content[0].text)
+    assert last_page["rasters"] == [
+        {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0}
+    ]
+    assert last_page["total_rasters"] == 2
+    assert last_page["has_more"] is False
+    assert last_page["next_offset"] is None
+    assert json.loads(first.content[0].text) == page
+    assert json.loads(second.content[0].text) == last_page
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_action_error_remains_a_tool_error_with_schema(mode):
     import controldesk_mcp.server.registry  # noqa: F401
     from controldesk_mcp.server.app import mcp

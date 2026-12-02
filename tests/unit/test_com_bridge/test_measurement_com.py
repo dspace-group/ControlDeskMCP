@@ -8,6 +8,7 @@ import pytest
 from controldesk_mcp.com_bridge.domains.measurement_com import (
     get_configuration,
     get_measurement_state,
+    list_rasters,
     list_recordings,
     list_signals,
     preview_start_measurement,
@@ -410,6 +411,101 @@ def test_configuration_and_signal_operations_use_documented_signal_members() -> 
 
     added = signal_add(app, "Platform(10ms)://Labels/Signal")
     assert added["variable_name"] == "Labels/Signal"
+
+
+def _raster_app(platforms: list[object]) -> SimpleNamespace:
+    collection = SimpleNamespace(Count=len(platforms), Item=platforms.__getitem__)
+    return SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Platforms=collection))
+    )
+
+
+def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> None:
+    rasters = [
+        SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0),
+        SimpleNamespace(Name="Merged", SamplingPeriod=0.0),
+        SimpleNamespace(Name="10ms", SamplingPeriod=0.01),
+    ]
+    app = _raster_app(
+        [
+            SimpleNamespace(
+                Name="Transceiver Node",
+                Rasters=SimpleNamespace(Count=1, Item=lambda index: rasters[0]),
+            ),
+            SimpleNamespace(Name="Empty", Rasters=SimpleNamespace(Count=0)),
+            SimpleNamespace(
+                Name="Receiver Node",
+                Rasters=SimpleNamespace(Count=len(rasters), Item=rasters.__getitem__),
+            ),
+        ]
+    )
+
+    assert list_rasters(app) == {
+        "total_rasters": 4,
+        "rasters": [
+            {"platform_name": "Transceiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
+            {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
+            {"platform_name": "Receiver Node", "raster_name": "Merged", "raster_interval_ms": None},
+            {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0},
+        ],
+    }
+
+
+def test_raster_list_accepts_an_empty_platform_collection() -> None:
+    assert list_rasters(_raster_app([])) == {"total_rasters": 0, "rasters": []}
+
+
+@pytest.mark.parametrize(
+    ("location", "interface", "method"),
+    [
+        ("configuration", "IXaMeasurementConfiguration", "Platforms"),
+        ("platform", "IXaMeasurementPlatform", "Rasters"),
+        ("raster", "IXaMeasurementRaster", "SamplingPeriod"),
+    ],
+)
+def test_raster_list_preserves_com_failure_location(location: str, interface: str, method: str) -> None:
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    raster = MagicMock()
+    raster.Name = "ID: 1041"
+    raster.SamplingPeriod = -1.0
+    platform = MagicMock()
+    platform.Name = "Receiver Node"
+    platform.Rasters = SimpleNamespace(Count=1, Item=lambda index: raster)
+    app = _raster_app([platform])
+    configuration = MagicMock()
+    configuration.Platforms = app.MeasurementDataManagement.MeasurementConfiguration.Platforms
+    app.MeasurementDataManagement.MeasurementConfiguration = configuration
+    target = {"configuration": configuration, "platform": platform, "raster": raster}[location]
+    setattr(type(target), method, PropertyMock(side_effect=error))
+
+    with pytest.raises(BridgeError) as caught:
+        list_rasters(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80029C4A
+    assert caught.value.com_interface == interface
+    assert caught.value.com_method == method
+    assert caught.value.retryable is False
+
+
+@pytest.mark.parametrize("period", [float("nan"), float("inf"), -2.0])
+def test_raster_list_rejects_invalid_sampling_periods(period: float) -> None:
+    app = _raster_app(
+        [
+            SimpleNamespace(
+                Name="Receiver Node",
+                Rasters=SimpleNamespace(
+                    Count=1, Item=lambda index: SimpleNamespace(Name="Raster", SamplingPeriod=period)
+                ),
+            )
+        ]
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        list_rasters(app)
+
+    assert caught.value.com_interface == "IXaMeasurementRaster"
+    assert caught.value.com_method == "SamplingPeriod"
 
 
 def _recording_app(identifiers: list[object]) -> SimpleNamespace:

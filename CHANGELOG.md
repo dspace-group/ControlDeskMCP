@@ -190,6 +190,10 @@ What changes for you when you update from 0.1.0:
   unexpected-error envelopes also omit caller values and non-COM exception
   text.
 - Measurement state is read from the documented `IsMeasuring` property.
+- Measurement raster listing traverses each measurement platform's raster
+  collection and converts sampling periods from seconds to milliseconds.
+  Rasters without a fixed positive sampling period report a null interval;
+  enumeration failures retain their COM member and HRESULT diagnostics.
 - Platform, measurement, online and proposed calibration, recorder, and bus
   logger, monitor, and replay lifecycle actions check the current state
   first. They report explicit no-ops and return non-retryable errors when the
