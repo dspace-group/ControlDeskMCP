@@ -152,6 +152,47 @@ def _unconfirmed_logger_outcome(operation: str, logger_name: str) -> BridgeOpera
 # ── Logger CRUD ────────────────────────────────────────────────────────────────
 
 
+_LOGGER_SETTINGS: tuple[tuple[str, str, type], ...] = (
+    ("overwrite_existing", "OverwriteMode", bool),
+    ("max_duration_seconds", "Duration", float),
+    ("continuous_ring_mode", "Continuous", bool),
+    ("enable_bus_statistics", "EnableBusStatistics", bool),
+    ("time_axis_mode", "TimeAxis", int),
+    ("file_rolling_enabled", "FileRollingEnabled", bool),
+)
+_TIME_AXIS_NAMES = {value: name for name, value in _TIME_AXIS_MAP.items()}
+
+
+def _read_logger_settings(cfg: Any, logger_name: str) -> tuple[dict[str, Any], list[str]]:
+    """Read the configure settings one by one; a missing or invalid property becomes None with a warning.
+
+    Not every logger configuration interface exposes every property (for example, Ethernet loggers
+    have no EnableBusStatistics, and FileRollingEnabled exists only in newer releases).
+    """
+    settings: dict[str, Any] = {}
+    warnings: list[str] = []
+    for key, member, expected in _LOGGER_SETTINGS:
+        settings[key] = None
+        try:
+            value = getattr(cfg, member)
+        except Exception as exc:
+            error = map_com_error(exc, interface="IBnLoggerConfiguration", method=member)
+            warnings.append(f"{logger_name}: IBnLoggerConfiguration.{member} could not be read ({error.error_code}).")
+            continue
+        if isinstance(value, bool) is not (expected is bool) or not isinstance(value, (int, float)):
+            warnings.append(f"{logger_name}: IBnLoggerConfiguration.{member} returned an invalid value.")
+            continue
+        if expected is float:
+            value = float(value)
+        elif expected is int:
+            if value not in _TIME_AXIS_NAMES:
+                warnings.append(f"{logger_name}: IBnLoggerConfiguration.TimeAxis returned unknown value {value}.")
+                continue
+            value = _TIME_AXIS_NAMES[value]
+        settings[key] = value
+    return settings, warnings
+
+
 def create_logger(
     app: Any,
     logger_name: str,
@@ -310,11 +351,13 @@ def get_logger_state(
     try:
         state_str = _read_logger_state(lgr)
         activated = bool(lgr.Activated)
-        file_path = str(lgr.Configuration.LogFileFullPath)
+        cfg = lgr.Configuration
+        file_path = str(cfg.LogFileFullPath)
     except Exception as exc:
         if isinstance(exc, BridgeError):
             raise
         raise map_com_error(exc, interface="IBnLogger", method="State") from exc
+    settings, warnings = _read_logger_settings(cfg, logger_name)
 
     return {
         "logger_name": logger_name,
@@ -322,6 +365,8 @@ def get_logger_state(
         "is_running": state_str == "Running",
         "activated": activated,
         "log_file_path": file_path,
+        "settings": settings,
+        "warnings": warnings,
         "timestamp_utc": _utc_now(),
     }
 
@@ -337,17 +382,21 @@ def list_loggers(
     try:
         loggers_com = pba.Loggers
         items: list[dict[str, Any]] = []
+        warnings: list[str] = []
         for i in range(loggers_com.Count):
             lgr = loggers_com.Item(i)
             state = _read_logger_state(lgr)
-            items.append(
-                {
-                    "name": str(lgr.Name),
-                    "state": state,
-                    "activated": bool(lgr.Activated),
-                    "log_file_path": str(lgr.Configuration.LogFileFullPath),
-                }
-            )
+            name = str(lgr.Name)
+            cfg = lgr.Configuration
+            item = {
+                "name": name,
+                "state": state,
+                "activated": bool(lgr.Activated),
+                "log_file_path": str(cfg.LogFileFullPath),
+            }
+            item["settings"], item_warnings = _read_logger_settings(cfg, name)
+            warnings.extend(item_warnings)
+            items.append(item)
     except Exception as exc:
         if isinstance(exc, BridgeError):
             raise
@@ -358,6 +407,7 @@ def list_loggers(
         "bus_type": bus_type,
         "total_count": len(items),
         "loggers": items,
+        "warnings": warnings,
     }
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock, PropertyMock
 
 import pytest
@@ -314,6 +315,51 @@ class TestGetLoggerState:
 
         assert caught.value.error_code == "BRIDGE_LOGGER_STATE_UNKNOWN"
 
+    def test_reports_write_settings(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Configuration = SimpleNamespace(
+            LogFileFullPath="C:\\Logs\\L1.blf",
+            OverwriteMode=False,
+            Duration=30,
+            Continuous=True,
+            EnableBusStatistics=False,
+            TimeAxis=0,
+            FileRollingEnabled=False,
+        )
+
+        result = get_logger_state(_make_app(loggers=[lgr]), "L1", 0, "CAN")
+
+        assert result["settings"] == {
+            "overwrite_existing": False,
+            "max_duration_seconds": 30.0,
+            "continuous_ring_mode": True,
+            "enable_bus_statistics": False,
+            "time_axis_mode": "Absolute",
+            "file_rolling_enabled": False,
+        }
+        assert result["warnings"] == []
+
+    def test_unexposed_or_invalid_setting_is_null_with_warning(self) -> None:
+        lgr = _make_logger("Eth")
+        lgr.Configuration = SimpleNamespace(
+            LogFileFullPath="C:\\Logs\\Eth.pcapng",
+            OverwriteMode=1,
+            Duration=0.0,
+            Continuous=False,
+            TimeAxis=9,
+        )
+
+        result = get_logger_state(_make_app(loggers=[lgr]), "Eth", 0, "Ethernet")
+
+        settings = result["settings"]
+        assert settings["max_duration_seconds"] == 0.0
+        assert settings["overwrite_existing"] is None
+        assert settings["enable_bus_statistics"] is None
+        assert settings["time_axis_mode"] is None
+        assert settings["file_rolling_enabled"] is None
+        assert len(result["warnings"]) == 4
+        assert any("Eth: IBnLoggerConfiguration.EnableBusStatistics" in w for w in result["warnings"])
+
 
 # ── list_loggers ──────────────────────────────────────────────────────────────
 
@@ -329,6 +375,16 @@ class TestListLoggers:
         assert result["loggers"][0]["state"] == "Running"
         assert result["loggers"][1]["name"] == "L2"
         assert result["loggers"][1]["state"] == "Stopped"
+
+    def test_reports_settings_per_logger(self) -> None:
+        lgr = _make_logger("L1")
+        lgr.Configuration = SimpleNamespace(LogFileFullPath="C:\\Logs\\L1.asc", OverwriteMode=True)
+
+        result = list_loggers(_make_app(loggers=[lgr]), 0, "CAN")
+
+        assert result["loggers"][0]["settings"]["overwrite_existing"] is True
+        assert result["loggers"][0]["settings"]["max_duration_seconds"] is None
+        assert all(w.startswith("L1: ") for w in result["warnings"])
 
     def test_returns_empty_when_no_loggers(self) -> None:
         app = _make_app(loggers=[])

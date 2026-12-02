@@ -1822,7 +1822,7 @@
               },
               "overwrite_existing": {
                 "default": true,
-                "description": "Set to False to append to existing file (e.g. True).",
+                "description": "True overwrites an existing log file; False appends to it if the log file format supports appending (e.g. True).",
                 "examples": [
                   true,
                   false
@@ -2413,7 +2413,7 @@
     },
     {
       "name": "controldesk_bus_logger_query",
-      "description": "Reads bus loggers; changes nothing. Actions: 'get_state' — Running or Stopped and whether it is activated (requires logger_name); 'list' — loggers on a physical bus access, paginated. To start or stop, use controldesk_bus_logger_manage.",
+      "description": "Reads bus loggers; changes nothing. Actions: 'get_state' — Running or Stopped, whether it is activated, the log file path and write settings (requires logger_name); 'list' — loggers on a physical bus access with the same settings, paginated. Settings are named like the controldesk_bus_logger_configure inputs: overwrite_existing (false appends if the log file format supports it), max_duration_seconds, continuous_ring_mode, enable_bus_statistics, time_axis_mode, file_rolling_enabled; a setting the logger does not expose is null with a warning. To start or stop, use controldesk_bus_logger_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -2548,6 +2548,16 @@
               "log_file_path": {
                 "type": "string"
               },
+              "settings": {
+                "$ref": "#/$defs/BusLoggerSettings",
+                "description": "Current write settings; a setting the logger does not expose is null with a warning."
+              },
+              "warnings": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "timestamp_utc": {
                 "type": "string"
               }
@@ -2575,10 +2585,16 @@
                 "type": "integer"
               },
               "loggers": {
-                "default": [],
+                "description": "Loggers with name, state, activated, log_file_path, and write settings.",
                 "items": {
                   "additionalProperties": true,
                   "type": "object"
+                },
+                "type": "array"
+              },
+              "warnings": {
+                "items": {
+                  "type": "string"
                 },
                 "type": "array"
               }
@@ -2588,6 +2604,82 @@
               "bus_type",
               "total_count"
             ],
+            "type": "object"
+          },
+          "BusLoggerSettings": {
+            "additionalProperties": true,
+            "description": "Logger write settings, named like the bus_logger_configure inputs; null when unreadable.",
+            "properties": {
+              "overwrite_existing": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "True overwrites an existing log file; False appends if the log file format supports it."
+              },
+              "max_duration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Logging duration limit; 0 is unlimited."
+              },
+              "continuous_ring_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "enable_bus_statistics": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "time_axis_mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "'Absolute' or 'Relative'; applies to ASC files."
+              },
+              "file_rolling_enabled": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              }
+            },
             "type": "object"
           }
         },

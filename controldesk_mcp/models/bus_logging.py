@@ -101,7 +101,10 @@ class BusLoggerConfigureInput(ToolInput):
     )
     overwrite_existing: bool = Field(
         default=True,
-        description="Set to False to append to existing file (e.g. True).",
+        description=(
+            "True overwrites an existing log file; False appends to it if the log file format "
+            "supports appending (e.g. True)."
+        ),
         examples=[True, False],
     )
     max_duration_seconds: float = Field(
@@ -766,6 +769,21 @@ class BusLoggerStopResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class BusLoggerSettings(DictModelMixin, BaseModel):
+    """Logger write settings, named like the bus_logger_configure inputs; null when unreadable."""
+
+    model_config = {"extra": "allow"}
+    overwrite_existing: bool | None = Field(
+        default=None,
+        description="True overwrites an existing log file; False appends if the log file format supports it.",
+    )
+    max_duration_seconds: float | None = Field(default=None, description="Logging duration limit; 0 is unlimited.")
+    continuous_ring_mode: bool | None = None
+    enable_bus_statistics: bool | None = None
+    time_axis_mode: str | None = Field(default=None, description="'Absolute' or 'Relative'; applies to ASC files.")
+    file_rolling_enabled: bool | None = None
+
+
 class BusLoggerGetStateResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     logger_name: str
@@ -773,6 +791,11 @@ class BusLoggerGetStateResult(DictModelMixin, BaseModel):
     is_running: bool
     activated: bool
     log_file_path: str
+    settings: BusLoggerSettings = Field(
+        default_factory=BusLoggerSettings,
+        description="Current write settings; a setting the logger does not expose is null with a warning.",
+    )
+    warnings: list[str] = Field(default_factory=list)
     timestamp_utc: str
 
 
@@ -781,7 +804,11 @@ class BusLoggerListResult(DictModelMixin, BaseModel):
     system_index: int
     bus_type: str
     total_count: int
-    loggers: list[dict] = []
+    loggers: list[dict] = Field(
+        default_factory=list,
+        description="Loggers with name, state, activated, log_file_path, and write settings.",
+    )
+    warnings: list[str] = Field(default_factory=list)
 
 
 class BusLoggerRemoveResult(DictModelMixin, BaseModel):

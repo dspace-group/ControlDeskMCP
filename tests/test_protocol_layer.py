@@ -1271,6 +1271,57 @@ async def test_recorder_config_can_be_read_and_restored(mode, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_bus_logger_query_reports_write_settings(mode, monkeypatch):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    cfg = SimpleNamespace(
+        LogFileFullPath="C:\\Logs\\CAN.asc",
+        OverwriteMode=False,
+        Duration=0.0,
+        Continuous=False,
+        EnableBusStatistics=True,
+        TimeAxis=1,
+    )
+    logger = SimpleNamespace(Name="CAN Logger", State=0, Activated=True, Configuration=cfg)
+    loggers = SimpleNamespace(Count=1, Item=lambda i: [logger][i])
+    pba = SimpleNamespace(Loggers=loggers)
+    accesses = SimpleNamespace(Item=lambda _i: pba)
+    platform = SimpleNamespace(CANBusSystem=SimpleNamespace(PhysicalBusAccesses=accesses))
+    system = SimpleNamespace(BusPlatforms=SimpleNamespace(Item=lambda _i: platform))
+    app = SimpleNamespace(BusNavigator=SimpleNamespace(Systems=SimpleNamespace(Item=lambda _i: system)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    base = {"system_index": 1, "bus_type": "CAN"}
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        state = await client.call_tool(
+            "controldesk_bus_logger_query", {"params": {**base, "action": "get_state", "logger_name": "CAN Logger"}}
+        )
+        listed = await client.call_tool("controldesk_bus_logger_query", {"params": {**base, "action": "list"}})
+
+    assert "overwrite_existing" in tools["controldesk_bus_logger_query"].description
+    settings = json.loads(state.content[0].text)["settings"]
+    assert settings["overwrite_existing"] is False
+    assert settings["enable_bus_statistics"] is True
+    assert settings["time_axis_mode"] == "Relative"
+    assert settings["file_rolling_enabled"] is None
+    assert any("FileRollingEnabled" in w for w in json.loads(state.content[0].text)["warnings"])
+    page = json.loads(listed.content[0].text)
+    assert page["loggers"][0]["settings"] == settings
+    assert page["warnings"] == json.loads(state.content[0].text)["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
 
     import controldesk_mcp.server.registry  # noqa: F401

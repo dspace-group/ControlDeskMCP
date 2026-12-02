@@ -190,9 +190,13 @@ async def bus_logger_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Reads bus loggers; changes nothing. Actions: 'get_state' — Running or Stopped and whether it is "
-        "activated (requires logger_name); 'list' — loggers on a physical bus access, paginated. To start"
-        " or stop, use controldesk_bus_logger_manage."
+        "Reads bus loggers; changes nothing. Actions: 'get_state' — Running or Stopped, whether it is "
+        "activated, the log file path and write settings (requires logger_name); 'list' — loggers on a "
+        "physical bus access with the same settings, paginated. Settings are named like the "
+        "controldesk_bus_logger_configure inputs: overwrite_existing (false appends if the log file "
+        "format supports it), max_duration_seconds, continuous_ring_mode, enable_bus_statistics, "
+        "time_axis_mode, file_rolling_enabled; a setting the logger does not expose is null with a "
+        "warning. To start or stop, use controldesk_bus_logger_manage."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),

@@ -90,6 +90,11 @@ What changes for you when you update from 0.1.0:
   automatic-naming index. `configure` now returns the replaced settings as
   `previous` so they can be restored, reads them before writing anything, and
   reports a failed write as non-retryable `RECORDER_CONFIGURE_OUTCOME_UNKNOWN`.
+- `controldesk_bus_logger_query` `get_state` and `list` report each logger's
+  write settings (`overwrite_existing`, `max_duration_seconds`,
+  `continuous_ring_mode`, `enable_bus_statistics`, `time_axis_mode`,
+  `file_rolling_enabled`). A setting the logger does not expose is `null`
+  with a warning.
 
 ### Changed
 
