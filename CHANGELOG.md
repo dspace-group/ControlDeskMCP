@@ -28,6 +28,9 @@ What changes for you when you update from 0.1.0:
   longer retryable; follow `recovery_hint` and `next_tool` instead.
 - **`controldesk_recorder_main_start` no longer overwrites by default.** Pass
   `overwrite_existing=true` to replace an existing measurement file.
+- **`controldesk_measurement_data_logger_manage` was rewritten.** Every action
+  except `list` needs `platform_name` and `logger_name`; the `configure`
+  action and the file settings are gone.
 - Settings can live in `%APPDATA%\ControlDeskMCP\.env`.
 
 ### Added
@@ -107,6 +110,18 @@ What changes for you when you update from 0.1.0:
   defaults to `false`, so ControlDesk refuses to replace an existing
   measurement file. The description no longer claims that `false` appends;
   ControlDesk never appends to an existing file.
+- **Breaking:** `controldesk_measurement_data_logger_manage` now uses the
+  documented `MeasurementConfiguration.DataLoggingPlatforms` API. `create`,
+  `activate`, `deactivate`, `start`, `stop` and `remove` require
+  `platform_name` and `logger_name`. The `configure` action and the
+  `output_file_path`, `file_format` and `overwrite_existing` fields were
+  removed because on-platform data loggers have no such settings. Action
+  results report `action`, `is_active` and `warnings` instead of
+  `started`/`stopped`/`removed`, and `list`/`create` return the platform,
+  GUID and state of each logger. A failure
+  after a mutation is sent returns non-retryable
+  `DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN`. The `manage_data_loggers` prompt
+  takes `platform_name` instead of `output_file`.
 - `controldesk_recorder_main_stop` returns `output_files` only when the
   recorder was `Running` before the stop, so files from an earlier cycle are
   no longer attributed to this stop. It and the recorder `get_state` query

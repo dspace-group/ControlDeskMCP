@@ -8966,27 +8966,19 @@
     },
     {
       "name": "controldesk_measurement_data_logger_manage",
-      "description": "Creates, configures, starts, stops, lists and removes data loggers, which write measured data to a file. Actions: 'create' — new logger (requires logger_name); 'configure' — output file and format (requires logger_name, output_file_path; logger must not be running); 'start' — start writing (requires logger_name; measurement must be running, see controldesk_measurement_start); 'stop' — stop writing and finalize the file (requires logger_name); 'list' — loggers with state and file settings; 'remove' — remove a logger (requires logger_name; stop it first).",
+      "description": "Lists, creates, activates, starts, stops and removes on-platform data loggers on MicroAutoBox III, MicroLabBox II and SCALEXIO DS6001. Not the PC-side recorder (controldesk_recorder_main_start writes MF4 files) or a Bus Navigator bus logger; data loggers have no output file settings. Actions: 'list' — loggers with guid, is_active and is_known (optional platform_name; empty means no data-logging platform); 'create' — add a named logger to a platform; 'activate' — write it to the RTA file and onto the platform if online; 'deactivate' — remove it from both; 'start', 'stop' — start or stop the active logger; 'remove' — delete it. Other actions require platform_name and logger_name; a missing platform or logger returns DATA_LOGGER_PLATFORM_NOT_FOUND or DATA_LOGGER_NOT_FOUND before any change. A failed change returns DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN; list before retrying.",
       "inputSchema": {
         "type": "object",
         "$defs": {
-          "DataLoggerFileFormat": {
-            "description": "Output file format for data loggers.",
-            "enum": [
-              "MF4",
-              "ASC",
-              "CSV"
-            ],
-            "type": "string"
-          },
           "DataLoggerManageAction": {
             "description": "Actions for data_logger_manage consolidated tool.",
             "enum": [
+              "list",
               "create",
-              "configure",
+              "activate",
+              "deactivate",
               "start",
               "stop",
-              "list",
               "remove"
             ],
             "type": "string"
@@ -8997,10 +8989,25 @@
             "properties": {
               "action": {
                 "$ref": "#/$defs/DataLoggerManageAction",
-                "description": "Action to perform: create, configure, start, stop, list, or remove.",
+                "description": "Action to perform: list, create, activate, deactivate, start, stop, or remove.",
                 "examples": [
-                  "create",
+                  "list",
                   "start"
+                ]
+              },
+              "platform_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Data-logging platform name (required for every action except list; optional filter for list).",
+                "examples": [
+                  "MicroAutoBox III"
                 ]
               },
               "logger_name": {
@@ -9013,52 +9020,21 @@
                   }
                 ],
                 "default": null,
-                "description": "Data logger name (required for all except list).",
+                "description": "Data logger name on the platform (required for every action except list).",
                 "examples": [
-                  "CAN_Logger",
-                  "HighRateLogger"
+                  "DataLogger1"
                 ]
-              },
-              "output_file_path": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "Absolute output file path (for configure).",
-                "examples": [
-                  "C:\\Logs\\can_log.mf4"
-                ]
-              },
-              "file_format": {
-                "$ref": "#/$defs/DataLoggerFileFormat",
-                "default": "MF4",
-                "description": "Output file format (for configure).",
-                "examples": [
-                  "MF4",
-                  "ASC",
-                  "CSV"
-                ]
-              },
-              "overwrite_existing": {
-                "default": true,
-                "description": "Overwrite existing output file (for configure).",
-                "type": "boolean"
               },
               "limit": {
                 "default": 200,
-                "description": "Pagination limit.",
+                "description": "Pagination limit (list only).",
                 "maximum": 1000,
                 "minimum": 1,
                 "type": "integer"
               },
               "offset": {
                 "default": 0,
-                "description": "Pagination offset.",
+                "description": "Pagination offset (list only).",
                 "minimum": 0,
                 "type": "integer"
               }
@@ -9082,42 +9058,62 @@
       },
       "outputSchema": {
         "$defs": {
-          "DataLoggerConfigureResult": {
-            "additionalProperties": true,
+          "DataLoggerActionResult": {
             "properties": {
-              "configured": {
-                "type": "boolean"
+              "action": {
+                "enum": [
+                  "activate",
+                  "deactivate",
+                  "start",
+                  "stop",
+                  "remove"
+                ],
+                "type": "string"
+              },
+              "platform_name": {
+                "type": "string"
               },
               "logger_name": {
                 "type": "string"
               },
-              "output_file_path": {
-                "type": "string"
+              "is_active": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "IsActive read after the call; null after remove or when it could not be read."
               },
-              "file_format": {
-                "type": "string"
+              "warnings": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
-              "overwrite_existing": {
-                "type": "boolean"
+              "timestamp_utc": {
+                "type": "string"
               }
             },
             "required": [
-              "configured",
+              "action",
+              "platform_name",
               "logger_name",
-              "output_file_path",
-              "file_format",
-              "overwrite_existing"
+              "timestamp_utc"
             ],
             "type": "object"
           },
           "DataLoggerCreateResult": {
-            "additionalProperties": true,
             "properties": {
               "created": {
                 "type": "boolean"
               },
-              "logger_name": {
-                "type": "string"
+              "logger": {
+                "$ref": "#/$defs/DataLoggerInfo"
               },
               "timestamp_utc": {
                 "type": "string"
@@ -9125,88 +9121,61 @@
             },
             "required": [
               "created",
-              "logger_name",
+              "logger",
               "timestamp_utc"
+            ],
+            "type": "object"
+          },
+          "DataLoggerInfo": {
+            "description": "Observed IXaDataLogger properties.",
+            "properties": {
+              "platform_name": {
+                "type": "string"
+              },
+              "logger_name": {
+                "type": "string"
+              },
+              "guid": {
+                "type": "string"
+              },
+              "is_active": {
+                "description": "True when the logger is written to the RTA file and platform (Activate).",
+                "type": "boolean"
+              },
+              "is_known": {
+                "description": "False when the logger exists only on the platform, not in the experiment.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "platform_name",
+              "logger_name",
+              "guid",
+              "is_active",
+              "is_known"
             ],
             "type": "object"
           },
           "DataLoggerListResult": {
             "additionalProperties": true,
             "properties": {
+              "total_platforms": {
+                "type": "integer"
+              },
               "total_loggers": {
                 "type": "integer"
               },
               "loggers": {
                 "default": [],
                 "items": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/$defs/DataLoggerInfo"
                 },
                 "type": "array"
               }
             },
             "required": [
+              "total_platforms",
               "total_loggers"
-            ],
-            "type": "object"
-          },
-          "DataLoggerRemoveResult": {
-            "additionalProperties": true,
-            "properties": {
-              "removed": {
-                "type": "boolean"
-              },
-              "logger_name": {
-                "type": "string"
-              },
-              "timestamp_utc": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "removed",
-              "logger_name",
-              "timestamp_utc"
-            ],
-            "type": "object"
-          },
-          "DataLoggerStartResult": {
-            "additionalProperties": true,
-            "properties": {
-              "started": {
-                "type": "boolean"
-              },
-              "logger_name": {
-                "type": "string"
-              },
-              "timestamp_utc": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "started",
-              "logger_name",
-              "timestamp_utc"
-            ],
-            "type": "object"
-          },
-          "DataLoggerStopResult": {
-            "additionalProperties": true,
-            "properties": {
-              "stopped": {
-                "type": "boolean"
-              },
-              "logger_name": {
-                "type": "string"
-              },
-              "timestamp_utc": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "stopped",
-              "logger_name",
-              "timestamp_utc"
             ],
             "type": "object"
           }
@@ -9215,22 +9184,13 @@
           "result": {
             "anyOf": [
               {
-                "$ref": "#/$defs/DataLoggerCreateResult"
-              },
-              {
-                "$ref": "#/$defs/DataLoggerConfigureResult"
-              },
-              {
-                "$ref": "#/$defs/DataLoggerStartResult"
-              },
-              {
-                "$ref": "#/$defs/DataLoggerStopResult"
-              },
-              {
                 "$ref": "#/$defs/DataLoggerListResult"
               },
               {
-                "$ref": "#/$defs/DataLoggerRemoveResult"
+                "$ref": "#/$defs/DataLoggerCreateResult"
+              },
+              {
+                "$ref": "#/$defs/DataLoggerActionResult"
               }
             ]
           }

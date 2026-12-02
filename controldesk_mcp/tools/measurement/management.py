@@ -23,8 +23,8 @@ Tools implemented (domain: measurement):
                           bookmark_add, bookmark_list, bookmark_remove
 
     GROUP: DATA_LOGGING
-      data_logger_manage — Data logger lifecycle: create, configure,
-                           start, stop, list, remove
+      data_logger_manage — On-platform data loggers: list, create, activate,
+                           deactivate, start, stop, remove
 
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
@@ -36,20 +36,13 @@ from __future__ import annotations
 from controldesk_mcp.models.base import DryRunPreviewResult, is_safe_absolute_path
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
-    DataLoggerConfigureInput,
-    DataLoggerConfigureResult,
-    DataLoggerCreateInput,
+    DataLoggerActionResult,
     DataLoggerCreateResult,
     DataLoggerListInput,
     DataLoggerListResult,
     DataLoggerManageAction,
     DataLoggerManageInput,
-    DataLoggerRemoveInput,
-    DataLoggerRemoveResult,
-    DataLoggerStartInput,
-    DataLoggerStartResult,
-    DataLoggerStopInput,
-    DataLoggerStopResult,
+    DataLoggerTargetInput,
     MeasurementBookmarkAddInput,
     MeasurementBookmarkAddResult,
     MeasurementBookmarkListInput,
@@ -640,90 +633,39 @@ async def recording_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Creates, configures, starts, stops, lists and removes data loggers, which write measured data to"
-        " a file. Actions: 'create' — new logger (requires logger_name); 'configure' — output file and "
-        "format (requires logger_name, output_file_path; logger must not be running); 'start' — start "
-        "writing (requires logger_name; measurement must be running, see controldesk_measurement_start); "
-        "'stop' — stop writing and finalize the file (requires logger_name); 'list' — loggers with state "
-        "and file settings; 'remove' — remove a logger (requires logger_name; stop it first)."
+        "Lists, creates, activates, starts, stops and removes on-platform data loggers on MicroAutoBox "
+        "III, MicroLabBox II and SCALEXIO DS6001. Not the PC-side recorder (controldesk_recorder_main_start"
+        " writes MF4 files) or a Bus Navigator bus logger; data loggers have no output file settings. "
+        "Actions: 'list' — loggers with guid, is_active and is_known (optional platform_name; empty means "
+        "no data-logging platform); 'create' — add a named logger to a platform; 'activate' — "
+        "write it to the RTA file and onto the platform if online; 'deactivate' — remove it from both; "
+        "'start', 'stop' — start or stop the active logger; 'remove' — delete it. "
+        "Other actions require platform_name and logger_name; a missing platform or logger returns "
+        "DATA_LOGGER_PLATFORM_NOT_FOUND or DATA_LOGGER_NOT_FOUND before any change. A failed "
+        "change returns DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN; list before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),
 )
 async def data_logger_manage(
     params: DataLoggerManageInput,
-) -> (
-    DataLoggerCreateResult
-    | DataLoggerConfigureResult
-    | DataLoggerStartResult
-    | DataLoggerStopResult
-    | DataLoggerListResult
-    | DataLoggerRemoveResult
-    | ErrorEnvelope
-):
-    if params.action == DataLoggerManageAction.create:
-        if params.logger_name is None:
-            return ErrorEnvelope(
-                error_code="MISSING_PARAM",
-                category="INPUT_VALIDATION",
-                message="logger_name is required when action='create'.",
-                recovery_hint="Set logger_name to a unique name for the data logger.",
-            )
-        return await measurement_service.create_data_logger(DataLoggerCreateInput(logger_name=params.logger_name))
-    if params.action == DataLoggerManageAction.configure:
-        if params.logger_name is None:
-            return ErrorEnvelope(
-                error_code="MISSING_PARAM",
-                category="INPUT_VALIDATION",
-                message="logger_name is required when action='configure'.",
-                recovery_hint="Set logger_name to the name of the logger to configure.",
-            )
-        if params.output_file_path is None:
-            return ErrorEnvelope(
-                error_code="MISSING_PARAM",
-                category="INPUT_VALIDATION",
-                message="output_file_path is required when action='configure'.",
-                recovery_hint="Set output_file_path to the absolute destination file path.",
-            )
-        return await measurement_service.configure_data_logger(
-            DataLoggerConfigureInput(
-                logger_name=params.logger_name,
-                output_file_path=params.output_file_path,
-                file_format=params.file_format,
-                overwrite_existing=params.overwrite_existing,
-            )
-        )
-    if params.action == DataLoggerManageAction.start:
-        if params.logger_name is None:
-            return ErrorEnvelope(
-                error_code="MISSING_PARAM",
-                category="INPUT_VALIDATION",
-                message="logger_name is required when action='start'.",
-                recovery_hint="Set logger_name to the name of the logger to start.",
-            )
-        return await measurement_service.start_data_logger(DataLoggerStartInput(logger_name=params.logger_name))
-    if params.action == DataLoggerManageAction.stop:
-        if params.logger_name is None:
-            return ErrorEnvelope(
-                error_code="MISSING_PARAM",
-                category="INPUT_VALIDATION",
-                message="logger_name is required when action='stop'.",
-                recovery_hint="Set logger_name to the name of the logger to stop.",
-            )
-        return await measurement_service.stop_data_logger(DataLoggerStopInput(logger_name=params.logger_name))
+) -> DataLoggerListResult | DataLoggerCreateResult | DataLoggerActionResult | ErrorEnvelope:
     if params.action == DataLoggerManageAction.list:
         result = await measurement_service.list_data_loggers(
-            DataLoggerListInput(limit=params.limit, offset=params.offset)
+            DataLoggerListInput(platform_name=params.platform_name, limit=params.limit, offset=params.offset)
         )
         if isinstance(result, ErrorEnvelope):
             return result
         return DataLoggerListResult(**paginate(result.model_dump(), params.offset, params.limit, "loggers"))
-    # remove
-    if params.logger_name is None:
+    missing = [name for name in ("platform_name", "logger_name") if getattr(params, name) is None]
+    if missing:
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="logger_name is required when action='remove'.",
-            recovery_hint="Set logger_name to the name of the logger to remove.",
+            message=f"{' and '.join(missing)} required when action='{params.action.value}'.",
+            recovery_hint="Call action='list' to find platform and logger names.",
         )
-    return await measurement_service.remove_data_logger(DataLoggerRemoveInput(logger_name=params.logger_name))
+    target = DataLoggerTargetInput(platform_name=params.platform_name, logger_name=params.logger_name)
+    if params.action == DataLoggerManageAction.create:
+        return await measurement_service.create_data_logger(target)
+    return await measurement_service.run_data_logger_action(target, params.action.value)

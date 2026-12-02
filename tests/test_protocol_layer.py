@@ -990,8 +990,18 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
         (
             "controldesk_measurement_data_logger_manage",
             "create_data_logger",
-            {"action": "create", "logger_name": "logger"},
-            DataLoggerCreateResult(created=True, logger_name="logger", timestamp_utc=timestamp),
+            {"action": "create", "platform_name": "MABX3", "logger_name": "logger"},
+            DataLoggerCreateResult(
+                created=True,
+                logger={
+                    "platform_name": "MABX3",
+                    "logger_name": "logger",
+                    "guid": "g",
+                    "is_active": False,
+                    "is_known": True,
+                },
+                timestamp_utc=timestamp,
+            ),
         ),
     )
     for _, method, _, expected in cases:
@@ -1082,6 +1092,126 @@ async def test_measurement_lifecycle_descriptions_state_calibration_ownership(mo
     assert "In one 2026-B" not in start
     assert "Online calibration stays started after measurement stops" in stop
     assert "calibration_stop" in stop
+
+
+class _FakeDataLogger:
+    def __init__(self, name: str, *, fail: str | None = None) -> None:
+        self.Name = name
+        self.GUID = f"guid-{name}"
+        self.IsActive = False
+        self.IsKnown = True
+        self.calls: list[str] = []
+        self._fail = fail
+
+    def _call(self, method: str, active: bool | None) -> None:
+        self.calls.append(method)
+        if self._fail == method:
+            raise RuntimeError(-2147352567, "Exception occurred.")
+        if active is not None:
+            self.IsActive = active
+
+    def Activate(self) -> None:  # noqa: N802
+        self._call("Activate", True)
+
+    def Deactivate(self) -> None:  # noqa: N802
+        self._call("Deactivate", False)
+
+    def Start(self) -> None:  # noqa: N802
+        self._call("Start", None)
+
+    def Stop(self) -> None:  # noqa: N802
+        self._call("Stop", None)
+
+    def Remove(self) -> None:  # noqa: N802
+        self._call("Remove", None)
+
+
+class _FakeNamedCollection:
+    def __init__(self, items: list) -> None:
+        self.items = items
+
+    @property
+    def Count(self) -> int:  # noqa: N802
+        return len(self.items)
+
+    def Contains(self, name: str) -> bool:  # noqa: N802
+        return any(item.Name == name for item in self.items)
+
+    def Item(self, key):  # noqa: N802
+        if isinstance(key, int):
+            return self.items[key]
+        return next(item for item in self.items if item.Name == key)
+
+    def Add(self, name: str):  # noqa: N802
+        item = _FakeDataLogger(name)
+        self.items.append(item)
+        return item
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_data_logger_manage_uses_documented_platform_collections(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    logger = _FakeDataLogger("DL1")
+    broken = _FakeDataLogger("Broken", fail="Start")
+    platform = SimpleNamespace(Name="MABX3", DataLoggers=_FakeNamedCollection([logger, broken]))
+    platforms = _FakeNamedCollection([platform])
+    config = SimpleNamespace(DataLoggingPlatforms=platforms)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    tool = "controldesk_measurement_data_logger_manage"
+
+    async def call(**params):
+        return await client.call_tool(tool, {"params": params})
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        schema = json.dumps(tools[tool].input_schema)
+        listed = await call(action="list")
+        activated = await call(action="activate", platform_name="MABX3", logger_name="DL1")
+        created = await call(action="create", platform_name="MABX3", logger_name="DL2")
+        duplicate = await call(action="create", platform_name="MABX3", logger_name="DL1")
+        missing_platform = await call(action="start", platform_name="VEOS", logger_name="DL1")
+        missing_logger = await call(action="start", platform_name="MABX3", logger_name="Nope")
+        failed = await call(action="start", platform_name="MABX3", logger_name="Broken")
+        legacy_configure = await call(action="configure", platform_name="MABX3", logger_name="DL1")
+
+    assert "output_file_path" not in schema and "file_format" not in schema
+    assert "MicroAutoBox III" in tools[tool].description
+    assert json.loads(listed.content[0].text)["loggers"][0] == {
+        "platform_name": "MABX3",
+        "logger_name": "DL1",
+        "guid": "guid-DL1",
+        "is_active": False,
+        "is_known": True,
+    }
+    assert json.loads(activated.content[0].text)["is_active"] is True
+    assert json.loads(created.content[0].text)["logger"]["logger_name"] == "DL2"
+    assert logger.calls == ["Activate"]
+
+    def error(result):
+        assert result.is_error
+        return json.loads(result.content[0].text)
+
+    assert error(duplicate)["error_code"] == "DATA_LOGGER_ALREADY_EXISTS"
+    assert error(missing_platform)["error_code"] == "DATA_LOGGER_PLATFORM_NOT_FOUND"
+    assert error(missing_logger)["error_code"] == "DATA_LOGGER_NOT_FOUND"
+    outcome = error(failed)
+    assert outcome["error_code"] == "DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN"
+    assert outcome["retryable"] is False
+    assert broken.calls == ["Start"]
+    assert legacy_configure.is_error
 
 
 @pytest.mark.asyncio

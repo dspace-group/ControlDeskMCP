@@ -3,7 +3,7 @@
 Prompts registered:
   run_measurement_workflow        — configure raster, add signals, record, export
   add_measurement_bookmark        — annotate a running recording with a named bookmark
-  manage_data_loggers             — create, configure, run, and remove data loggers
+  manage_data_loggers             — list, create, activate, run, and remove on-platform data loggers
   configure_measurement_triggers  — create trigger rules with time or signal conditions
 
 Measurement tools used across these prompts:
@@ -118,39 +118,37 @@ def add_measurement_bookmark(
 @mcp.prompt(
     name="manage_data_loggers",
     description=(
-        "Guided workflow for creating and managing ControlDesk data loggers: "
-        "create a named logger, configure its output file, start/stop logging, "
-        "list all loggers, and remove when done. "
-        "Data loggers capture signals to external files independently of the main "
-        "measurement recording."
+        "Guided workflow for on-platform data loggers (MicroAutoBox III, MicroLabBox II, "
+        "SCALEXIO DS6001): list, create, activate, start/stop, and remove a logger. "
+        "Data loggers record on the platform; they are neither the PC-side recorder "
+        "nor a Bus Navigator bus logger and have no output-file settings."
     ),
 )
 def manage_data_loggers(
     logger_name: str = "",
-    output_file: str = "",
+    platform_name: str = "",
 ) -> list[dict]:
     """Generate a data logger management workflow prompt."""
-    name_arg = f", logger_name='{logger_name}'" if logger_name else ""
-    file_arg = f", output_file_path='{output_file}'" if output_file else ""
+    target = f"platform_name='{platform_name or '<platform>'}', logger_name='{logger_name or '<logger>'}'"
 
     return [
         {
             "role": "user",
             "content": (
-                f"Create and run a ControlDesk data logger.\n\n"
+                f"Manage a ControlDesk on-platform data logger.\n\n"
                 f"**Parameters:**\n"
-                f"- Logger name: {logger_name or '(to be chosen)'}\n"
-                f"- Output file: {output_file or '(to be chosen)'}\n\n"
-                f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_measurement_data_logger_manage` with action='list' to see existing loggers.\n"
-                f"2. Call `controldesk_measurement_data_logger_manage` with action='create'{name_arg}.\n"
-                f"3. Call `controldesk_measurement_data_logger_manage` with action='configure'{name_arg}{file_arg}.\n"
-                f"4. Call `controldesk_measurement_start` to start the measurement (required before "
-                f"   data loggers can record).\n"
-                f"5. Use action='start'{name_arg} to begin writing and action='stop'{name_arg} to flush and close "
-                f"   the file.\n"
-                f"6. When no longer needed, use action='remove'{name_arg}.\n"
-                f"7. Report: logger name, output file path, capture duration."
+                f"- Platform: {platform_name or '(choose from the list result)'}\n"
+                f"- Logger name: {logger_name or '(choose a new name)'}\n\n"
+                f"**Steps — execute in order and ask before each state change:**\n\n"
+                f"1. Call `controldesk_measurement_data_logger_manage` with action='list'. "
+                f"An empty list means the experiment has no data-logging platform; stop and report that. "
+                f"For PC-side MF4 files use the recorder tools instead.\n"
+                f"2. If the logger does not exist, call action='create' with {target}.\n"
+                f"3. Call action='activate' with {target} to write it to the RTA file and platform.\n"
+                f"4. Use action='start' and later action='stop' with {target}.\n"
+                f"5. When no longer needed, call action='deactivate' and then action='remove'.\n"
+                f"6. After each step, call action='list' and report is_active and is_known. "
+                f"On DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN, list before any retry."
             ),
         }
     ]

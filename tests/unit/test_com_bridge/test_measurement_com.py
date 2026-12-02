@@ -9,11 +9,13 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     configure_time_limit_condition,
     get_configuration,
     get_measurement_state,
+    list_data_loggers,
     list_rasters,
     list_recordings,
     list_signals,
     preview_start_measurement,
     preview_stop_measurement,
+    run_data_logger_action,
     signal_add,
     start_measurement,
     stop_measurement,
@@ -619,3 +621,49 @@ def test_time_limit_partial_write_is_non_retryable_unknown_outcome() -> None:
     assert caught.value.error_code == "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN"
     assert caught.value.retryable is False
     assert "3600.0" in caught.value.recovery_hint
+
+
+def _data_logger_app(logger: object) -> SimpleNamespace:
+    loggers = SimpleNamespace(Count=1, Contains=lambda name: name == "DL1", Item=lambda key: logger)
+    platform = SimpleNamespace(Name="MABX3", DataLoggers=loggers)
+    platforms = SimpleNamespace(Count=1, Contains=lambda name: name == "MABX3", Item=lambda key: platform)
+    config = SimpleNamespace(DataLoggingPlatforms=platforms)
+    return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+
+
+def test_list_data_loggers_without_data_logging_platforms_is_empty() -> None:
+    platforms = SimpleNamespace(Count=0)
+    config = SimpleNamespace(DataLoggingPlatforms=platforms)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
+
+    assert list_data_loggers(app) == {"total_platforms": 0, "total_loggers": 0, "loggers": []}
+
+
+def test_list_data_loggers_rejects_non_boolean_state() -> None:
+    logger = SimpleNamespace(Name="DL1", GUID="g", IsActive=1, IsKnown=True)
+
+    with pytest.raises(BridgeError) as exc_info:
+        list_data_loggers(_data_logger_app(logger))
+
+    assert exc_info.value.com_method == "IsActive"
+
+
+def test_remove_data_logger_reports_no_active_state() -> None:
+    logger = MagicMock()
+
+    result = run_data_logger_action(_data_logger_app(logger), "MABX3", "DL1", "remove")
+
+    logger.Remove.assert_called_once_with()
+    assert result["is_active"] is None
+    assert result["warnings"] == []
+
+
+def test_data_logger_action_warns_when_state_is_unreadable() -> None:
+    logger = MagicMock()
+    type(logger).IsActive = PropertyMock(side_effect=RuntimeError("COM read failed"))
+
+    result = run_data_logger_action(_data_logger_app(logger), "MABX3", "DL1", "stop")
+
+    logger.Stop.assert_called_once_with()
+    assert result["is_active"] is None
+    assert result["warnings"] == ["stop was sent, but IsActive could not be read afterward."]

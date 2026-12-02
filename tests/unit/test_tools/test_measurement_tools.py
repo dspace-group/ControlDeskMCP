@@ -16,14 +16,11 @@ from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
-    DataLoggerConfigureResult,
+    DataLoggerActionResult,
     DataLoggerCreateResult,
     DataLoggerListResult,
     DataLoggerManageAction,
     DataLoggerManageInput,
-    DataLoggerRemoveResult,
-    DataLoggerStartResult,
-    DataLoggerStopResult,
     MeasurementBookmarkAddResult,
     MeasurementBookmarkListResult,
     MeasurementBookmarkRemoveResult,
@@ -891,165 +888,68 @@ class TestRecordingManage:
 
 class TestDataLoggerManage:
     @pytest.mark.asyncio
-    async def test_create(self) -> None:
-        expected = DataLoggerCreateResult(created=True, logger_name="CAN_Logger", timestamp_utc=_TS)
-        with _patch_svc("create_data_logger", return_value=expected):
+    async def test_list_forwards_platform_filter(self) -> None:
+        expected = DataLoggerListResult(total_platforms=0, total_loggers=0, loggers=[])
+        with _patch_svc("list_data_loggers", return_value=expected) as service:
             from controldesk_mcp.tools.measurement.management import data_logger_manage
 
             result = await data_logger_manage(
-                DataLoggerManageInput(
-                    action=DataLoggerManageAction.create,
-                    logger_name="CAN_Logger",
-                )
+                DataLoggerManageInput(action=DataLoggerManageAction.list, platform_name="MABX3")
             )
-
-        assert isinstance(result, DataLoggerCreateResult)
-        assert result["created"] is True
-
-    @pytest.mark.asyncio
-    async def test_create_missing_logger_name(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-        result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.create))
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_configure(self) -> None:
-        expected = DataLoggerConfigureResult(
-            configured=True,
-            logger_name="CAN_Logger",
-            output_file_path="C:\\Logs\\can.mf4",
-            file_format="MF4",
-            overwrite_existing=True,
-        )
-        with _patch_svc("configure_data_logger", return_value=expected):
-            from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-            result = await data_logger_manage(
-                DataLoggerManageInput(
-                    action=DataLoggerManageAction.configure,
-                    logger_name="CAN_Logger",
-                    output_file_path="C:\\Logs\\can.mf4",
-                )
-            )
-
-        assert isinstance(result, DataLoggerConfigureResult)
-        assert result["configured"] is True
-
-    @pytest.mark.asyncio
-    async def test_configure_missing_logger_name(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-        result = await data_logger_manage(
-            DataLoggerManageInput(
-                action=DataLoggerManageAction.configure,
-                output_file_path="C:\\Logs\\can.mf4",
-            )
-        )
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_configure_missing_output_path(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-        result = await data_logger_manage(
-            DataLoggerManageInput(
-                action=DataLoggerManageAction.configure,
-                logger_name="CAN_Logger",
-            )
-        )
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_start(self) -> None:
-        expected = DataLoggerStartResult(started=True, logger_name="CAN_Logger", timestamp_utc=_TS)
-        with _patch_svc("start_data_logger", return_value=expected):
-            from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-            result = await data_logger_manage(
-                DataLoggerManageInput(
-                    action=DataLoggerManageAction.start,
-                    logger_name="CAN_Logger",
-                )
-            )
-
-        assert isinstance(result, DataLoggerStartResult)
-        assert result["started"] is True
-
-    @pytest.mark.asyncio
-    async def test_start_missing_logger_name(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-        result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.start))
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_stop(self) -> None:
-        expected = DataLoggerStopResult(stopped=True, logger_name="CAN_Logger", timestamp_utc=_TS)
-        with _patch_svc("stop_data_logger", return_value=expected):
-            from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-            result = await data_logger_manage(
-                DataLoggerManageInput(
-                    action=DataLoggerManageAction.stop,
-                    logger_name="CAN_Logger",
-                )
-            )
-
-        assert isinstance(result, DataLoggerStopResult)
-        assert result["stopped"] is True
-
-    @pytest.mark.asyncio
-    async def test_stop_missing_logger_name(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-        result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.stop))
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_list(self) -> None:
-        expected = DataLoggerListResult(total_loggers=1, loggers=[], has_more=False)
-        with _patch_svc("list_data_loggers", return_value=expected):
-            from controldesk_mcp.tools.measurement.management import data_logger_manage
-
-            result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.list))
 
         assert isinstance(result, DataLoggerListResult)
+        assert service.await_args.args[0].platform_name == "MABX3"
 
     @pytest.mark.asyncio
-    async def test_remove(self) -> None:
-        expected = DataLoggerRemoveResult(removed=True, logger_name="CAN_Logger", timestamp_utc=_TS)
-        with _patch_svc("remove_data_logger", return_value=expected):
+    async def test_create_routes_to_create(self) -> None:
+        logger = {"platform_name": "MABX3", "logger_name": "DL1", "guid": "g", "is_active": False, "is_known": True}
+        expected = DataLoggerCreateResult(created=True, logger=logger, timestamp_utc=_TS)
+        with _patch_svc("create_data_logger", return_value=expected) as service:
             from controldesk_mcp.tools.measurement.management import data_logger_manage
 
             result = await data_logger_manage(
-                DataLoggerManageInput(
-                    action=DataLoggerManageAction.remove,
-                    logger_name="CAN_Logger",
-                )
+                DataLoggerManageInput(action=DataLoggerManageAction.create, platform_name="MABX3", logger_name="DL1")
             )
 
-        assert isinstance(result, DataLoggerRemoveResult)
-        assert result["removed"] is True
+        assert result is expected
+        assert service.await_args.args[0].logger_name == "DL1"
 
     @pytest.mark.asyncio
-    async def test_remove_missing_logger_name(self) -> None:
-        from controldesk_mcp.tools.measurement.management import data_logger_manage
+    @pytest.mark.parametrize("action", ["activate", "deactivate", "start", "stop", "remove"])
+    async def test_lifecycle_actions_route_with_action_name(self, action: str) -> None:
+        expected = DataLoggerActionResult(action=action, platform_name="MABX3", logger_name="DL1", timestamp_utc=_TS)
+        with _patch_svc("run_data_logger_action", return_value=expected) as service:
+            from controldesk_mcp.tools.measurement.management import data_logger_manage
 
-        result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.remove))
+            result = await data_logger_manage(
+                DataLoggerManageInput(action=action, platform_name="MABX3", logger_name="DL1")
+            )
+
+        assert result is expected
+        assert service.await_args.args[1] == action
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("missing", ["platform_name", "logger_name"])
+    async def test_missing_target_is_rejected_before_service(self, missing: str) -> None:
+        values = {"platform_name": "MABX3", "logger_name": "DL1"}
+        values.pop(missing)
+        with _patch_svc("run_data_logger_action", return_value=None) as service:
+            from controldesk_mcp.tools.measurement.management import data_logger_manage
+
+            result = await data_logger_manage(DataLoggerManageInput(action=DataLoggerManageAction.start, **values))
 
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
+        assert missing in result["message"]
+        service.assert_not_awaited()
+
+    def test_file_output_fields_are_rejected(self) -> None:
+        from pydantic import ValidationError
+
+        with pytest.raises(ValidationError):
+            DataLoggerManageInput(action="list", output_file_path="C:\\Logs\\x.mf4")
+        with pytest.raises(ValidationError):
+            DataLoggerManageInput(action="configure", logger_name="DL1")
 
 
 # ── Input model instantiation ─────────────────────────────────────────────────

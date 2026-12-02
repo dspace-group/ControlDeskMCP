@@ -176,14 +176,14 @@
     },
     {
       "name": "manage_data_loggers",
-      "description": "Guided workflow for creating and managing ControlDesk data loggers: create a named logger, configure its output file, start/stop logging, list all loggers, and remove when done. Data loggers capture signals to external files independently of the main measurement recording.",
+      "description": "Guided workflow for on-platform data loggers (MicroAutoBox III, MicroLabBox II, SCALEXIO DS6001): list, create, activate, start/stop, and remove a logger. Data loggers record on the platform; they are neither the PC-side recorder nor a Bus Navigator bus logger and have no output-file settings.",
       "arguments": [
         {
           "name": "logger_name",
           "required": false
         },
         {
-          "name": "output_file",
+          "name": "platform_name",
           "required": false
         }
       ]

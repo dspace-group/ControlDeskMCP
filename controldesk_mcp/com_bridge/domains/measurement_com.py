@@ -7,7 +7,7 @@ Provides low-level COM interface wrappers for:
 - Trigger rules (create/remove/configure conditions)
 - Recordings (list/export/import)
 - Bookmarks (add/list/remove)
-- Data loggers (create/configure/start/stop/list/remove)
+- On-platform data loggers (list/create/activate/deactivate/start/stop/remove)
 - Rasters (add/list/remove)
 - Global settings
 
@@ -15,7 +15,6 @@ All functions run on the STA thread via com_bridge.dispatch().
 
 Key considerations:
 - _trigger_rules_cache keyed by rule_name (persistent until removed)
-- _data_loggers_cache keyed by logger_name (persistent until removed)
 """
 
 from __future__ import annotations
@@ -38,7 +37,6 @@ _log = get_logger(__name__)
 # ── Persistent COM references ─────────────────────────────────────────────────
 
 _trigger_rules_cache: dict[str, Any] = {}
-_data_loggers_cache: dict[str, Any] = {}
 
 
 def _timestamp_utc() -> str:
@@ -976,183 +974,221 @@ def list_bookmarks(app: Any, recording_index: int) -> dict[str, Any]:
         )
 
 
-# ── Tool 18: create_data_logger ───────────────────────────────────────────────
+# ── Tools 18–23: on-platform data loggers ─────────────────────────────────────
+#
+# Documented object model: MeasurementConfiguration.DataLoggingPlatforms
+# (IXaDataLoggerPlatforms) -> Item(name).DataLoggers (IXaDataLoggers) ->
+# IXaDataLogger. Loggers have no file or format properties; output is written
+# on the platform.
+
+_DATA_LOGGER_ACTIONS: dict[str, str] = {
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "start": "Start",
+    "stop": "Stop",
+    "remove": "Remove",
+}
 
 
-def create_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Create a new data logger and cache it.
+def _read_bool(value: Any) -> bool:
+    if type(value) is not bool:
+        raise ValueError("Expected a boolean data logger property")
+    return value
 
-    Returns: dict with created=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
+
+def _read_count(value: Any) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError("Invalid data logging collection count")
+    return value
+
+
+def _data_logging_platforms(app: Any) -> Any:
+    interface, method = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-        logger = data_loggers.Add(logger_name)
-        _data_loggers_cache[logger_name] = logger
-
-        return {
-            "created": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to create data logger '{logger_name}'. Logger name may already exist.")
+        interface, method = "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        config = mdm.MeasurementConfiguration
+        interface, method = "IXaMeasurementConfiguration", "DataLoggingPlatforms"
+        return config.DataLoggingPlatforms
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
 
 
-# ── Tool 19: configure_data_logger ────────────────────────────────────────────
-
-
-def configure_data_logger(
-    app: Any,
-    logger_name: str,
-    output_file_path: str,
-    file_format: str = "MF4",
-    overwrite_existing: bool = True,
-) -> dict[str, Any]:
-    """Configure a data logger's output file and format.
-
-    Returns: dict with configured=True and settings
-    Raises: BridgeOperationError on COM error
-    """
+def _logger_info(platform_name: str, logger: Any) -> dict[str, Any]:
+    interface = "IXaDataLogger"
+    method = "Name"
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
+        name = str(logger.Name)
+        method = "GUID"
+        guid = str(logger.GUID)
+        method = "IsActive"
+        is_active = _read_bool(logger.IsActive)
+        method = "IsKnown"
+        is_known = _read_bool(logger.IsKnown)
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    return {
+        "platform_name": platform_name,
+        "logger_name": name,
+        "guid": guid,
+        "is_active": is_active,
+        "is_known": is_known,
+    }
 
-        logger.OutputFile = output_file_path
-        logger.FileFormat = file_format
-        logger.OverwriteExisting = overwrite_existing
 
-        return {
-            "configured": True,
-            "logger_name": logger_name,
-            "output_file_path": output_file_path,
-            "file_format": file_format,
-            "overwrite_existing": overwrite_existing,
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to configure data logger '{logger_name}'. Logger may not exist or is currently running."
+def _resolve_data_loggers(app: Any, platform_name: str) -> Any:
+    platforms = _data_logging_platforms(app)
+    interface, method = "IXaDataLoggerPlatforms", "Contains"
+    try:
+        found = _read_bool(platforms.Contains(platform_name))
+        if found:
+            interface, method = "IXaDataLoggerPlatforms", "Item"
+            platform = platforms.Item(platform_name)
+            interface, method = "IXaDataLoggerPlatform", "DataLoggers"
+            return platform.DataLoggers
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    raise BridgePreconditionError(
+        f"No data-logging platform named '{platform_name}' exists in the active experiment.",
+        error_code="DATA_LOGGER_PLATFORM_NOT_FOUND",
+        recovery_hint=(
+            "Call action='list' to see data-logging platforms. Only MicroAutoBox III, MicroLabBox II, "
+            "and SCALEXIO DS6001 platforms support on-platform data logging."
+        ),
+    )
+
+
+def _resolve_data_logger(loggers: Any, platform_name: str, logger_name: str) -> Any:
+    interface, method = "IXaDataLoggers", "Contains"
+    try:
+        found = _read_bool(loggers.Contains(logger_name))
+        if found:
+            interface, method = "IXaDataLoggers", "Item"
+            return loggers.Item(logger_name)
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    raise BridgePreconditionError(
+        f"Platform '{platform_name}' has no data logger named '{logger_name}'.",
+        error_code="DATA_LOGGER_NOT_FOUND",
+        recovery_hint="Call action='list' with this platform_name to see its data loggers.",
+    )
+
+
+def _data_logger_outcome_unknown(action: str, platform_name: str, logger_name: str) -> BridgeOperationError:
+    return BridgeOperationError(
+        f"Data logger '{logger_name}' on '{platform_name}': {action} failed after the request was sent.",
+        error_code="DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN",
+        retryable=False,
+        recovery_hint=(
+            "The change may have taken effect. Call action='list' with this platform_name "
+            "to check the logger before retrying."
+        ),
+    )
+
+
+def list_data_loggers(app: Any, platform_name: str | None = None) -> dict[str, Any]:
+    """List on-platform data loggers for all data-logging platforms or one platform.
+
+    Returns: dict with total_platforms, total_loggers, and loggers
+    Raises: BridgeError on COM error or when the requested platform does not exist
+    """
+    loggers_list: list[dict[str, Any]] = []
+    if platform_name is not None:
+        platform_entries = [(platform_name, _resolve_data_loggers(app, platform_name))]
+    else:
+        platforms = _data_logging_platforms(app)
+        platform_entries = []
+        interface, method = "IXaDataLoggerPlatforms", "Count"
+        try:
+            for i in range(_read_count(platforms.Count)):
+                interface, method = "IXaDataLoggerPlatforms", "Item"
+                platform = platforms.Item(i)
+                interface, method = "IXaDataLoggerPlatform", "Name"
+                name = str(platform.Name)
+                interface, method = "IXaDataLoggerPlatform", "DataLoggers"
+                platform_entries.append((name, platform.DataLoggers))
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, interface, method) from exc
+
+    for name, loggers in platform_entries:
+        interface, method = "IXaDataLoggers", "Count"
+        try:
+            items = []
+            for j in range(_read_count(loggers.Count)):
+                interface, method = "IXaDataLoggers", "Item"
+                items.append(loggers.Item(j))
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, interface, method) from exc
+        loggers_list.extend(_logger_info(name, logger) for logger in items)
+
+    return {
+        "total_platforms": len(platform_entries),
+        "total_loggers": len(loggers_list),
+        "loggers": loggers_list,
+    }
+
+
+def create_data_logger(app: Any, platform_name: str, logger_name: str) -> dict[str, Any]:
+    """Create an on-platform data logger with IXaDataLoggers.Add.
+
+    Returns: dict with created=True, logger info, and timestamp_utc
+    Raises: BridgePreconditionError when the platform is missing or the name exists;
+        non-retryable BridgeOperationError when Add may have taken effect
+    """
+    loggers = _resolve_data_loggers(app, platform_name)
+    try:
+        exists = _read_bool(loggers.Contains(logger_name))
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaDataLoggers", "Contains") from exc
+    if exists:
+        raise BridgePreconditionError(
+            f"Platform '{platform_name}' already has a data logger named '{logger_name}'.",
+            error_code="DATA_LOGGER_ALREADY_EXISTS",
+            recovery_hint="Choose a different logger_name or use the existing logger.",
         )
-
-
-# ── Tool 20: start_data_logger ────────────────────────────────────────────────
-
-
-def start_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Start a data logger.
-
-    Returns: dict with started=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
-
-        logger.Start()
-
-        return {
-            "started": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to start data logger '{logger_name}'. Ensure measurement is running and the logger is configured."
-        )
+        logger = loggers.Add(logger_name)
+    except Exception as exc:
+        raise _data_logger_outcome_unknown("create", platform_name, logger_name) from exc
+    return {
+        "created": True,
+        "logger": _logger_info(platform_name, logger),
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
-# ── Tool 21: stop_data_logger ─────────────────────────────────────────────────
+def run_data_logger_action(app: Any, platform_name: str, logger_name: str, action: str) -> dict[str, Any]:
+    """Call Activate, Deactivate, Start, Stop, or Remove on a data logger.
 
-
-def stop_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Stop a running data logger and finalize its output file.
-
-    Returns: dict with stopped=True, logger_name
-    Raises: BridgeOperationError on COM error
+    Returns: dict with action, names, observed is_active (null after remove or on read
+        failure), warnings, and timestamp_utc
+    Raises: BridgePreconditionError when the platform or logger is missing;
+        non-retryable BridgeOperationError when the call may have taken effect
     """
+    com_method = _DATA_LOGGER_ACTIONS[action]
+    loggers = _resolve_data_loggers(app, platform_name)
+    logger = _resolve_data_logger(loggers, platform_name, logger_name)
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
+        getattr(logger, com_method)()
+    except Exception as exc:
+        raise _data_logger_outcome_unknown(action, platform_name, logger_name) from exc
 
-        logger.Stop()
-
-        return {
-            "stopped": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to stop data logger '{logger_name}'. Logger may not be running.")
-
-
-# ── Tool 22: list_data_loggers ────────────────────────────────────────────────
-
-
-def list_data_loggers(app: Any) -> dict[str, Any]:
-    """List all data loggers with state and configuration.
-
-    Returns: dict with total_loggers and loggers array
-    Raises: BridgeOperationError on COM error
-    """
-    try:
-        mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-
-        loggers_list = []
-        for i in range(data_loggers.Count):
-            logger = data_loggers.Item(i)
-            if logger:
-                loggers_list.append(
-                    {
-                        "logger_name": str(logger.Name),
-                        "state": str(logger.State),
-                        "output_file_path": str(logger.OutputFile),
-                        "file_format": str(logger.FileFormat),
-                    }
-                )
-
-        return {
-            "total_loggers": len(loggers_list),
-            "loggers": loggers_list,
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to list data loggers.")
-
-
-# ── Tool 23: remove_data_logger ───────────────────────────────────────────────
-
-
-def remove_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Remove a data logger from the measurement configuration.
-
-    Returns: dict with removed=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
-    try:
-        mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-        logger = data_loggers.Item(logger_name)
-        data_loggers.Remove(logger)
-
-        _data_loggers_cache.pop(logger_name, None)
-
-        return {
-            "removed": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to remove data logger '{logger_name}'. Logger may be running or not exist.")
+    warnings: list[str] = []
+    is_active: bool | None = None
+    if action != "remove":
+        try:
+            is_active = _read_bool(logger.IsActive)
+        except Exception as exc:
+            _log.warning("Data logger IsActive read failed after %s (exception_type=%s)", action, type(exc).__name__)
+            warnings.append(f"{action} was sent, but IsActive could not be read afterward.")
+    return {
+        "action": action,
+        "platform_name": platform_name,
+        "logger_name": logger_name,
+        "is_active": is_active,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 24: add_raster ───────────────────────────────────────────────────────
@@ -1348,4 +1384,3 @@ def remove_bookmark(app: Any, recording_index: int, bookmark_index: int) -> dict
 def clear_cache() -> None:
     """Clear all cached COM references. Called on shutdown."""
     _trigger_rules_cache.clear()
-    _data_loggers_cache.clear()

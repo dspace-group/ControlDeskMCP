@@ -15,18 +15,11 @@ from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
-    DataLoggerConfigureInput,
-    DataLoggerConfigureResult,
-    DataLoggerCreateInput,
+    DataLoggerActionResult,
     DataLoggerCreateResult,
     DataLoggerListInput,
     DataLoggerListResult,
-    DataLoggerRemoveInput,
-    DataLoggerRemoveResult,
-    DataLoggerStartInput,
-    DataLoggerStartResult,
-    DataLoggerStopInput,
-    DataLoggerStopResult,
+    DataLoggerTargetInput,
     MeasurementBookmarkAddInput,
     MeasurementBookmarkAddResult,
     MeasurementBookmarkListInput,
@@ -438,16 +431,30 @@ async def list_bookmarks(
         return build_envelope(exc)
 
 
-async def create_data_logger(
-    params: DataLoggerCreateInput,
-) -> DataLoggerCreateResult | ErrorEnvelope:
-    """Create a new data logger."""
+async def list_data_loggers(params: DataLoggerListInput) -> DataLoggerListResult | ErrorEnvelope:
+    """List on-platform data loggers."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        result = await com_bridge.dispatch(
+            com_bridge.domains.measurement_com.list_data_loggers,
+            app,
+            params.platform_name,
+        )
+        return DataLoggerListResult(**result)
+    except BridgeError as exc:
+        return build_envelope(exc)
+
+
+async def create_data_logger(params: DataLoggerTargetInput) -> DataLoggerCreateResult | ErrorEnvelope:
+    """Create an on-platform data logger."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(
             com_bridge.domains.measurement_com.create_data_logger,
             app,
+            params.platform_name,
             params.logger_name,
         )
         return DataLoggerCreateResult(**result)
@@ -455,85 +462,22 @@ async def create_data_logger(
         return build_envelope(exc)
 
 
-async def configure_data_logger(
-    params: DataLoggerConfigureInput,
-) -> DataLoggerConfigureResult | ErrorEnvelope:
-    """Configure a data logger's output file and format."""
+async def run_data_logger_action(
+    params: DataLoggerTargetInput,
+    action: str,
+) -> DataLoggerActionResult | ErrorEnvelope:
+    """Activate, deactivate, start, stop, or remove an on-platform data logger."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(
-            com_bridge.domains.measurement_com.configure_data_logger,
+            com_bridge.domains.measurement_com.run_data_logger_action,
             app,
+            params.platform_name,
             params.logger_name,
-            params.output_file_path,
-            params.file_format.value,
-            params.overwrite_existing,
+            action,
         )
-        return DataLoggerConfigureResult(**result)
-    except BridgeError as exc:
-        return build_envelope(exc)
-
-
-async def start_data_logger(params: DataLoggerStartInput) -> DataLoggerStartResult | ErrorEnvelope:
-    """Start a data logger."""
-    try:
-        conn = com_bridge.get_connection()
-        app = await com_bridge.dispatch(conn.get_app)
-        result = await com_bridge.dispatch(
-            com_bridge.domains.measurement_com.start_data_logger,
-            app,
-            params.logger_name,
-        )
-        return DataLoggerStartResult(**result)
-    except BridgeError as exc:
-        return build_envelope(exc)
-
-
-async def stop_data_logger(params: DataLoggerStopInput) -> DataLoggerStopResult | ErrorEnvelope:
-    """Stop a data logger."""
-    try:
-        conn = com_bridge.get_connection()
-        app = await com_bridge.dispatch(conn.get_app)
-        result = await com_bridge.dispatch(
-            com_bridge.domains.measurement_com.stop_data_logger,
-            app,
-            params.logger_name,
-        )
-        return DataLoggerStopResult(**result)
-    except BridgeError as exc:
-        return build_envelope(exc)
-
-
-async def list_data_loggers(
-    params: DataLoggerListInput,
-) -> DataLoggerListResult | ErrorEnvelope:  # noqa: ARG001
-    """List all data loggers."""
-    try:
-        conn = com_bridge.get_connection()
-        app = await com_bridge.dispatch(conn.get_app)
-        result = await com_bridge.dispatch(
-            com_bridge.domains.measurement_com.list_data_loggers,
-            app,
-        )
-        return DataLoggerListResult(**result)
-    except BridgeError as exc:
-        return build_envelope(exc)
-
-
-async def remove_data_logger(
-    params: DataLoggerRemoveInput,
-) -> DataLoggerRemoveResult | ErrorEnvelope:
-    """Remove a data logger."""
-    try:
-        conn = com_bridge.get_connection()
-        app = await com_bridge.dispatch(conn.get_app)
-        result = await com_bridge.dispatch(
-            com_bridge.domains.measurement_com.remove_data_logger,
-            app,
-            params.logger_name,
-        )
-        return DataLoggerRemoveResult(**result)
+        return DataLoggerActionResult(**result)
     except BridgeError as exc:
         return build_envelope(exc)
 

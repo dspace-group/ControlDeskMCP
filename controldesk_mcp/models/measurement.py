@@ -7,7 +7,7 @@ Domain: ControlDesk Measurement (signal management, lifecycle, trigger rules,
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -44,14 +44,6 @@ class ConditionType(str, Enum):
 
     start = "start"
     stop = "stop"
-
-
-class DataLoggerFileFormat(str, Enum):
-    """Output file format for data loggers."""
-
-    MF4 = "MF4"
-    ASC = "ASC"
-    CSV = "CSV"
 
 
 class AutoSaveFormat(str, Enum):
@@ -109,11 +101,12 @@ class RecordingManageAction(str, Enum):
 class DataLoggerManageAction(str, Enum):
     """Actions for data_logger_manage consolidated tool."""
 
+    list = "list"
     create = "create"
-    configure = "configure"
+    activate = "activate"
+    deactivate = "deactivate"
     start = "start"
     stop = "stop"
-    list = "list"
     remove = "remove"
 
 
@@ -393,61 +386,13 @@ class MeasurementBookmarkListInput(ToolInput):
     )
 
 
-class DataLoggerCreateInput(ToolInput):
-    """Input for data_logger_create."""
-
-    logger_name: str = Field(
-        description="Unique name for the data logger (e.g., 'CAN_Logger', 'HighRateLogger').",
-        examples=["CAN_Logger", "HighRateLogger"],
-    )
-
-
-class DataLoggerConfigureInput(ToolInput):
-    """Input for data_logger_configure."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to configure (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-    output_file_path: str = Field(
-        description=(
-            "Absolute file path for the output MF4 file (e.g., 'C:\\\\Logs\\\\can_log.mf4'). Directory must exist."
-        ),
-        examples=["C:\\Logs\\can_log.mf4"],
-    )
-    file_format: DataLoggerFileFormat = Field(
-        default=DataLoggerFileFormat.MF4,
-        description="File format: 'MF4' (default), 'ASC', 'CSV'.",
-        examples=["MF4", "ASC", "CSV"],
-    )
-    overwrite_existing: bool = Field(
-        default=True,
-        description="If True, overwrite existing output file. Defaults to True.",
-        examples=[True, False],
-    )
-
-
-class DataLoggerStartInput(ToolInput):
-    """Input for data_logger_start."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to start (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-
-
-class DataLoggerStopInput(ToolInput):
-    """Input for data_logger_stop."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to stop (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-
-
 class DataLoggerListInput(ToolInput):
-    """Input for data_logger_list."""
+    """Input for listing on-platform data loggers."""
 
+    platform_name: Optional[str] = Field(
+        default=None,
+        description="Data-logging platform name; omit to list all data-logging platforms.",
+    )
     limit: int = Field(
         default=200,
         ge=1,
@@ -461,13 +406,11 @@ class DataLoggerListInput(ToolInput):
     )
 
 
-class DataLoggerRemoveInput(ToolInput):
-    """Input for data_logger_remove."""
+class DataLoggerTargetInput(ToolInput):
+    """Input identifying one data logger on one data-logging platform."""
 
-    logger_name: str = Field(
-        description="Name of the data logger to remove (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
+    platform_name: str = Field(description="Data-logging platform name.")
+    logger_name: str = Field(description="Data logger name on that platform.")
 
 
 class MeasurementRasterAddInput(ToolInput):
@@ -719,46 +662,38 @@ class MeasurementBookmarkListResult(DictModelMixin, BaseModel):
     bookmarks: list[dict] = []
 
 
-class DataLoggerCreateResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    created: bool
+class DataLoggerInfo(DictModelMixin, BaseModel):
+    """Observed IXaDataLogger properties."""
+
+    platform_name: str
     logger_name: str
-    timestamp_utc: str
-
-
-class DataLoggerConfigureResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    configured: bool
-    logger_name: str
-    output_file_path: str
-    file_format: str
-    overwrite_existing: bool
-
-
-class DataLoggerStartResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    started: bool
-    logger_name: str
-    timestamp_utc: str
-
-
-class DataLoggerStopResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    stopped: bool
-    logger_name: str
-    timestamp_utc: str
+    guid: str
+    is_active: bool = Field(description="True when the logger is written to the RTA file and platform (Activate).")
+    is_known: bool = Field(description="False when the logger exists only on the platform, not in the experiment.")
 
 
 class DataLoggerListResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
+    total_platforms: int
     total_loggers: int
-    loggers: list[dict] = []
+    loggers: list[DataLoggerInfo] = []
 
 
-class DataLoggerRemoveResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    removed: bool
+class DataLoggerCreateResult(DictModelMixin, BaseModel):
+    created: bool
+    logger: DataLoggerInfo
+    timestamp_utc: str
+
+
+class DataLoggerActionResult(DictModelMixin, BaseModel):
+    action: Literal["activate", "deactivate", "start", "stop", "remove"]
+    platform_name: str
     logger_name: str
+    is_active: Optional[bool] = Field(
+        default=None,
+        description="IsActive read after the call; null after remove or when it could not be read.",
+    )
+    warnings: list[str] = []
     timestamp_utc: str
 
 
@@ -996,27 +931,18 @@ class DataLoggerManageInput(ToolInput):
     """Input for data_logger_manage consolidated tool."""
 
     action: DataLoggerManageAction = Field(
-        description="Action to perform: create, configure, start, stop, list, or remove.",
-        examples=["create", "start"],
+        description="Action to perform: list, create, activate, deactivate, start, stop, or remove.",
+        examples=["list", "start"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=("Data-logging platform name (required for every action except list; optional filter for list)."),
+        examples=["MicroAutoBox III"],
     )
     logger_name: Optional[str] = Field(
         default=None,
-        description="Data logger name (required for all except list).",
-        examples=["CAN_Logger", "HighRateLogger"],
+        description="Data logger name on the platform (required for every action except list).",
+        examples=["DataLogger1"],
     )
-    output_file_path: Optional[str] = Field(
-        default=None,
-        description="Absolute output file path (for configure).",
-        examples=["C:\\Logs\\can_log.mf4"],
-    )
-    file_format: DataLoggerFileFormat = Field(
-        default=DataLoggerFileFormat.MF4,
-        description="Output file format (for configure).",
-        examples=["MF4", "ASC", "CSV"],
-    )
-    overwrite_existing: bool = Field(
-        default=True,
-        description="Overwrite existing output file (for configure).",
-    )
-    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
-    offset: int = Field(default=0, ge=0, description="Pagination offset.")
+    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit (list only).")
+    offset: int = Field(default=0, ge=0, description="Pagination offset (list only).")
