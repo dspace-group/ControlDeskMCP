@@ -10534,7 +10534,7 @@
     },
     {
       "name": "controldesk_measurement_trigger_manage",
-      "description": "Creates or removes trigger rules and sets the main recorder's start and stop conditions. Before calling: online calibration is running (controldesk_calibration_start) and the signals in signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings (requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires rule_name; detach it from conditions first); 'condition_time_limit' — stop recording after a time limit (requires enabled, time_limit_seconds); 'condition_trigger_based' — attach a rule to the recorder start or stop condition (requires enabled, condition_type, rule_name).",
+      "description": "Creates or removes trigger rules and sets the main recorder's start and stop conditions. Before calling: online calibration is running (controldesk_calibration_start) and the signals in signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings (requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires rule_name; detach it from conditions first); 'condition_time_limit' — stop recording after a time limit (requires enabled, time_limit_seconds; returns the previous settings); 'condition_trigger_based' — attach a rule to the recorder start or stop condition (requires enabled, condition_type, rule_name). ControlDesk evaluates start and stop conditions only when the recorder is started with with_trigger=true. RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means the condition may be partially changed; inspect it before retrying.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -10704,6 +10704,26 @@
       },
       "outputSchema": {
         "$defs": {
+          "StopConditionSnapshot": {
+            "description": "Main recorder stop-condition settings observed before a change.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "condition_type": {
+                "type": "string"
+              },
+              "time_limit_seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "condition_type",
+              "time_limit_seconds"
+            ],
+            "type": "object"
+          },
           "TriggerConditionTimeLimitResult": {
             "additionalProperties": true,
             "properties": {
@@ -10718,6 +10738,18 @@
               },
               "time_limit_seconds": {
                 "type": "number"
+              },
+              "previous": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/StopConditionSnapshot"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Stop-condition settings before this change; use them to restore the recorder configuration."
               },
               "timestamp_utc": {
                 "type": "string"
@@ -14504,7 +14536,7 @@
             "properties": {
               "with_trigger": {
                 "default": false,
-                "description": "Set to True if trigger-based start/stop conditions are configured. Recording waits for the start trigger to fire. Defaults to False.",
+                "description": "Set to True to evaluate the main recorder's start and stop conditions, including trigger rules and the time-limit stop condition. With False, recording starts immediately and runs until controldesk_recorder_main_stop. Defaults to False.",
                 "examples": [
                   false,
                   true

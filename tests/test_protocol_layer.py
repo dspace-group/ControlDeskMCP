@@ -1011,6 +1011,63 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_time_limit_condition_reports_previous_settings_and_partial_writes(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    class StopCondition:
+        fail = False
+
+        def __init__(self):
+            object.__setattr__(self, "Enabled", False)
+            object.__setattr__(self, "Type", 0)
+            object.__setattr__(self, "TimeLimit", 3600.0)
+
+        def __setattr__(self, name, value):
+            if self.fail and name == "Enabled":
+                raise RuntimeError(-2147352567, "Exception occurred.")
+            object.__setattr__(self, name, value)
+
+    condition = StopCondition()
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MainRecorder=SimpleNamespace(StopCondition=condition))
+    )
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    arguments = {"params": {"action": "condition_time_limit", "enabled": True, "time_limit_seconds": 6.6}}
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        description = tools["controldesk_measurement_trigger_manage"].description
+        assert "with_trigger=true" in description
+        assert "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN" in description
+
+        success = await client.call_tool("controldesk_measurement_trigger_manage", arguments)
+        StopCondition.fail = True
+        try:
+            failure = await client.call_tool("controldesk_measurement_trigger_manage", arguments)
+        finally:
+            StopCondition.fail = False
+
+    assert success.is_error is False
+    result = json.loads(success.content[0].text)
+    assert result["previous"] == {"enabled": False, "condition_type": "TimeLimit", "time_limit_seconds": 3600.0}
+    assert (condition.Type, condition.TimeLimit, condition.Enabled) == (0, 6.6, True)
+    assert failure.is_error
+    payload = json.loads(failure.content[0].text)
+    assert payload["error_code"] == "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN"
+    assert payload["retryable"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
 
     import controldesk_mcp.server.registry  # noqa: F401

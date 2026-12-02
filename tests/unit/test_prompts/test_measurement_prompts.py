@@ -150,7 +150,11 @@ class TestConfigureMeasurementTriggers:
     def test_includes_time_limit_condition(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers
 
-        assert "condition_time_limit" in _text(configure_measurement_triggers())
+        text = _text(configure_measurement_triggers())
+        assert "condition_time_limit" in text
+        assert "time_limit_seconds" in text
+        assert "stop_after_seconds" not in text
+        assert "with_trigger=true" in text
 
     def test_includes_trigger_based_condition(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers

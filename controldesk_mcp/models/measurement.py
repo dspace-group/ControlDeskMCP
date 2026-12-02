@@ -648,12 +648,24 @@ class TriggerRuleRemoveResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class StopConditionSnapshot(BaseModel):
+    """Main recorder stop-condition settings observed before a change."""
+
+    enabled: bool
+    condition_type: str
+    time_limit_seconds: float
+
+
 class TriggerConditionTimeLimitResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     configured: bool
     condition_type: str
     enabled: bool
     time_limit_seconds: float
+    previous: Optional[StopConditionSnapshot] = Field(
+        default=None,
+        description="Stop-condition settings before this change; use them to restore the recorder configuration.",
+    )
     timestamp_utc: str
 
 

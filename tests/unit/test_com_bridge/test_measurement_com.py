@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 from controldesk_mcp.com_bridge.domains.measurement_com import (
+    configure_time_limit_condition,
     get_configuration,
     get_measurement_state,
     list_rasters,
@@ -568,3 +569,53 @@ def test_recording_signal_collection_failure_preserves_location() -> None:
     assert caught.value.hresult == 0x80029C4A
     assert caught.value.com_interface == "IXaMeasurementSignalIdentifiers"
     assert caught.value.com_method == "Count"
+
+
+class _RecordingStopCondition:
+    def __init__(self, fail_on: str | None = None) -> None:
+        object.__setattr__(self, "writes", [])
+        object.__setattr__(self, "fail_on", fail_on)
+        object.__setattr__(self, "Enabled", False)
+        object.__setattr__(self, "Type", 0)
+        object.__setattr__(self, "TimeLimit", 3600.0)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        if name == self.fail_on:
+            raise Exception(-2147352567, "Exception occurred.")
+        self.writes.append((name, value))
+        object.__setattr__(self, name, value)
+
+
+def _stop_condition_app(condition: _RecordingStopCondition) -> SimpleNamespace:
+    recorder = SimpleNamespace(StopCondition=condition)
+    return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+
+
+def test_time_limit_writes_numeric_type_and_limit_before_enabling() -> None:
+    condition = _RecordingStopCondition()
+
+    result = configure_time_limit_condition(_stop_condition_app(condition), True, 6.6)
+
+    assert condition.writes == [("Type", 0), ("TimeLimit", 6.6), ("Enabled", True)]
+    assert result["previous"] == {"enabled": False, "condition_type": "TimeLimit", "time_limit_seconds": 3600.0}
+
+
+def test_disabling_time_limit_keeps_type_and_limit() -> None:
+    condition = _RecordingStopCondition()
+    object.__setattr__(condition, "Enabled", True)
+
+    configure_time_limit_condition(_stop_condition_app(condition), False, 6.6)
+
+    assert condition.writes == [("Enabled", False)]
+    assert condition.TimeLimit == 3600.0
+
+
+def test_time_limit_partial_write_is_non_retryable_unknown_outcome() -> None:
+    condition = _RecordingStopCondition(fail_on="Enabled")
+
+    with pytest.raises(BridgeError) as caught:
+        configure_time_limit_condition(_stop_condition_app(condition), True, 6.6)
+
+    assert caught.value.error_code == "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert "3600.0" in caught.value.recovery_hint

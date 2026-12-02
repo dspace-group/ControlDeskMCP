@@ -656,34 +656,70 @@ def remove_trigger_rule(app: Any, rule_name: str) -> dict[str, Any]:
 # ── Tool 11: configure_time_limit_condition ───────────────────────────────────
 
 
+# Enums.StopConditionType in the ControlDesk automation interface.
+_STOP_CONDITION_TYPE_NAMES = {0: "TimeLimit", 1: "Trigger"}
+_STOP_CONDITION_TYPE_TIME_LIMIT = 0
+
+
+def _read_stop_condition(stop_condition: Any) -> dict[str, Any]:
+    raw_type = stop_condition.Type
+    return {
+        "enabled": bool(stop_condition.Enabled),
+        "condition_type": _STOP_CONDITION_TYPE_NAMES.get(raw_type, str(raw_type)),
+        "time_limit_seconds": float(stop_condition.TimeLimit),
+    }
+
+
 def configure_time_limit_condition(
     app: Any,
     enabled: bool,
     time_limit_seconds: float,
 ) -> dict[str, Any]:
-    """Configure time-limit stop condition on the main recorder.
+    """Configure the time-limit stop condition on the main recorder.
 
-    Returns: dict with configured=True and condition settings
-    Raises: BridgeOperationError on COM error
+    ControlDesk evaluates the condition only when the recorder is started with
+    ``WithTrigger=True``. The type and limit are written before ``Enabled`` so a
+    partially applied request never enables a stale limit.
+
+    Returns: dict with configured=True, the requested settings and the previous settings
+    Raises: BridgeOperationError on COM error; non-retryable when a write may have taken effect
     """
     try:
-        mdm = app.MeasurementDataManagement
-        recorder = mdm.MainRecorder
-        stop_condition = recorder.StopCondition
-        stop_condition.Enabled = enabled
-        if enabled:
-            stop_condition.Type = "TimeLimit"
-            stop_condition.TimeLimit = time_limit_seconds
+        stop_condition = app.MeasurementDataManagement.MainRecorder.StopCondition
+        previous = _read_stop_condition(stop_condition)
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaStopCondition", method="")
+        raise BridgeOperationError(
+            f"Failed to read the main recorder stop condition: {mapped}",
+            hresult=mapped.hresult,
+        ) from exc
 
-        return {
-            "configured": True,
-            "condition_type": "TimeLimit",
-            "enabled": enabled,
-            "time_limit_seconds": time_limit_seconds,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to configure time-limit stop condition. Ensure recording is stopped.")
+    try:
+        if enabled:
+            stop_condition.Type = _STOP_CONDITION_TYPE_TIME_LIMIT
+            stop_condition.TimeLimit = time_limit_seconds
+        stop_condition.Enabled = enabled
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaStopCondition", method="")
+        raise BridgeOperationError(
+            f"Time-limit stop condition was only partially configured: {mapped}",
+            error_code="RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN",
+            recovery_hint=(
+                "The stop condition may have changed. Ensure the recorder is idle, inspect the "
+                f"stop condition, and restore the previous settings if needed: {previous}."
+            ),
+            retryable=False,
+            hresult=mapped.hresult,
+        ) from exc
+
+    return {
+        "configured": True,
+        "condition_type": "TimeLimit",
+        "enabled": enabled,
+        "time_limit_seconds": time_limit_seconds,
+        "previous": previous,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 12: configure_trigger_based_condition ────────────────────────────────

@@ -380,8 +380,11 @@ async def measurement_raster_manage(
         "signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings "
         "(requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires "
         "rule_name; detach it from conditions first); 'condition_time_limit' — stop recording after a "
-        "time limit (requires enabled, time_limit_seconds); 'condition_trigger_based' — attach a rule to "
-        "the recorder start or stop condition (requires enabled, condition_type, rule_name)."
+        "time limit (requires enabled, time_limit_seconds; returns the previous settings); "
+        "'condition_trigger_based' — attach a rule to the recorder start or stop condition (requires "
+        "enabled, condition_type, rule_name). ControlDesk evaluates start and stop conditions only when "
+        "the recorder is started with with_trigger=true. RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means "
+        "the condition may be partially changed; inspect it before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.TRIGGERS),

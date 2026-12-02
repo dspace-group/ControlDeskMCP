@@ -138,8 +138,9 @@ class RecorderMainStartInput(ToolInput):
     with_trigger: bool = Field(
         default=False,
         description=(
-            "Set to True if trigger-based start/stop conditions are configured. "
-            "Recording waits for the start trigger to fire. Defaults to False."
+            "Set to True to evaluate the main recorder's start and stop conditions, including "
+            "trigger rules and the time-limit stop condition. With False, recording starts "
+            "immediately and runs until controldesk_recorder_main_stop. Defaults to False."
         ),
         examples=[False, True],
     )

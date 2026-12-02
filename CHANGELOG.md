@@ -194,6 +194,12 @@ What changes for you when you update from 0.1.0:
   collection and converts sampling periods from seconds to milliseconds.
   Rasters without a fixed positive sampling period report a null interval;
   enumeration failures retain their COM member and HRESULT diagnostics.
+- The time-limit stop condition writes the documented numeric
+  `StopConditionType`, sets the limit before enabling it, and returns the
+  previous settings. A partial write returns the non-retryable
+  `RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN`. Tool and prompt guidance now
+  state that conditions apply only when the recorder starts with
+  `with_trigger=true`.
 - Platform, measurement, online and proposed calibration, recorder, and bus
   logger, monitor, and replay lifecycle actions check the current state
   first. They report explicit no-ops and return non-retryable errors when the
