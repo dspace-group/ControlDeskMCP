@@ -10281,7 +10281,7 @@
     },
     {
       "name": "controldesk_measurement_start",
-      "description": "Starts the online measurement on all devices of the active experiment, then reads back the global state. Before calling: the signal list has at least one signal, and every platform in the active experiment reports Connected (controldesk_platform_query with action='get_connection_state'); otherwise Start is not called and the error names the failed check. ControlDesk may also start online calibration and ask to synchronize memory; this tool cannot answer that dialog, so check controldesk_calibration_query with action='get_state' afterwards. Returns the observed platform list, or null if their states could not be verified. Not idempotent: a running or unknown state blocks a repeat start, so check controldesk_measurement_query with action='get_state' before retrying. dry_run=true runs the same checks without starting.",
+      "description": "Starts the online measurement on all devices of the active experiment, then reads back the global state. Before calling: the signal list has at least one signal, and every platform in the active experiment reports Connected (controldesk_platform_query with action='get_connection_state'); otherwise Start is not called and the error names the failed check. ControlDesk also starts online calibration if it is not already running and may ask to synchronize memory; this tool cannot answer that dialog. controldesk_measurement_stop does not stop calibration; call controldesk_calibration_stop afterwards if this workflow started it. Returns the observed platform list, or null if unverified. Not idempotent: a running or unknown state blocks a repeat start, so check controldesk_measurement_query with action='get_state' before retrying. dry_run=true runs the same checks without starting.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -10418,7 +10418,7 @@
     },
     {
       "name": "controldesk_measurement_stop",
-      "description": "Stops the online measurement on all devices, then reads back the global state. Stop and check recorders first (controldesk_recorder_main_stop) so final data is written: stopping measurement in the ControlDesk UI also stops a running recording, and the effect of this COM call on recorders is unverified. Online calibration may stay started; check controldesk_calibration_query with action='get_state'. Not idempotent: a stopped or unknown state blocks a repeat stop, so check controldesk_measurement_query with action='get_state' before retrying. dry_run=true reports whether measurement is running without stopping it.",
+      "description": "Stops the online measurement on all devices, then reads back the global state. Stop and check recorders first (controldesk_recorder_main_stop) so final data is written: stopping measurement in the ControlDesk UI also stops a running recording, and the effect of this COM call on recorders is unverified. Online calibration stays started after measurement stops; call controldesk_calibration_stop separately if required. Not idempotent: a stopped or unknown state blocks a repeat stop, so check controldesk_measurement_query with action='get_state' before retrying. dry_run=true reports whether measurement is running without stopping it.",
       "inputSchema": {
         "type": "object",
         "$defs": {

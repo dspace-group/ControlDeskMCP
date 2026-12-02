@@ -111,6 +111,10 @@ What changes for you when you update from 0.1.0:
   recorder was `Running` before the stop, so files from an earlier cycle are
   no longer attributed to this stop. It and the recorder `get_state` query
   also report `elapsed_time_s` from `MainRecorder.ElapsedTime`.
+- `controldesk_measurement_start` and `controldesk_measurement_stop`
+  descriptions state the documented calibration behavior: starting measurement
+  starts online calibration if needed, and stopping measurement leaves it
+  running, so callers must use `controldesk_calibration_stop`.
 - Tool descriptions follow one template: a specific first sentence, the
   sibling tool to use instead, preconditions, actions with their required
   fields, and safety notes. Tools are named in full ("`controldesk_x` with

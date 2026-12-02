@@ -1068,6 +1068,24 @@ async def test_time_limit_condition_reports_previous_settings_and_partial_writes
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_measurement_lifecycle_descriptions_state_calibration_ownership(mode):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    start = tools["controldesk_measurement_start"].description
+    stop = tools["controldesk_measurement_stop"].description
+    assert "starts online calibration if it is not already running" in start
+    assert "calibration_stop" in start
+    assert "In one 2026-B" not in start
+    assert "Online calibration stays started after measurement stops" in stop
+    assert "calibration_stop" in stop
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
 
     import controldesk_mcp.server.registry  # noqa: F401
