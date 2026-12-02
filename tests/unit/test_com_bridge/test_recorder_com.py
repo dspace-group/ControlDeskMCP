@@ -368,7 +368,10 @@ def test_failed_recorder_mutation_is_not_retried(operation: str) -> None:
 
     action.assert_called_once()
     assert caught.value.retryable is False
-    assert "may have taken effect" in caught.value.recovery_hint
+    if operation == "start":
+        assert caught.value.error_code == "RECORDER_START_REFUSED"
+    else:
+        assert "may have taken effect" in caught.value.recovery_hint
 
 
 @pytest.mark.parametrize("operation", ["start", "stop", "trigger", "add", "remove", "export", "import"])
@@ -550,7 +553,12 @@ def test_recorder_lifecycle_never_retries_a_failed_mutation(operation: str, stat
         "trigger": (lambda: invoke_trigger(app), recorder.InvokeTrigger),
     }
     action, method = actions[operation]
-    method.side_effect = BridgeConnectionError("Connection lost after request")
+
+    def fail(*_args: object) -> None:
+        recorder.State = 1  # the request may have reached ControlDesk before the connection dropped
+        raise BridgeConnectionError("Connection lost after request")
+
+    method.side_effect = fail
 
     with pytest.raises(BridgeError) as caught:
         action()
@@ -559,6 +567,46 @@ def test_recorder_lifecycle_never_retries_a_failed_mutation(operation: str, stat
     assert caught.value.retryable is False
     assert "may have" in caught.value.recovery_hint
     method.assert_called_once()
+
+
+def test_start_refusal_is_definite_when_recorder_stays_idling() -> None:
+    recorder = _recorder()
+    recorder.State = 0
+    recorder.Start.side_effect = Exception(
+        -2147352567,
+        "Exception occurred.",
+        (
+            0,
+            "ControlDesk",
+            "The files already exist. Use the OverwriteExisting option to overwrite these files.",
+            None,
+            0,
+            0,
+        ),
+        None,
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        start_recorder(_app_with_recorder(recorder), False, False)
+
+    assert caught.value.error_code == "RECORDER_START_REFUSED"
+    assert caught.value.retryable is False
+    assert "already exist" in str(caught.value)
+    assert "overwrite_existing=True" in caught.value.recovery_hint
+    assert caught.value.com_method == "Start"
+    recorder.Start.assert_called_once_with(False, False)
+
+
+def test_start_failure_stays_unknown_when_state_cannot_be_read() -> None:
+    recorder = MagicMock(spec_set=["State", "Start"])
+    setattr(type(recorder), "State", PropertyMock(side_effect=[0, Exception(-2147312566, "Type library")]))
+    recorder.Start.side_effect = BridgeConnectionError("Connection lost after request")
+
+    with pytest.raises(BridgeError) as caught:
+        start_recorder(_app_with_recorder(recorder), False, False)
+
+    assert caught.value.error_code == "RECORDER_OPERATION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
 
 
 @pytest.mark.parametrize("post_state", [3, Exception(-2147312566, "Type library cannot be loaded")])

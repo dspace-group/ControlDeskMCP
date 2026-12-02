@@ -211,6 +211,12 @@ What changes for you when you update from 0.1.0:
   (`controldesk_platform_query` instead of `platform_query(...)`), and the
   "not connected" error points to `controldesk_app_start_or_attach` instead
   of `connect()`, which is not a tool.
+- `controldesk_recorder_main_start` now reports a definite, non-retryable
+  `RECORDER_START_REFUSED` when ControlDesk rejects the start and the recorder
+  is still Idling (for example, an existing output file with
+  `overwrite_existing=False`). Previously this returned
+  `RECORDER_OPERATION_OUTCOME_UNKNOWN`, which is still used when the state
+  after the failure cannot be confirmed.
 - `controldesk_app_start_or_attach` with `attach_only=True` and no
   `controldesk_version` now attaches to the running ControlDesk instance. The
   configured `CONTROLDESK_VERSION` is preferred when it is running; otherwise

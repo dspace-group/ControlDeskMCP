@@ -1271,6 +1271,43 @@ async def test_recorder_config_can_be_read_and_restored(mode, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_start_refusal_is_a_definite_error(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    excepinfo = (0, "ControlDesk", "rec1_003.mf4 already exists. Use the OverwriteExisting option.", None, 0, 0)
+    recorder = SimpleNamespace(
+        State=0, Start=Mock(side_effect=Exception(-2147352567, "Exception occurred.", excepinfo))
+    )
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        response = await client.call_tool("controldesk_recorder_main_start", {"params": {"overwrite_existing": False}})
+
+    assert "RECORDER_START_REFUSED" in tools["controldesk_recorder_main_start"].description
+    assert response.is_error
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "RECORDER_START_REFUSED"
+    assert payload["retryable"] is False
+    assert payload["com_method"] == "Start"
+    assert "already exists" in payload["message"]
+    assert "still Idling" in payload["recovery_hint"]
+    recorder.Start.assert_called_once_with(False, False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_bus_logger_query_reports_write_settings(mode, monkeypatch):
     from types import SimpleNamespace
 

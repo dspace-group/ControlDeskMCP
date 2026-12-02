@@ -110,6 +110,28 @@ def _mutation_error(operation: str, exc: Exception) -> BridgeOperationError:
     )
 
 
+def _start_error(recorder: Any, exc: Exception) -> BridgeOperationError:
+    """Classify a failed Start: definite refusal if the recorder is still Idling, otherwise unknown."""
+    try:
+        state = _read_recording_state(recorder)
+    except Exception:
+        state = None
+    if state != "Idling":
+        return _mutation_error("start", exc)
+    return _sanitized_error(
+        "Recorder did not start",
+        exc,
+        "Start",
+        error_code="RECORDER_START_REFUSED",
+        recovery_hint=(
+            "The recorder is still Idling, so nothing was recorded. Resolve the cause in the message first; "
+            "for an existing output file, change the base filename, enable automatic naming, or pass "
+            "overwrite_existing=True."
+        ),
+        retryable=False,
+    )
+
+
 def _read_last_recorded_files(recorder: Any) -> list[str]:
     recorded_files = recorder.LastRecordedFiles
     if recorded_files is None or isinstance(recorded_files, (str, bytes)):
@@ -424,7 +446,7 @@ def start_recorder(
     try:
         recorder.Start(with_trigger, overwrite_existing)
     except Exception as exc:
-        raise _mutation_error("start", exc) from exc
+        raise _start_error(recorder, exc) from exc
 
     warnings = []
     base_filename = None
