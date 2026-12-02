@@ -59,8 +59,10 @@ class AppStartOrAttachInput(ToolInput):
     attach_only: bool = Field(
         default=False,
         description=(
-            "If True, only attach to the requested or configured running instance; never launch or quit ControlDesk. "
-            "Cannot be combined with force_version_switch=True. Set make_visible=False to leave the window unchanged."
+            "If True, only attach to a running instance; never launch or quit ControlDesk. Without "
+            "controldesk_version, attaches to the configured version if it is running, otherwise to the newest "
+            "running version (with a warning). Cannot be combined with force_version_switch=True. "
+            "Set make_visible=False to leave the window unchanged."
         ),
         examples=[True, False],
     )

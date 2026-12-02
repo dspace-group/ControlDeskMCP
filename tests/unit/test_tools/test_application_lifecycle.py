@@ -481,6 +481,9 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
     with (
         patch.dict(sys.modules, {"win32com": package, "win32com.client": client_module}),
         patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+        patch.object(
+            application_com, "registered_versioned_prog_ids", return_value=["ControlDeskNG.Application.2026-B"]
+        ),
     ):
         async with Client(mcp, mode="legacy") as mcp_client:
             result = await mcp_client.call_tool(
@@ -491,7 +494,7 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     text = result.content[0].text
     payload = json.loads(text)
-    get_active.assert_called_once_with("ControlDeskNG.Application.2026-B")
+    assert {c.args for c in get_active.call_args_list} == {("ControlDeskNG.Application.2026-B",)}
     launch.assert_not_called()
     if running_object_available:
         assert not result.is_error
@@ -502,6 +505,94 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
         assert payload["error_code"] == "COM_ACTIVE_OBJECT_UNAVAILABLE"
         assert payload["com_method"] == "GetActiveObject"
         assert payload["retryable"] is False
+        assert "No instance was launched" in payload["recovery_hint"]
+
+
+def _fake_win32com(running: dict[str, object]) -> tuple[ModuleType, ModuleType, MagicMock, MagicMock]:
+    def get_active(prog_id: str) -> object:
+        if prog_id in running:
+            return running[prog_id]
+        raise Exception(-2147221021, "Object unavailable")
+
+    get_active_mock = MagicMock(side_effect=get_active)
+    launch = MagicMock(side_effect=AssertionError("Attach-only must not launch ControlDesk"))
+    client_module = ModuleType("win32com.client")
+    setattr(client_module, "GetActiveObject", get_active_mock)
+    setattr(client_module, "Dispatch", launch)
+    package = ModuleType("win32com")
+    setattr(package, "client", client_module)
+    return package, client_module, get_active_mock, launch
+
+
+_PROG_IDS = ["ControlDeskNG.Application.2026-B", "ControlDeskNG.Application.2026-A"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_attach_only_without_version_attaches_to_running_instance(mode: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    app = SimpleNamespace(Version="26.2", MainWindow=SimpleNamespace(Visible=True, State=1))
+    package, client_module, get_active, launch = _fake_win32com({_PROG_IDS[0]: app})
+
+    with (
+        patch.dict(sys.modules, {"win32com": package, "win32com.client": client_module}),
+        patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+        patch.object(application_com, "registered_versioned_prog_ids", return_value=_PROG_IDS),
+        patch(
+            "controldesk_mcp.services.application_service.get_settings",
+            return_value=_default_cfg(controldesk_version="2026-A"),
+        ),
+    ):
+        async with Client(mcp, mode=mode) as mcp_client:
+            result = await mcp_client.call_tool(
+                "controldesk_app_start_or_attach", {"params": {"attach_only": True, "make_visible": False}}
+            )
+
+    assert not result.is_error
+    assert isinstance(result.content[0], TextContent)
+    payload = json.loads(result.content[0].text)
+    launch.assert_not_called()
+    assert payload["action"] == "attached" and payload["controldesk_version"] == "26.2"
+    assert get_active.call_args_list[-1].args == (_PROG_IDS[0],)
+    assert any("CONTROLDESK_VERSION 2026-A is not running" in warning for warning in payload["warnings"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("arguments", "running", "expected_hint"),
+    [
+        ({"controldesk_version": "2026-A"}, [_PROG_IDS[0]], "controldesk_version='2026-B'"),
+        ({}, [], "Start ControlDesk"),
+    ],
+)
+async def test_attach_only_failure_names_running_versions(
+    arguments: dict[str, str], running: list[str], expected_hint: str
+) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    app = SimpleNamespace(Version="26.2", MainWindow=SimpleNamespace(Visible=True, State=1))
+    package, client_module, _, launch = _fake_win32com(dict.fromkeys(running, app))
+
+    with (
+        patch.dict(sys.modules, {"win32com": package, "win32com.client": client_module}),
+        patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+        patch.object(application_com, "registered_versioned_prog_ids", return_value=_PROG_IDS),
+        patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
+    ):
+        async with Client(mcp, mode="legacy") as mcp_client:
+            result = await mcp_client.call_tool(
+                "controldesk_app_start_or_attach",
+                {"params": {**arguments, "attach_only": True, "make_visible": False}},
+            )
+
+    assert result.is_error
+    assert isinstance(result.content[0], TextContent)
+    payload = json.loads(result.content[0].text)
+    launch.assert_not_called()
+    assert payload["error_code"] == "COM_ACTIVE_OBJECT_UNAVAILABLE" and payload["retryable"] is False
+    assert expected_hint in payload["recovery_hint"]
+    assert "No instance was launched" in payload["recovery_hint"]
 
 
 # ── app_window_manage: set_visible ────────────────────────────────────────────

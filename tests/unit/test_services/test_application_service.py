@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import controldesk_mcp.com_bridge as bridge
+from controldesk_mcp.com_bridge.domains import application_com
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
@@ -313,7 +314,7 @@ class TestDryRunStartOrAttach:
             patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=connected_version),
-            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock) as dispatch,
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=["2026-B"]) as dispatch,
             patch("controldesk_mcp.services.project_service.project_get_info", new_callable=AsyncMock) as project_info,
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -324,11 +325,43 @@ class TestDryRunStartOrAttach:
         assert result["would_execute"] is (not connected_version)
         if connected_version:
             assert "cannot quit or switch" in result["message"]
+            dispatch.assert_not_awaited()
         else:
             assert "without launching or quitting" in result["message"]
-            assert result["current_state"]["running_version"] is None
-        dispatch.assert_not_awaited()
+            assert result["current_state"]["running_version"] == "2026-B"
+            assert result["current_state"]["running_versions"] == ["2026-B"]
+            dispatch.assert_awaited_once_with(application_com.get_running_versions)
         project_info.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("explicit", "running", "target", "would_execute"),
+        [
+            ("", ["2026-B"], "2026-B", True),
+            ("", [], "2026-A", False),
+            ("2026-A", ["2026-B"], "2026-A", False),
+        ],
+    )
+    async def test_attach_only_preview_resolves_running_version(
+        self, explicit: str, running: list[str], target: str, would_execute: bool
+    ) -> None:
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+        params = AppStartOrAttachInput(controldesk_version=explicit, attach_only=True, make_visible=False, dry_run=True)
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=running),
+        ):
+            mock_cfg.return_value.controldesk_version = "2026-A"
+            result = await dry_run_start_or_attach(params)
+
+        assert result["target"] == target
+        assert result["would_execute"] is would_execute
+        assert result["current_state"]["running_versions"] == running
+        if not would_execute:
+            assert "would fail without launching" in result["message"]
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("force_version_switch", [False, True])

@@ -36,8 +36,8 @@ _INT_TO_WINDOW_STATE: dict[int, str] = {v: k for k, v in _WINDOW_STATE_TO_INT.it
 _STATE_INT_MAXIMIZED: int = 2
 
 
-def get_running_version() -> str:
-    """Return the newest registered ControlDesk version currently in the COM ROT.
+def get_running_versions() -> list[str]:
+    """Return every registered ControlDesk version currently in the COM ROT, newest first.
 
     This performs read-only ``GetActiveObject`` lookups and never dispatches a
     COM server, so it is safe to use when the bridge itself is disconnected.
@@ -47,6 +47,7 @@ def get_running_version() -> str:
     except ImportError as exc:
         raise BridgeOperationError("pywin32 is required to detect running ControlDesk instances.") from exc
 
+    running: list[str] = []
     for prog_id in registered_versioned_prog_ids():
         try:
             win32com.client.GetActiveObject(prog_id)
@@ -56,9 +57,14 @@ def get_running_version() -> str:
             if hresult == 0x800401E3:  # MK_E_UNAVAILABLE: no running object registered
                 continue
             raise map_com_error(exc, interface="IApplication", method="GetActiveObject") from exc
-        return prog_id.rsplit(".", maxsplit=1)[-1].upper()
+        running.append(prog_id.rsplit(".", maxsplit=1)[-1].upper())
+    return running
 
-    return ""
+
+def get_running_version() -> str:
+    """Return the newest registered ControlDesk version currently running, or an empty string."""
+    running = get_running_versions()
+    return running[0] if running else ""
 
 
 def get_version(app: Any) -> str:

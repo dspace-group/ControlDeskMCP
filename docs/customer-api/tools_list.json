@@ -192,7 +192,7 @@
     },
     {
       "name": "controldesk_app_start_or_attach",
-      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true never launches or quits ControlDesk (not combinable with force_version_switch). WARNING: force_version_switch=true quits a connected instance of another version, discarding unsaved work, before starting the requested one. Without it, a detected instance is not quit, but starting another version may still affect it. Behaviour depends on COM registration and other running versions. make_visible=false leaves the window as it is. Returns the observed window visibility and state, or null with warnings. dry_run=true previews the action without launching or quitting.",
+      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true never launches or quits ControlDesk (not combinable with force_version_switch); without controldesk_version it attaches to the running instance, preferring the configured version. WARNING: force_version_switch=true quits a connected instance of another version, discarding unsaved work, before starting the requested one. Without it, a detected instance is not quit, but starting another version may still affect it. Behaviour depends on COM registration and other running versions. make_visible=false leaves the window as it is. Returns the observed window visibility and state, or null with warnings. dry_run=true previews the action without launching or quitting.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -212,7 +212,7 @@
               },
               "attach_only": {
                 "default": false,
-                "description": "If True, only attach to the requested or configured running instance; never launch or quit ControlDesk. Cannot be combined with force_version_switch=True. Set make_visible=False to leave the window unchanged.",
+                "description": "If True, only attach to a running instance; never launch or quit ControlDesk. Without controldesk_version, attaches to the configured version if it is running, otherwise to the newest running version (with a warning). Cannot be combined with force_version_switch=True. Set make_visible=False to leave the window unchanged.",
                 "examples": [
                   true,
                   false

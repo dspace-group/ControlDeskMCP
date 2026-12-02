@@ -211,6 +211,13 @@ What changes for you when you update from 0.1.0:
   (`controldesk_platform_query` instead of `platform_query(...)`), and the
   "not connected" error points to `controldesk_app_start_or_attach` instead
   of `connect()`, which is not a tool.
+- `controldesk_app_start_or_attach` with `attach_only=True` and no
+  `controldesk_version` now attaches to the running ControlDesk instance. The
+  configured `CONTROLDESK_VERSION` is preferred when it is running; otherwise
+  the newest running version is used and a warning names the skipped
+  configured version. When the requested version is not running, the error's
+  recovery hint lists the running versions, and the dry-run preview reports
+  `running_versions` and whether the attach would succeed.
 - MCP initialization and modern discovery now advertise the configured server
   version consistently with the server-info resource.
 - Unknown tool names now return a JSON-RPC invalid-parameters error instead of

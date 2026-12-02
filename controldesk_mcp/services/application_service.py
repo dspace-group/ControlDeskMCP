@@ -11,7 +11,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeNotInstalledError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import (
+    BridgeConnectionError,
+    BridgeError,
+    BridgeNotInstalledError,
+    BridgePreconditionError,
+)
 from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
@@ -122,16 +127,70 @@ def _collect_log_files(log_folders: list[Path]) -> tuple[list[Path], list[dict[s
     return existing_folders, rows
 
 
+def _attach_only_target(configured: str, running: list[str]) -> tuple[str, str | None]:
+    """Pick the running version to attach to when no version was passed explicitly.
+
+    The configured version wins when it is running; otherwise the newest running
+    version is used and a warning names the configured version that was skipped.
+    """
+    if configured and configured.upper() in running:
+        return configured.upper(), None
+    if not running:
+        return configured, None
+    warning = (
+        f"Configured CONTROLDESK_VERSION {configured} is not running; attached to the running "
+        f"ControlDesk {running[0]} instead."
+        if configured
+        else None
+    )
+    return running[0], warning
+
+
+def _no_running_instance_error(requested: str, running: list[str]) -> BridgeConnectionError:
+    if running:
+        message = f"ControlDesk {requested} is not running. Running version(s): {', '.join(running)}."
+        hint = (
+            f"Retry with controldesk_version='{running[0]}', or omit controldesk_version to attach to a running "
+            "instance. No instance was launched."
+        )
+    else:
+        message = "No running ControlDesk instance was found among the registered versions."
+        hint = "Start ControlDesk, then retry with attach_only=True. No instance was launched."
+    error = BridgeConnectionError(
+        message, error_code="COM_ACTIVE_OBJECT_UNAVAILABLE", retryable=False, recovery_hint=hint
+    )
+    error.com_interface, error.com_method = "IApplication", "GetActiveObject"
+    return error
+
+
+async def _running_versions_or_empty() -> list[str]:
+    try:
+        return await com_bridge.dispatch(com_bridge.domains.application_com.get_running_versions)
+    except BridgeError:
+        return []
+
+
 async def start_or_attach(
     params: AppStartOrAttachInput,
 ) -> AppVersionConfirmationRequired | AppStartOrAttachResult | ErrorEnvelope:
     """Launch or attach to a ControlDesk instance."""
     cfg = get_settings()
     version = params.controldesk_version or cfg.controldesk_version
+    attach_warning: str | None = None
     try:
         _validate_attach_only(params)
         if version:
             version = com_bridge.normalize_user_version(version)
+
+        if params.attach_only and not params.controldesk_version:
+            connected_version = com_bridge.get_connected_version()
+            if connected_version:
+                version = connected_version
+            else:
+                running = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_versions)
+                if not running:
+                    raise _no_running_instance_error(version, running)
+                version, attach_warning = _attach_only_target(version, running)
 
         if version:
             if not com_bridge.is_version_installed(version):
@@ -173,9 +232,14 @@ async def start_or_attach(
                 await com_bridge.dispatch(com_bridge.domains.application_com.quit_application, app)
                 await com_bridge.disconnect_for_switch()
 
-        is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
+        try:
+            is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
+        except BridgeError as exc:
+            if params.attach_only and exc.error_code == "COM_ACTIVE_OBJECT_UNAVAILABLE" and version:
+                raise _no_running_instance_error(version, await _running_versions_or_empty()) from exc
+            raise
         launched_at: str | None = _now_utc() if is_new else None
-        warnings: list[str] = []
+        warnings: list[str] = [attach_warning] if attach_warning else []
         app = None
         cd_version: str | None = None
         window_visible: bool | None = None
@@ -274,11 +338,17 @@ async def dry_run_start_or_attach(
 
         connected_version = com_bridge.get_connected_version()
         running_version: str | None = connected_version
+        running_versions: list[str] | None = None
         if not connected_version:
             if params.attach_only:
-                running_version = None
+                running_versions = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_versions)
+                running_version = running_versions[0] if running_versions else None
+                if not params.controldesk_version:
+                    version, _ = _attach_only_target(version, running_versions)
             else:
                 running_version = await com_bridge.dispatch(com_bridge.domains.application_com.get_running_version)
+        elif params.attach_only and not params.controldesk_version:
+            version = connected_version
         version_switch_required = bool(version and connected_version and connected_version.upper() != version.upper())
 
         current_state: dict[str, object] = {
@@ -291,8 +361,13 @@ async def dry_run_start_or_attach(
             "make_visible": params.make_visible,
             "initial_window_state": params.initial_window_state.value,
         }
+        if running_versions is not None:
+            current_state["running_versions"] = running_versions
 
         if params.attach_only:
+            target_not_running = running_versions is not None and (
+                not running_versions or (bool(version) and version.upper() not in running_versions)
+            )
             if version_switch_required:
                 message = (
                     f"The MCP server is connected to ControlDesk {connected_version}, not {version}. "
@@ -301,19 +376,24 @@ async def dry_run_start_or_attach(
                 )
             elif connected_version:
                 message = f"ControlDesk {connected_version} is already connected; no launch or quit would be attempted."
-            else:
-                target = f"ControlDesk {version}" if version else "the auto-detected installed version"
+            elif target_not_running:
                 message = (
-                    f"Attach-only would attempt to attach to {target} without launching or quitting ControlDesk. "
-                    "The requested instance's availability will be checked when the operation runs."
+                    f"ControlDesk {version} is not running (running: {', '.join(running_versions)}); "
+                    if running_versions
+                    else "No running ControlDesk instance was detected; "
+                ) + "attach-only would fail without launching or quitting anything."
+            else:
+                message = (
+                    f"Attach-only would attach to the running ControlDesk {version} without launching or quitting it."
                 )
-            if not version_switch_required and params.make_visible:
+            would_execute = not version_switch_required and not target_not_running
+            if would_execute and params.make_visible:
                 message += " The window may be made visible."
             return DryRunPreviewResult(
                 tool="controldesk_app_start_or_attach",
                 action="start_or_attach",
                 target=version or running_version or "ControlDesk",
-                would_execute=not version_switch_required,
+                would_execute=would_execute,
                 current_state=current_state,
                 message=message,
             )

@@ -10,6 +10,7 @@ import pytest
 
 from controldesk_mcp.com_bridge.domains.application_com import (
     get_running_version,
+    get_running_versions,
     get_version,
     get_window_state,
     get_window_visible,
@@ -46,6 +47,27 @@ class TestGetRunningVersion:
             ),
         ):
             assert get_running_version() == "2026-A"
+
+    def test_lists_every_running_instance_in_registration_order(self) -> None:
+        client = ModuleType("win32com.client")
+
+        def get_active_object(prog_id: str) -> object:
+            if prog_id.endswith("2025-B"):
+                raise Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+            return object()
+
+        client.GetActiveObject = get_active_object  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        prog_ids = [f"ControlDeskNG.Application.{v}" for v in ("2026-B", "2026-A", "2025-B")]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=prog_ids,
+            ),
+        ):
+            assert get_running_versions() == ["2026-B", "2026-A"]
 
     def test_returns_empty_when_no_registered_instance_is_running(self) -> None:
         client = ModuleType("win32com.client")

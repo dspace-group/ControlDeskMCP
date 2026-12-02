@@ -69,7 +69,9 @@ def _to_dict(data):
     description=(
         "Connects this server to ControlDesk: attaches to a running instance of the requested or "
         "configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true "
-        "never launches or quits ControlDesk (not combinable with force_version_switch). WARNING: "
+        "never launches or quits ControlDesk (not combinable with force_version_switch); without "
+        "controldesk_version it attaches to the running instance, preferring the configured "
+        "version. WARNING: "
         "force_version_switch=true quits a connected instance of another version, discarding unsaved "
         "work, before starting the requested one. Without it, a detected instance is not quit, but "
         "starting another version may still affect it. Behaviour depends on COM registration and other "
