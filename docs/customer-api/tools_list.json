@@ -14526,7 +14526,7 @@
     },
     {
       "name": "controldesk_recorder_main_start",
-      "description": "Starts the main recorder, which records the signals in its signal list. Before calling: configure it (controldesk_recorder_main_manage with action='configure') and add signals (controldesk_recorder_signal_manage). with_trigger=true waits for the configured start trigger. ControlDesk may start measurement and online calibration as well; call controldesk_measurement_start first when you need control over measurement timing, and check measurement, calibration and recorder state afterwards. Not idempotent: do not call while recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true checks the recorder state only.",
+      "description": "Starts the main recorder, which records the signals in its signal list. Before calling: configure it (controldesk_recorder_main_manage with action='configure') and add signals (controldesk_recorder_signal_manage). with_trigger=true evaluates the configured start and stop conditions, including trigger rules and the time limit. overwrite_existing defaults to false: ControlDesk refuses to replace an existing file and never appends. ControlDesk may start measurement and online calibration as well; call controldesk_measurement_start first when you need control over measurement timing, and check measurement, calibration and recorder state afterwards. Not idempotent: do not call while recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true checks state only.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14544,11 +14544,11 @@
                 "type": "boolean"
               },
               "overwrite_existing": {
-                "default": true,
-                "description": "Set to False to append to an existing file instead of overwriting. Defaults to True.",
+                "default": false,
+                "description": "Set to True to replace an existing measurement file with the same name. With False, ControlDesk refuses to start when the target file exists. ControlDesk never appends to an existing file. Defaults to False.",
                 "examples": [
-                  true,
-                  false
+                  false,
+                  true
                 ],
                 "type": "boolean"
               },

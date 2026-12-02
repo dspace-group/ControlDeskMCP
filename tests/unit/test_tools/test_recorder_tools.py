@@ -185,7 +185,7 @@ async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_
             start_result = await client.call_tool("controldesk_recorder_main_start", {"params": {"with_trigger": True}})
             stop_result = await client.call_tool("controldesk_recorder_main_stop", {"params": {}})
 
-    recorder.Start.assert_called_once_with(True, True)
+    recorder.Start.assert_called_once_with(True, False)
     recorder.Stop.assert_called_once_with()
     assert not start_result.is_error and not stop_result.is_error
     assert len(start_result.content) == len(stop_result.content) == 1
@@ -224,6 +224,7 @@ async def test_recorder_start_targets_current_experiment_after_configuration(mod
         patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
     ):
         async with Client(mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
             configured = await client.call_tool(
                 "controldesk_recorder_main_manage",
                 {"params": {"action": "configure", "base_filename": "previous.mf4"}},
@@ -231,11 +232,15 @@ async def test_recorder_start_targets_current_experiment_after_configuration(mod
             app.MeasurementDataManagement.MainRecorder = current
             result = await client.call_tool("controldesk_recorder_main_start", {"params": {}})
 
+    start_schema = tools["controldesk_recorder_main_start"].input_schema
+    params_schema = start_schema["$defs"]["RecorderMainStartInput"]["properties"]
+    assert params_schema["overwrite_existing"]["default"] is False
+    assert "never appends" in params_schema["overwrite_existing"]["description"]
     assert not configured.is_error and not result.is_error
     assert isinstance(result.content[0], TextContent)
     assert json.loads(result.content[0].text)["base_filename"] == "current.mf4"
     previous.Start.assert_not_called()
-    current.Start.assert_called_once_with(False, True)
+    current.Start.assert_called_once_with(False, False)
 
 
 class TestRecorderQuery:

@@ -26,6 +26,8 @@ What changes for you when you update from 0.1.0:
   inside `params`.
 - **`retryable` is stricter.** A lost connection or an open dialog is no
   longer retryable; follow `recovery_hint` and `next_tool` instead.
+- **`controldesk_recorder_main_start` no longer overwrites by default.** Pass
+  `overwrite_existing=true` to replace an existing measurement file.
 - Settings can live in `%APPDATA%\ControlDeskMCP\.env`.
 
 ### Added
@@ -101,6 +103,10 @@ What changes for you when you update from 0.1.0:
   mutation may already have taken effect.
 - **Breaking:** `force_driver_reset` in `controldesk_platform_hardware_manage`
   now defaults to `false`. Pass `true` explicitly to force a driver reset.
+- **Breaking:** `overwrite_existing` in `controldesk_recorder_main_start` now
+  defaults to `false`, so ControlDesk refuses to replace an existing
+  measurement file. The description no longer claims that `false` appends;
+  ControlDesk never appends to an existing file.
 - Tool descriptions follow one template: a specific first sentence, the
   sibling tool to use instead, preconditions, actions with their required
   fields, and safety notes. Tools are named in full ("`controldesk_x` with

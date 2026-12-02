@@ -145,9 +145,13 @@ class RecorderMainStartInput(ToolInput):
         examples=[False, True],
     )
     overwrite_existing: bool = Field(
-        default=True,
-        description=("Set to False to append to an existing file instead of overwriting. Defaults to True."),
-        examples=[True, False],
+        default=False,
+        description=(
+            "Set to True to replace an existing measurement file with the same name. With False, "
+            "ControlDesk refuses to start when the target file exists. ControlDesk never appends "
+            "to an existing file. Defaults to False."
+        ),
+        examples=[False, True],
     )
     dry_run: bool = Field(
         default=False,

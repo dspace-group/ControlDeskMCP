@@ -70,13 +70,15 @@ from controldesk_mcp.utils.pagination import paginate
     description=(
         "Starts the main recorder, which records the signals in its signal list. Before calling: "
         "configure it (controldesk_recorder_main_manage with action='configure') and add signals "
-        "(controldesk_recorder_signal_manage). with_trigger=true waits for the configured start trigger. "
+        "(controldesk_recorder_signal_manage). with_trigger=true evaluates the configured start and stop "
+        "conditions, including trigger rules and the time limit. overwrite_existing defaults to false: "
+        "ControlDesk refuses to replace an existing file and never appends. "
         "ControlDesk may start measurement and online calibration as well; call "
         "controldesk_measurement_start first when you need control over measurement timing, and check "
         "measurement, calibration and recorder state afterwards. Not idempotent: do not call while "
         "recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' "
         "before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true "
-        "checks the recorder state only."
+        "checks state only."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
