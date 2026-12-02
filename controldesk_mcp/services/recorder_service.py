@@ -19,6 +19,7 @@ from controldesk_mcp.models.recorder import (
     RecorderMainConfigureResult,
     RecorderMainExportInput,
     RecorderMainExportResult,
+    RecorderMainGetConfigResult,
     RecorderMainGetStateInput,
     RecorderMainGetStateResult,
     RecorderMainImportSignalsInput,
@@ -230,6 +231,17 @@ async def get_state(
             app,
         )
         return RecorderMainGetStateResult(**result)
+    except BridgeError as exc:
+        return build_envelope(exc)
+
+
+async def get_config() -> RecorderMainGetConfigResult | ErrorEnvelope:
+    """Return the main recorder settings that configure can write and restore."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        result = await com_bridge.dispatch(com_bridge.domains.recorder_com.get_config, app)
+        return RecorderMainGetConfigResult(**result)
     except BridgeError as exc:
         return build_envelope(exc)
 

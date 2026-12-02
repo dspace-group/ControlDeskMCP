@@ -31,6 +31,7 @@ from controldesk_mcp.models.recorder import (
     RecorderMainConfigureResult,
     RecorderMainExportInput,
     RecorderMainExportResult,
+    RecorderMainGetConfigResult,
     RecorderMainGetStateInput,
     RecorderMainGetStateResult,
     RecorderMainImportSignalsInput,
@@ -47,6 +48,7 @@ from controldesk_mcp.models.recorder import (
     RecorderMainStartResult,
     RecorderMainStopInput,
     RecorderMainStopResult,
+    RecorderQueryAction,
     RecorderQueryInput,
     RecorderSignalManageAction,
     RecorderSignalManageInput,
@@ -126,11 +128,14 @@ async def recorder_main_stop(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Configures the main recorder's output, or fires its start trigger by hand. Use "
-        "controldesk_recorder_query for state, controldesk_recorder_signal_manage for signals and "
-        "controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' —"
-        " output file name, sequential naming and integration settings (requires base_filename; before "
-        "starting); 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder "
-        "must be in WaitingForTrigger)."
+        "controldesk_recorder_query for state and settings, controldesk_recorder_signal_manage for signals "
+        "and controldesk_recorder_config_manage to export or import its configuration. Actions: "
+        "'configure' — output file name, sequential naming and integration settings (requires "
+        "base_filename; before starting). Every setting is written, omitted fields at their defaults; "
+        "the result's 'previous' holds the replaced settings for restoring. A failed write returns "
+        "RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' "
+        "before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger "
+        "(recorder must be in WaitingForTrigger)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -178,14 +183,22 @@ async def recorder_main_manage(
     name="controldesk_recorder_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Reads the main recorder state; changes nothing. 'get_state' returns Idling, WaitingForTrigger or"
-        " Running, and the files of the most recent recording (not the configured output file name). To "
-        "start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop."
+        "Reads the main recorder state and settings; changes nothing. 'get_state' returns Idling, "
+        "WaitingForTrigger or Running, and the files of the most recent recording (not the configured "
+        "output file name). 'get_config' returns the settings that controldesk_recorder_main_manage with "
+        "action='configure' writes: base_filename, automatic naming (enabled, next start index, minimum "
+        "digits), write_to_file_enabled, data-pool and experiment integration, automatic signal "
+        "configuration and description. To start or stop, use controldesk_recorder_main_start or "
+        "controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
-async def recorder_query(params: RecorderQueryInput) -> RecorderMainGetStateResult | ErrorEnvelope:
+async def recorder_query(
+    params: RecorderQueryInput,
+) -> RecorderMainGetStateResult | RecorderMainGetConfigResult | ErrorEnvelope:
+    if params.action == RecorderQueryAction.get_config:
+        return await recorder_service.get_config()
     return await recorder_service.get_state(RecorderMainGetStateInput())
 
 

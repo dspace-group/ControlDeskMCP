@@ -1216,6 +1216,61 @@ async def test_data_logger_manage_uses_documented_platform_collections(mode, mon
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_config_can_be_read_and_restored(mode, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    recorder = SimpleNamespace(
+        BaseFileName="rec1.mf4",
+        AutomaticNamingEnabled=True,
+        AutomaticNamingStartIndex=4,
+        AutomaticNamingMinimumDigits=3,
+        AddToExperimentEnabled=True,
+        OpenInMeasurementDataPoolEnabled=True,
+        WriteToFileEnabled=True,
+        AutomaticSignalConfigurationEnabled=True,
+        Description="bench",
+    )
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    original = dict(vars(recorder))
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+        before = await client.call_tool("controldesk_recorder_query", {"params": {"action": "get_config"}})
+        configured = await client.call_tool(
+            "controldesk_recorder_main_manage",
+            {"params": {"action": "configure", "base_filename": "probe.mf4"}},
+        )
+        previous = json.loads(configured.content[0].text)["previous"]
+        restored = await client.call_tool(
+            "controldesk_recorder_main_manage", {"params": {"action": "configure", **previous}}
+        )
+
+    query_schema = json.dumps(tools["controldesk_recorder_query"].input_schema)
+    assert "get_config" in query_schema
+    assert "'get_config'" in tools["controldesk_recorder_query"].description
+    assert "'previous'" in tools["controldesk_recorder_main_manage"].description
+    config = json.loads(before.content[0].text)
+    assert config["base_filename"] == "rec1.mf4"
+    assert config["automatic_naming_start_index"] == 4
+    assert {key: config[key] for key in previous} == previous
+    assert not configured.is_error and json.loads(configured.content[0].text)["base_filename"] == "probe.mf4"
+    assert not restored.is_error
+    assert vars(recorder) == original
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
 
     import controldesk_mcp.server.registry  # noqa: F401

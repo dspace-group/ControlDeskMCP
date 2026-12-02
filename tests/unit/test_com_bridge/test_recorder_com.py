@@ -9,6 +9,7 @@ from controldesk_mcp.com_bridge.domains.recorder_com import (
     add_signal,
     configure_main_recorder,
     export_recorder,
+    get_config,
     get_state,
     import_signals,
     invoke_trigger,
@@ -30,9 +31,22 @@ def _app_with_recorder(recorder: object) -> SimpleNamespace:
     return SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
 
 
+_CONFIG_PROPERTIES = {
+    "BaseFileName": "configured.mf4",
+    "AutomaticNamingEnabled": True,
+    "AutomaticNamingStartIndex": 4,
+    "AutomaticNamingMinimumDigits": 3,
+    "AddToExperimentEnabled": True,
+    "OpenInMeasurementDataPoolEnabled": False,
+    "WriteToFileEnabled": True,
+    "AutomaticSignalConfigurationEnabled": False,
+    "Description": "bench run",
+}
+
+
 def _recorder() -> SimpleNamespace:
     return SimpleNamespace(
-        BaseFileName="configured.mf4",
+        **_CONFIG_PROPERTIES,
         State=1,
         LastRecordedFiles=(),
         Signals=SimpleNamespace(Insert=MagicMock(), Remove=MagicMock()),
@@ -319,6 +333,8 @@ def test_recorder_failure_does_not_echo_exception_text(operation: str) -> None:
     )
 
     class _RejectingRecorder:
+        locals().update(_CONFIG_PROPERTIES)
+
         def __setattr__(self, name: str, value: object) -> None:
             raise secret
 
@@ -556,3 +572,91 @@ def test_trigger_preserves_success_when_post_state_is_unavailable(post_state: ob
     assert result["triggered"] is True
     assert result["state"] is None
     assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+
+def test_get_config_reads_every_configurable_recorder_setting() -> None:
+    recorder = _recorder()
+    recorder.AutomaticNamingStartIndex = 4.0
+
+    result = get_config(_app_with_recorder(recorder))
+
+    assert {key: value for key, value in result.items() if key != "timestamp_utc"} == {
+        "base_filename": "configured.mf4",
+        "automatic_naming_enabled": True,
+        "automatic_naming_start_index": 4,
+        "automatic_naming_minimum_digits": 3,
+        "add_to_experiment_enabled": True,
+        "open_in_data_pool_enabled": False,
+        "write_to_file_enabled": True,
+        "automatic_signal_configuration_enabled": False,
+        "description": "bench run",
+    }
+
+
+@pytest.mark.parametrize(("member", "value"), [("AutomaticNamingEnabled", 1), ("AutomaticNamingStartIndex", True)])
+def test_get_config_rejects_invalid_property_types(member: str, value: object) -> None:
+    recorder = _recorder()
+    setattr(recorder, member, value)
+
+    with pytest.raises(BridgeError) as caught:
+        get_config(_app_with_recorder(recorder))
+
+    assert caught.value.com_method == member
+
+
+def test_configure_returns_previous_settings_for_restore() -> None:
+    recorder = _recorder()
+
+    result = configure_main_recorder(
+        _app_with_recorder(recorder),
+        base_filename="new.mf4",
+        automatic_naming_enabled=False,
+        automatic_naming_start_index=1,
+        automatic_naming_minimum_digits=2,
+        add_to_experiment_enabled=False,
+        open_in_data_pool_enabled=True,
+        write_to_file_enabled=True,
+        automatic_signal_configuration_enabled=True,
+        description="",
+    )
+
+    assert result["previous"]["base_filename"] == "configured.mf4"
+    assert result["previous"]["automatic_naming_start_index"] == 4
+    assert result["previous"]["description"] == "bench run"
+    assert result["automatic_naming_start_index"] == 1
+    assert recorder.BaseFileName == "new.mf4"
+    assert recorder.AutomaticNamingMinimumDigits == 2
+
+
+def test_configure_writes_nothing_when_current_settings_cannot_be_read() -> None:
+    recorder = MagicMock(spec_set=list(_CONFIG_PROPERTIES))
+    setattr(type(recorder), "BaseFileName", PropertyMock(side_effect=RuntimeError("busy")))
+    writes = PropertyMock()
+    setattr(type(recorder), "Description", writes)
+
+    with pytest.raises(BridgeError) as caught:
+        _configure_recorder(_app_with_recorder(recorder))
+
+    assert caught.value.com_method == "BaseFileName"
+    writes.assert_not_called()
+
+
+def test_configure_write_failure_reports_unknown_outcome() -> None:
+    recorder = _recorder()
+    app = _app_with_recorder(recorder)
+
+    class _PartlyWritable(SimpleNamespace):
+        def __setattr__(self, name: str, value: object) -> None:
+            if name == "WriteToFileEnabled":
+                raise RuntimeError("rejected")
+            super().__setattr__(name, value)
+
+    app.MeasurementDataManagement.MainRecorder = _PartlyWritable(**vars(recorder))
+
+    with pytest.raises(BridgeError) as caught:
+        _configure_recorder(app)
+
+    assert caught.value.error_code == "RECORDER_CONFIGURE_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.com_method == "WriteToFileEnabled"
+    assert "get_config" in caught.value.recovery_hint

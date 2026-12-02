@@ -225,16 +225,30 @@ class RecorderMainImportSignalsInput(ToolInput):
 # ── Result models (Category B — COM bridge returns raw dicts) ─────────────────
 
 
-class RecorderMainConfigureResult(DictModelMixin, BaseModel):
+class RecorderConfig(DictModelMixin, BaseModel):
+    """Main recorder settings that recorder_main_manage(action='configure') writes."""
+
     model_config = {"extra": "allow"}
-    configured: bool
-    base_filename: str
+    base_filename: str = Field(description="Output file name (IXaMainRecorder.BaseFileName).")
     automatic_naming_enabled: bool
+    automatic_naming_start_index: int = Field(description="Next counter value used for automatic naming.")
+    automatic_naming_minimum_digits: int
     add_to_experiment_enabled: bool
     open_in_data_pool_enabled: bool
     write_to_file_enabled: bool
     automatic_signal_configuration_enabled: bool
     description: str
+
+
+class RecorderMainGetConfigResult(RecorderConfig):
+    timestamp_utc: str
+
+
+class RecorderMainConfigureResult(RecorderConfig):
+    configured: bool
+    previous: RecorderConfig = Field(
+        description="Settings read before this configure; pass them to configure again to restore."
+    )
     timestamp_utc: str
 
 
@@ -340,6 +354,7 @@ class RecorderQueryAction(str, Enum):
     """Actions for recorder_query read-only tool."""
 
     get_state = "get_state"
+    get_config = "get_config"
 
 
 class RecorderMainManageAction(str, Enum):
@@ -372,8 +387,8 @@ class RecorderQueryInput(ToolInput):
 
     action: RecorderQueryAction = Field(
         default=RecorderQueryAction.get_state,
-        description="Query to perform. Only 'get_state' is supported.",
-        examples=["get_state"],
+        description="Query to perform: 'get_state' or 'get_config'.",
+        examples=["get_state", "get_config"],
     )
 
 

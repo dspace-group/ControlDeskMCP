@@ -14247,7 +14247,7 @@
     },
     {
       "name": "controldesk_recorder_main_manage",
-      "description": "Configures the main recorder's output, or fires its start trigger by hand. Use controldesk_recorder_query for state, controldesk_recorder_signal_manage for signals and controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' — output file name, sequential naming and integration settings (requires base_filename; before starting); 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder must be in WaitingForTrigger).",
+      "description": "Configures the main recorder's output, or fires its start trigger by hand. Use controldesk_recorder_query for state and settings, controldesk_recorder_signal_manage for signals and controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' — output file name, sequential naming and integration settings (requires base_filename; before starting). Every setting is written, omitted fields at their defaults; the result's 'previous' holds the replaced settings for restoring. A failed write returns RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder must be in WaitingForTrigger).",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14378,17 +14378,69 @@
       },
       "outputSchema": {
         "$defs": {
-          "RecorderMainConfigureResult": {
+          "RecorderConfig": {
             "additionalProperties": true,
+            "description": "Main recorder settings that recorder_main_manage(action='configure') writes.",
             "properties": {
-              "configured": {
-                "type": "boolean"
-              },
               "base_filename": {
+                "description": "Output file name (IXaMainRecorder.BaseFileName).",
                 "type": "string"
               },
               "automatic_naming_enabled": {
                 "type": "boolean"
+              },
+              "automatic_naming_start_index": {
+                "description": "Next counter value used for automatic naming.",
+                "type": "integer"
+              },
+              "automatic_naming_minimum_digits": {
+                "type": "integer"
+              },
+              "add_to_experiment_enabled": {
+                "type": "boolean"
+              },
+              "open_in_data_pool_enabled": {
+                "type": "boolean"
+              },
+              "write_to_file_enabled": {
+                "type": "boolean"
+              },
+              "automatic_signal_configuration_enabled": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "base_filename",
+              "automatic_naming_enabled",
+              "automatic_naming_start_index",
+              "automatic_naming_minimum_digits",
+              "add_to_experiment_enabled",
+              "open_in_data_pool_enabled",
+              "write_to_file_enabled",
+              "automatic_signal_configuration_enabled",
+              "description"
+            ],
+            "type": "object"
+          },
+          "RecorderMainConfigureResult": {
+            "additionalProperties": true,
+            "properties": {
+              "base_filename": {
+                "description": "Output file name (IXaMainRecorder.BaseFileName).",
+                "type": "string"
+              },
+              "automatic_naming_enabled": {
+                "type": "boolean"
+              },
+              "automatic_naming_start_index": {
+                "description": "Next counter value used for automatic naming.",
+                "type": "integer"
+              },
+              "automatic_naming_minimum_digits": {
+                "type": "integer"
               },
               "add_to_experiment_enabled": {
                 "type": "boolean"
@@ -14405,19 +14457,29 @@
               "description": {
                 "type": "string"
               },
+              "configured": {
+                "type": "boolean"
+              },
+              "previous": {
+                "$ref": "#/$defs/RecorderConfig",
+                "description": "Settings read before this configure; pass them to configure again to restore."
+              },
               "timestamp_utc": {
                 "type": "string"
               }
             },
             "required": [
-              "configured",
               "base_filename",
               "automatic_naming_enabled",
+              "automatic_naming_start_index",
+              "automatic_naming_minimum_digits",
               "add_to_experiment_enabled",
               "open_in_data_pool_enabled",
               "write_to_file_enabled",
               "automatic_signal_configuration_enabled",
               "description",
+              "configured",
+              "previous",
               "timestamp_utc"
             ],
             "type": "object"
@@ -14812,14 +14874,15 @@
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state and settings; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings that controldesk_recorder_main_manage with action='configure' writes: base_filename, automatic naming (enabled, next start index, minimum digits), write_to_file_enabled, data-pool and experiment integration, automatic signal configuration and description. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
           "RecorderQueryAction": {
             "description": "Actions for recorder_query read-only tool.",
             "enum": [
-              "get_state"
+              "get_state",
+              "get_config"
             ],
             "type": "string"
           },
@@ -14830,9 +14893,10 @@
               "action": {
                 "$ref": "#/$defs/RecorderQueryAction",
                 "default": "get_state",
-                "description": "Query to perform. Only 'get_state' is supported.",
+                "description": "Query to perform: 'get_state' or 'get_config'.",
                 "examples": [
-                  "get_state"
+                  "get_state",
+                  "get_config"
                 ]
               }
             },
@@ -14849,6 +14913,56 @@
       },
       "outputSchema": {
         "$defs": {
+          "RecorderMainGetConfigResult": {
+            "additionalProperties": true,
+            "properties": {
+              "base_filename": {
+                "description": "Output file name (IXaMainRecorder.BaseFileName).",
+                "type": "string"
+              },
+              "automatic_naming_enabled": {
+                "type": "boolean"
+              },
+              "automatic_naming_start_index": {
+                "description": "Next counter value used for automatic naming.",
+                "type": "integer"
+              },
+              "automatic_naming_minimum_digits": {
+                "type": "integer"
+              },
+              "add_to_experiment_enabled": {
+                "type": "boolean"
+              },
+              "open_in_data_pool_enabled": {
+                "type": "boolean"
+              },
+              "write_to_file_enabled": {
+                "type": "boolean"
+              },
+              "automatic_signal_configuration_enabled": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              },
+              "timestamp_utc": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "base_filename",
+              "automatic_naming_enabled",
+              "automatic_naming_start_index",
+              "automatic_naming_minimum_digits",
+              "add_to_experiment_enabled",
+              "open_in_data_pool_enabled",
+              "write_to_file_enabled",
+              "automatic_signal_configuration_enabled",
+              "description",
+              "timestamp_utc"
+            ],
+            "type": "object"
+          },
           "RecorderMainGetStateResult": {
             "additionalProperties": true,
             "properties": {
@@ -14899,7 +15013,14 @@
         },
         "properties": {
           "result": {
-            "$ref": "#/$defs/RecorderMainGetStateResult"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RecorderMainGetStateResult"
+              },
+              {
+                "$ref": "#/$defs/RecorderMainGetConfigResult"
+              }
+            ]
           }
         },
         "required": [

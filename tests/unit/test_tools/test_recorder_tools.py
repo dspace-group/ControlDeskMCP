@@ -210,7 +210,18 @@ async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_
 async def test_recorder_start_targets_current_experiment_after_configuration(mode: str) -> None:
     from controldesk_mcp.server.app import mcp
 
-    previous = SimpleNamespace(Start=MagicMock())
+    previous = SimpleNamespace(
+        Start=MagicMock(),
+        BaseFileName="old.mf4",
+        AutomaticNamingEnabled=True,
+        AutomaticNamingStartIndex=7,
+        AutomaticNamingMinimumDigits=3,
+        AddToExperimentEnabled=True,
+        OpenInMeasurementDataPoolEnabled=True,
+        WriteToFileEnabled=True,
+        AutomaticSignalConfigurationEnabled=False,
+        Description="",
+    )
     current = SimpleNamespace(Start=MagicMock(), BaseFileName="current.mf4", State=0)
     current.Start.side_effect = lambda *_args: setattr(current, "State", 2)
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=previous))
@@ -316,17 +327,18 @@ class TestRecorderQuery:
 class TestRecorderMainManage:
     @pytest.mark.asyncio
     async def test_configure(self) -> None:
-        expected = RecorderMainConfigureResult(
-            configured=True,
-            base_filename="Recording.mf4",
-            automatic_naming_enabled=False,
-            add_to_experiment_enabled=False,
-            open_in_data_pool_enabled=False,
-            write_to_file_enabled=True,
-            automatic_signal_configuration_enabled=True,
-            description="",
-            timestamp_utc=_TS,
-        )
+        settings = {
+            "base_filename": "Recording.mf4",
+            "automatic_naming_enabled": False,
+            "automatic_naming_start_index": 1,
+            "automatic_naming_minimum_digits": 3,
+            "add_to_experiment_enabled": False,
+            "open_in_data_pool_enabled": False,
+            "write_to_file_enabled": True,
+            "automatic_signal_configuration_enabled": True,
+            "description": "",
+        }
+        expected = RecorderMainConfigureResult(configured=True, **settings, previous=settings, timestamp_utc=_TS)
         with _patch_svc("configure_main_recorder", return_value=expected):
             from controldesk_mcp.tools.recorder.management import recorder_main_manage
 

@@ -60,6 +60,8 @@ class TestConfigureMainRecorder:
             "configured": True,
             "base_filename": "Recording.mf4",
             "automatic_naming_enabled": False,
+            "automatic_naming_start_index": 1,
+            "automatic_naming_minimum_digits": 3,
             "add_to_experiment_enabled": False,
             "open_in_data_pool_enabled": False,
             "write_to_file_enabled": True,
@@ -67,6 +69,8 @@ class TestConfigureMainRecorder:
             "description": "",
             "timestamp_utc": "2026-05-04T10:00:00.000Z",
         }
+        expected["previous"] = {**expected, "base_filename": "Old.mf4"}
+        del expected["previous"]["configured"], expected["previous"]["timestamp_utc"]
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -79,6 +83,7 @@ class TestConfigureMainRecorder:
 
         assert result["configured"] is True
         assert result["base_filename"] == "Recording.mf4"
+        assert result["previous"]["base_filename"] == "Old.mf4"
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:

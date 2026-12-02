@@ -207,6 +207,43 @@ def _parse_connection_path(connection_path: str) -> dict[str, str]:
 # ── Tool 1: configure_main_recorder ──────────────────────────────────────────
 
 
+_RECORDER_CONFIG_PROPERTIES: tuple[tuple[str, str, type], ...] = (
+    ("base_filename", "BaseFileName", str),
+    ("automatic_naming_enabled", "AutomaticNamingEnabled", bool),
+    ("automatic_naming_start_index", "AutomaticNamingStartIndex", int),
+    ("automatic_naming_minimum_digits", "AutomaticNamingMinimumDigits", int),
+    ("add_to_experiment_enabled", "AddToExperimentEnabled", bool),
+    ("open_in_data_pool_enabled", "OpenInMeasurementDataPoolEnabled", bool),
+    ("write_to_file_enabled", "WriteToFileEnabled", bool),
+    ("automatic_signal_configuration_enabled", "AutomaticSignalConfigurationEnabled", bool),
+    ("description", "Description", str),
+)
+
+
+def _read_recorder_config(recorder: Any) -> dict[str, Any]:
+    """Read every setting that configure_main_recorder writes, validating COM types."""
+    config: dict[str, Any] = {}
+    for key, member, expected in _RECORDER_CONFIG_PROPERTIES:
+        try:
+            value = getattr(recorder, member)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaMainRecorder", method=member) from exc
+        if expected is int and isinstance(value, float) and value.is_integer():
+            value = int(value)
+        if isinstance(value, bool) is not (expected is bool) or not isinstance(value, expected):
+            error = BridgeOperationError(f"Main recorder returned an invalid {member}.")
+            error.com_interface, error.com_method = "IXaMainRecorder", member
+            raise error
+        config[key] = value
+    return config
+
+
+def get_config(app: Any) -> dict[str, Any]:
+    """Return the main recorder settings that configure_main_recorder can restore."""
+    recorder = _get_recorder(app)
+    return {**_read_recorder_config(recorder), "timestamp_utc": _timestamp_utc()}
+
+
 def configure_main_recorder(
     app: Any,
     base_filename: str,
@@ -219,36 +256,41 @@ def configure_main_recorder(
     automatic_signal_configuration_enabled: bool,
     description: str,
 ) -> dict[str, Any]:
-    """Configure the current main recorder.
+    """Configure the current main recorder and return the settings it replaced.
 
-    Returns: dict with configured=True and applied settings
-    Raises: BridgeOperationError on COM error
+    The previous settings are read before any write so that a failed read changes nothing.
+    A failed write may leave some settings applied, so it is reported as an unknown outcome.
     """
     recorder = _get_recorder(app)
-    try:
-        recorder.BaseFileName = base_filename
-        recorder.AutomaticNamingEnabled = automatic_naming_enabled
-        recorder.AutomaticNamingStartIndex = automatic_naming_start_index
-        recorder.AutomaticNamingMinimumDigits = automatic_naming_minimum_digits
-        recorder.AddToExperimentEnabled = add_to_experiment_enabled
-        recorder.OpenInMeasurementDataPoolEnabled = open_in_data_pool_enabled
-        recorder.WriteToFileEnabled = write_to_file_enabled
-        recorder.AutomaticSignalConfigurationEnabled = automatic_signal_configuration_enabled
-        recorder.Description = description
+    previous = _read_recorder_config(recorder)
+    applied = {
+        "base_filename": base_filename,
+        "automatic_naming_enabled": automatic_naming_enabled,
+        "automatic_naming_start_index": automatic_naming_start_index,
+        "automatic_naming_minimum_digits": automatic_naming_minimum_digits,
+        "add_to_experiment_enabled": add_to_experiment_enabled,
+        "open_in_data_pool_enabled": open_in_data_pool_enabled,
+        "write_to_file_enabled": write_to_file_enabled,
+        "automatic_signal_configuration_enabled": automatic_signal_configuration_enabled,
+        "description": description,
+    }
+    for key, member, _ in _RECORDER_CONFIG_PROPERTIES:
+        try:
+            setattr(recorder, member, applied[key])
+        except Exception as exc:
+            raise _sanitized_error(
+                "Recorder configure outcome is unconfirmed",
+                exc,
+                member,
+                error_code="RECORDER_CONFIGURE_OUTCOME_UNKNOWN",
+                recovery_hint=(
+                    "Some settings may have been applied. Call controldesk_recorder_query with action='get_config' "
+                    "and compare it with the settings you saved before configuring."
+                ),
+                retryable=False,
+            ) from exc
 
-        return {
-            "configured": True,
-            "base_filename": base_filename,
-            "automatic_naming_enabled": automatic_naming_enabled,
-            "add_to_experiment_enabled": add_to_experiment_enabled,
-            "open_in_data_pool_enabled": open_in_data_pool_enabled,
-            "write_to_file_enabled": write_to_file_enabled,
-            "automatic_signal_configuration_enabled": automatic_signal_configuration_enabled,
-            "description": description,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception as exc:
-        raise _sanitized_error("Failed to configure main recorder", exc, "") from exc
+    return {"configured": True, **applied, "previous": previous, "timestamp_utc": _timestamp_utc()}
 
 
 # ── Tool 2: add_signal ────────────────────────────────────────────────────────
