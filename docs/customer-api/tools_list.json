@@ -14691,7 +14691,7 @@
     },
     {
       "name": "controldesk_recorder_main_stop",
-      "description": "Stops the main recorder and returns the files it wrote. Call it before controldesk_measurement_stop so buffered data is written. output_files is null when the files cannot be attributed to this recording; if metadata cannot be read, stopped stays true with warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without stopping it.",
+      "description": "Stops the main recorder and returns the files it wrote. Call it before controldesk_measurement_stop so buffered data is written. output_files lists the files of this recording only when the recorder was running before the stop; it is null while the recorder was still waiting for a trigger or when the files cannot be read. elapsed_time_s reports the recording duration. If metadata cannot be read, stopped stays true with warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without stopping it.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14775,7 +14775,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Files proven to have been produced by this stop, or null when attribution is unavailable."
+                "description": "Files recorded since the recorder started, attributed when the recorder was observed Running before the stop; null when attribution is unavailable."
               },
               "last_recorded_files": {
                 "anyOf": [
@@ -14791,6 +14791,18 @@
                 ],
                 "default": null,
                 "description": "Most recently recorded files after the stop; they may predate this operation."
+              },
+              "elapsed_time_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Recording duration in seconds reported by ControlDesk; null when unavailable or not acquired."
               },
               "warnings": {
                 "description": "Warnings about file attribution or metadata.",
@@ -14889,6 +14901,25 @@
               },
               "last_recorded_files": {
                 "description": "Files from the most recent recording, not the configured output filename.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "elapsed_time_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Seconds since the current or most recent recording started; null when no acquisition has occurred or the value is unavailable."
+              },
+              "warnings": {
+                "description": "Warnings about unreadable metadata.",
                 "items": {
                   "type": "string"
                 },

@@ -243,6 +243,48 @@ async def test_recorder_start_targets_current_experiment_after_configuration(mod
     current.Start.assert_called_once_with(False, False)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_running_recording_stop_reports_its_files_and_duration(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "output_schemas", True)  # this test also covers the opt-in output schemas
+    recorder = SimpleNamespace(State=2, LastRecordedFiles=("previous.mf4",), ElapsedTime=6.6)
+
+    def stop() -> None:
+        recorder.State = 0
+        recorder.LastRecordedFiles = ("rec1_003.mf4",)
+
+    recorder.Stop = MagicMock(side_effect=stop)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            stop_result = await client.call_tool("controldesk_recorder_main_stop", {"params": {}})
+            state_result = await client.call_tool("controldesk_recorder_query", {"params": {"action": "get_state"}})
+
+    assert "elapsed_time_s" in json.dumps(tools["controldesk_recorder_main_stop"].output_schema)
+    assert "elapsed_time_s" in json.dumps(tools["controldesk_recorder_query"].output_schema)
+    assert not stop_result.is_error and not state_result.is_error
+    stop_payload = stop_result.structured_content["result"]
+    assert stop_payload["output_files"] == ["rec1_003.mf4"]
+    assert stop_payload["elapsed_time_s"] == 6.6
+    assert stop_payload["warnings"] == []
+    state_payload = state_result.structured_content["result"]
+    assert state_payload["state"] == "Idling"
+    assert state_payload["elapsed_time_s"] == 6.6
+
+
 class TestRecorderQuery:
     @pytest.mark.asyncio
     async def test_get_state(self) -> None:

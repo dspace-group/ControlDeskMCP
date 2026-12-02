@@ -99,11 +99,13 @@ async def recorder_main_start(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Stops the main recorder and returns the files it wrote. Call it before "
-        "controldesk_measurement_stop so buffered data is written. output_files is null when the files "
-        "cannot be attributed to this recording; if metadata cannot be read, stopped stays true with "
-        "warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before "
-        "retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without"
-        " stopping it."
+        "controldesk_measurement_stop so buffered data is written. output_files lists the files of this "
+        "recording only when the recorder was running before the stop; it is null while the recorder "
+        "was still waiting for a trigger or when the files cannot be read. elapsed_time_s reports the "
+        "recording duration. If metadata cannot be read, stopped stays true with warnings. Not "
+        "idempotent: check controldesk_recorder_query with action='get_state' before retrying. "
+        "dry_run=true reports whether the recorder is running or waiting for a trigger, without "
+        "stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),

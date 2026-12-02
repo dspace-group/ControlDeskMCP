@@ -107,6 +107,10 @@ What changes for you when you update from 0.1.0:
   defaults to `false`, so ControlDesk refuses to replace an existing
   measurement file. The description no longer claims that `false` appends;
   ControlDesk never appends to an existing file.
+- `controldesk_recorder_main_stop` returns `output_files` only when the
+  recorder was `Running` before the stop, so files from an earlier cycle are
+  no longer attributed to this stop. It and the recorder `get_state` query
+  also report `elapsed_time_s` from `MainRecorder.ElapsedTime`.
 - Tool descriptions follow one template: a specific first sentence, the
   sibling tool to use instead, preconditions, actions with their required
   fields, and safety notes. Tools are named in full ("`controldesk_x` with

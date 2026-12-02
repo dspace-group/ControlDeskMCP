@@ -65,7 +65,7 @@ def _read_recording_state(recorder: Any) -> str:
     return state
 
 
-def _require_lifecycle_state(recorder: Any, operation: str) -> None:
+def _require_lifecycle_state(recorder: Any, operation: str) -> str:
     state = _read_recording_state(recorder)
     valid = {
         "start": state == "Idling",
@@ -83,6 +83,7 @@ def _require_lifecycle_state(recorder: Any, operation: str) -> None:
             error_code=codes[operation],
             recovery_hint="Query recorder state before choosing the next operation.",
         )
+    return state
 
 
 def _sanitized_error(message: str, exc: Exception, member: str, **kwargs: Any) -> BridgeOperationError:
@@ -120,6 +121,14 @@ def _read_last_recorded_files(recorder: Any) -> list[str]:
     if any(not isinstance(filename, str) for filename in filenames):
         raise BridgeOperationError("Main recorder returned an invalid LastRecordedFiles collection.")
     return filenames
+
+
+def _read_elapsed_time(recorder: Any) -> float | None:
+    """Return IXaMainRecorder.ElapsedTime in seconds, or None when no acquisition has occurred."""
+    elapsed = recorder.ElapsedTime
+    if isinstance(elapsed, bool) or not isinstance(elapsed, (int, float)):
+        raise BridgeOperationError("Main recorder returned an invalid ElapsedTime.")
+    return None if elapsed < 0 else float(elapsed)
 
 
 def _metadata_warning(operation: str, member: str, exc: Exception) -> str:
@@ -411,26 +420,39 @@ def stop_recorder(app: Any) -> dict[str, Any]:
     Raises: BridgeOperationError on COM error
     """
     recorder = _get_recorder(app)
-    _require_lifecycle_state(recorder, "stop")
+    state_before = _require_lifecycle_state(recorder, "stop")
     try:
         recorder.Stop()
     except Exception as exc:
         raise _mutation_error("stop", exc) from exc
 
-    warnings = [
-        "Files produced by this stop are unknown. The most recently recorded files are not necessarily "
-        "produced by this stop; do not repeat the stop to resolve this uncertainty."
-    ]
+    warnings = []
     last_recorded_files = None
     try:
         last_recorded_files = _read_last_recorded_files(recorder)
     except Exception as exc:
         warnings.append(_metadata_warning("stop", "LastRecordedFiles", exc))
 
+    # ControlDesk resets LastRecordedFiles when recording starts, so a recorder
+    # observed Running before Stop lists only the files of this recording.
+    output_files = last_recorded_files if state_before == "Running" else None
+    if output_files is None:
+        warnings.append(
+            "Files produced by this stop are unknown. The most recently recorded files are not necessarily "
+            "produced by this stop; do not repeat the stop to resolve this uncertainty."
+        )
+
+    elapsed_time_s = None
+    try:
+        elapsed_time_s = _read_elapsed_time(recorder)
+    except Exception as exc:
+        warnings.append(_metadata_warning("stop", "ElapsedTime", exc))
+
     return {
         "stopped": True,
-        "output_files": None,
+        "output_files": output_files,
         "last_recorded_files": last_recorded_files,
+        "elapsed_time_s": elapsed_time_s,
         "warnings": warnings,
         "timestamp_utc": _timestamp_utc(),
     }
@@ -458,16 +480,26 @@ def get_state(app: Any) -> dict[str, Any]:
         is_running = state_str == "Running"
         interface, member = "IXaMainRecorder", "LastRecordedFiles"
         last_files = _read_last_recorded_files(recorder)
-        return {
-            "state": state_str,
-            "is_running": is_running,
-            "last_recorded_files": last_files,
-            "timestamp_utc": _timestamp_utc(),
-        }
     except BridgeError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface=interface, method=member) from exc
+
+    warnings = []
+    elapsed_time_s = None
+    try:
+        elapsed_time_s = _read_elapsed_time(recorder)
+    except Exception as exc:
+        error = exc if isinstance(exc, BridgeError) else map_com_error(exc, interface=interface, method="ElapsedTime")
+        warnings.append(f"IXaMainRecorder.ElapsedTime could not be read ({error.error_code}).")
+    return {
+        "state": state_str,
+        "is_running": is_running,
+        "last_recorded_files": last_files,
+        "elapsed_time_s": elapsed_time_s,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 8: invoke_trigger ────────────────────────────────────────────────────

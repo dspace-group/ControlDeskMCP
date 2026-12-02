@@ -235,8 +235,15 @@ def test_start_preserves_success_when_state_is_unknown() -> None:
     assert any("RECORDER_STATE_UNKNOWN" in warning for warning in result["warnings"])
 
 
-def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_stop() -> None:
-    recorder = SimpleNamespace(State=2, BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",))
+@pytest.mark.parametrize(
+    ("raw_state", "attributed"),
+    [(2, True), (1, False)],
+    ids=["running", "waiting_for_trigger"],
+)
+def test_stop_attributes_files_only_when_recording_was_running(raw_state: int, attributed: bool) -> None:
+    recorder = SimpleNamespace(
+        State=raw_state, BaseFileName="configured.mf4", LastRecordedFiles=("previous.mf4",), ElapsedTime=6.6
+    )
 
     def stop() -> None:
         recorder.LastRecordedFiles = ("recent.mf4",)
@@ -247,9 +254,35 @@ def test_stop_reports_recent_files_without_claiming_they_were_produced_by_this_s
 
     recorder.Stop.assert_called_once_with()
     assert result["stopped"] is True
-    assert result["output_files"] is None
+    assert result["output_files"] == (["recent.mf4"] if attributed else None)
     assert result["last_recorded_files"] == ["recent.mf4"]
-    assert any("not necessarily" in warning.lower() for warning in result["warnings"])
+    assert result["elapsed_time_s"] == 6.6
+    assert any("not necessarily" in warning.lower() for warning in result["warnings"]) is not attributed
+
+
+@pytest.mark.parametrize(("elapsed", "expected"), [(-1.0, None), (0, 0.0), (17.4015, 17.4015)])
+def test_get_state_reports_elapsed_time_and_treats_negative_as_not_acquired(
+    elapsed: float, expected: float | None
+) -> None:
+    recorder = SimpleNamespace(State=0, LastRecordedFiles=(), ElapsedTime=elapsed)
+
+    result = get_state(_app_with_recorder(recorder))
+
+    assert result["elapsed_time_s"] == expected
+    assert result["warnings"] == []
+
+
+def test_get_state_survives_unreadable_elapsed_time() -> None:
+    recorder = MagicMock(spec_set=["State", "LastRecordedFiles", "ElapsedTime"])
+    recorder.State = 0
+    recorder.LastRecordedFiles = ()
+    setattr(type(recorder), "ElapsedTime", PropertyMock(side_effect=Exception(-2147312566, "Type library")))
+
+    result = get_state(_app_with_recorder(recorder))
+
+    assert result["state"] == "Idling"
+    assert result["elapsed_time_s"] is None
+    assert any("ElapsedTime" in warning for warning in result["warnings"])
 
 
 def test_stop_preserves_success_when_recent_files_cannot_be_read() -> None:

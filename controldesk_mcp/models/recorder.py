@@ -273,11 +273,18 @@ class RecorderMainStopResult(DictModelMixin, BaseModel):
     stopped: bool
     output_files: list[str] | None = Field(
         default=None,
-        description="Files proven to have been produced by this stop, or null when attribution is unavailable.",
+        description=(
+            "Files recorded since the recorder started, attributed when the recorder was observed "
+            "Running before the stop; null when attribution is unavailable."
+        ),
     )
     last_recorded_files: list[str] | None = Field(
         default=None,
         description="Most recently recorded files after the stop; they may predate this operation.",
+    )
+    elapsed_time_s: float | None = Field(
+        default=None,
+        description="Recording duration in seconds reported by ControlDesk; null when unavailable or not acquired.",
     )
     warnings: list[str] = Field(default_factory=list, description="Warnings about file attribution or metadata.")
     timestamp_utc: str
@@ -293,6 +300,14 @@ class RecorderMainGetStateResult(DictModelMixin, BaseModel):
         default_factory=list,
         description="Files from the most recent recording, not the configured output filename.",
     )
+    elapsed_time_s: float | None = Field(
+        default=None,
+        description=(
+            "Seconds since the current or most recent recording started; null when no acquisition "
+            "has occurred or the value is unavailable."
+        ),
+    )
+    warnings: list[str] = Field(default_factory=list, description="Warnings about unreadable metadata.")
     timestamp_utc: str
 
 
