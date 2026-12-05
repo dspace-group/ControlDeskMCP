@@ -740,6 +740,7 @@ def add_variable_description(
               VariableDescriptions.Add(path)
     - GNSS, Diagnostic2 → no variable description support (raises BridgePreconditionError).
     """
+    import ntpath
     import os
 
     _require_active_experiment(app)
@@ -762,8 +763,8 @@ def add_variable_description(
             ),
         )
 
-    ext = os.path.splitext(file_path)[1].lower()
-    name = os.path.splitext(os.path.basename(file_path))[0]
+    ext = ntpath.splitext(file_path)[1].lower()
+    name = ntpath.splitext(ntpath.basename(file_path))[0]
 
     # Extension → allowed platform types
     ext_allowed: dict[str, frozenset[str]] = {
@@ -805,7 +806,7 @@ def add_variable_description(
     try:
         if ext == ".a2l":
             # Auto-discover companion .mot in the same directory
-            mot_path = os.path.splitext(file_path)[0] + ".mot"
+            mot_path = ntpath.splitext(file_path)[0] + ".mot"
             if os.path.isfile(mot_path):
                 plat.VariableDescriptions.AddWithImage(file_path, mot_path)
                 return {

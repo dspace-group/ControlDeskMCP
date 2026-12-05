@@ -6,6 +6,7 @@ Calls: com_bridge.dispatch() exclusively — never imports win32com/comtypes.
 
 from __future__ import annotations
 
+import ntpath
 import os
 from datetime import datetime, timezone
 
@@ -379,7 +380,7 @@ async def experiment_import(
         # Derive experiment name from archive filename when caller leaves it empty
         exp_name = params.new_experiment_name.strip()
         if not exp_name:
-            exp_name = os.path.splitext(os.path.basename(params.import_path))[0]
+            exp_name = ntpath.splitext(ntpath.basename(params.import_path))[0]
         result = await com_bridge.dispatch(
             com_bridge.domains.project_com.experiment_import,
             app,
@@ -459,7 +460,7 @@ async def project_list() -> ProjectListResult | ErrorEnvelope:
     enriched: list[dict] = []
     for proj in raw_projects:
         full_path: str = proj.get("full_path", "")
-        proj_dir = os.path.dirname(full_path) if full_path else ""
+        proj_dir = ntpath.dirname(full_path) if full_path else ""
         entry = dict(proj)
         entry["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []
         enriched.append(entry)
@@ -526,7 +527,7 @@ async def project_list_recent(
     enriched: list[dict] = []
     for proj in raw_projects:
         full_path: str = proj.get("full_path", "")
-        proj_dir = os.path.dirname(full_path) if full_path else ""
+        proj_dir = ntpath.dirname(full_path) if full_path else ""
         entry = dict(proj)
         entry["last_modified_utc"] = _mtime_utc(full_path)
         entry["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []
