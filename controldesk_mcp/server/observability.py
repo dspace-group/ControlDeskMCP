@@ -132,7 +132,7 @@ class InvocationMiddleware:
         requested_name = params.get("name")
         tool_name = "<invalid>"
         if isinstance(requested_name, str):
-            tool_name = requested_name if self._server._tool_input_schema(requested_name) is not None else "<unknown>"
+            tool_name = requested_name if self._server.is_registered_tool(requested_name) else "<unknown>"
         digest, hash_status = _input_hash(params.get("arguments"))
         invocation = _Invocation()
         token = _invocation.set(invocation)

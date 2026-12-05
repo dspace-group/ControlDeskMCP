@@ -14,6 +14,7 @@ from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.server.mcpserver.tools.base import Tool
 from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
+from mcp.server.request_state import RequestStateBoundary
 from mcp.server.subscriptions import ListenHandler
 from mcp.shared.exceptions import MCPError
 from mcp.shared.subscriptions import ToolsListChanged
@@ -470,6 +471,27 @@ class MCPServer(_MCPServer):
                 ),
             )
         return None
+
+    # ── SDK adapter ───────────────────────────────────────────────────────────
+    # This module is the only one allowed to use SDK internals
+    # (tests/unit/test_layer_boundaries.py). Other modules use these methods.
+
+    def is_registered_tool(self, name: str) -> bool:
+        """True if *name* is a registered tool, whether or not this configuration lists it."""
+        return self._tool_manager.get_tool(name) is not None
+
+    def add_outer_middleware(self, middleware: Any) -> None:
+        """Insert *middleware* just outside the SDK's request-state boundary, inside OpenTelemetry.
+
+        There it sees every request, including ones the boundary rejects. The
+        boundary is found by type, so a change in the SDK's chain fails at
+        startup instead of moving the middleware silently.
+        """
+        for index, existing in enumerate(self.middleware):
+            if isinstance(existing, RequestStateBoundary):
+                self.middleware.insert(index, middleware)
+                return
+        raise RuntimeError("The SDK's request-state boundary is not in the middleware chain; check the mcp version.")
 
     def listed_tools(self) -> list[Tool]:
         """Return the registered tools this configuration offers (toolsets, read-only mode)."""

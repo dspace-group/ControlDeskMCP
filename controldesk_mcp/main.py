@@ -14,6 +14,7 @@ Inspection flags (no ControlDesk connection required):
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 
 from pydantic import ValidationError
@@ -74,8 +75,8 @@ def _run_inspection(args: argparse.Namespace) -> None:
             print(f"  {name}")  # noqa: T201
 
     if args.list_resources:
-        static = sorted(str(r.uri) for r in mcp._resource_manager.list_resources())
-        templates = sorted(t.uri_template for t in mcp._resource_manager.list_templates())
+        static = sorted(str(r.uri) for r in asyncio.run(mcp.list_resources()))
+        templates = sorted(t.uri_template for t in asyncio.run(mcp.list_resource_templates()))
         print(f"Resources ({len(static)} static, {len(templates)} templates):")  # noqa: T201
         for uri in static:
             print(f"  {uri}")  # noqa: T201

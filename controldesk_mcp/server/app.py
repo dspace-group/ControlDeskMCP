@@ -100,7 +100,7 @@ mcp = MCPServer(
     toolsets=parse_toolsets(_cfg.controldesk_toolsets),
     read_only=_cfg.controldesk_read_only,
 )
-mcp.middleware.insert(1, InvocationMiddleware(mcp))
+mcp.add_outer_middleware(InvocationMiddleware(mcp))
 
 
 # ── Domain tool registration ──────────────────────────────────────────────────

@@ -206,16 +206,20 @@ Layer 5 (com_bridge internals)
     Must NOT: return pywintypes.com_error or COM objects to callers
 ```
 
-### Quality Gate Check
+### Layer Check
 
-```powershell
-# scripts/quality-gate.ps1
-Select-String `
-    -Path "controldesk_mcp/server/*.py","controldesk_mcp/tools/**/*.py" `
-    -Pattern "from controldesk_mcp\.com_bridge\.(connection|domains|error_handling|sta_thread)" `
-    -Recurse
-# Any match = build failure
-```
+`tests/unit/test_layer_boundaries.py` runs with the offline suite on every
+platform; `scripts/check_layer_boundaries.ps1` runs it alone for the quality
+gate and CI. It enforces two rules:
+
+- Server, tool, resource and prompt code does not import
+  `controldesk_mcp.com_bridge.connection`, `domains`, `error_handling` or
+  `sta_thread`; it goes through services and `com_bridge.dispatch`.
+- Only `controldesk_mcp/server/server.py` uses MCP SDK internals (private
+  managers, the low-level server, function metadata, the middleware order).
+  The SDK is pinned exactly because of them, so an upgrade touches one file.
+  Other modules use its methods: `listed_tools()`, `listed_prompts()`,
+  `is_registered_tool()`, `add_outer_middleware()`.
 
 ---
 

@@ -42,7 +42,7 @@ def _server() -> MCPServer:
     from controldesk_mcp.server.observability import InvocationMiddleware
 
     server = MCPServer(name="observability-test")
-    server.middleware.insert(1, InvocationMiddleware(server))
+    server.add_outer_middleware(InvocationMiddleware(server))
     return server
 
 
