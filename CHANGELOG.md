@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Per-user settings file `%APPDATA%\ControlDeskMCP\.env`, read before a
+  `.env` in the working directory. Before, only the working directory was
+  searched, which depends on how each client starts the server.
 - Governance and contribution guidance for external collaboration.
 - `attach_only` mode for `controldesk_app_start_or_attach`.
 - `dry_run` previews for measurement start and stop and for online

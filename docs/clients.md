@@ -652,6 +652,22 @@ Set these in the `env` block of any client config:
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
 
+### Settings files
+
+You can also put these variables in a `.env` file instead of every client's
+`env` block. The server reads, in this order, with later sources winning:
+
+1. `%APPDATA%\ControlDeskMCP\.env` — your per-user settings. Use this one:
+   it is found whichever folder the client starts the server in.
+2. `.env` in the folder the client starts the server in (often the workspace
+   or the client's install folder).
+3. Environment variables, including the client's `env` block.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:APPDATA\ControlDeskMCP" | Out-Null
+Set-Content "$env:APPDATA\ControlDeskMCP\.env" "CONTROLDESK_VERSION=2026-A"
+```
+
 ---
 
 ## Cleanup & Uninstall

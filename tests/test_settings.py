@@ -1,6 +1,7 @@
 """Tests for the settings module (Layer 1 — Transport & Protocol)."""
 
 import os
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -177,3 +178,51 @@ class TestSettingsFromEnvironment:
 
         s = Settings(variable_resolution_debug_telemetry=True)
         assert s.variable_resolution_debug_telemetry is True
+
+
+class TestEnvFiles:
+    """Per-user .env in %APPDATA% plus an overriding .env in the working directory."""
+
+    def test_user_file_comes_first_when_appdata_is_set(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import env_files
+
+        monkeypatch.setenv("APPDATA", str(tmp_path))
+        assert env_files() == (tmp_path / "ControlDeskMCP" / ".env", Path(".env"))
+
+    def test_only_working_directory_file_without_appdata(self, monkeypatch) -> None:
+        from controldesk_mcp.config.settings import env_files
+
+        monkeypatch.delenv("APPDATA", raising=False)
+        assert env_files() == (Path(".env"),)
+
+    def test_working_directory_file_overrides_user_file(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import Settings, env_files
+
+        for key in ("LOG_LEVEL", "CONTROLDESK_VERSION"):
+            monkeypatch.delenv(key, raising=False)
+        appdata = tmp_path / "appdata"
+        user_dir = appdata / "ControlDeskMCP"
+        user_dir.mkdir(parents=True)
+        (user_dir / ".env").write_text("LOG_LEVEL=DEBUG\nCONTROLDESK_VERSION=2025-B\n", encoding="utf-8")
+        workdir = tmp_path / "work"
+        workdir.mkdir()
+        (workdir / ".env").write_text("CONTROLDESK_VERSION=2026-A\n", encoding="utf-8")
+        monkeypatch.setenv("APPDATA", str(appdata))
+        monkeypatch.chdir(workdir)
+
+        settings = Settings(_env_file=env_files())
+
+        assert settings.log_level == "DEBUG"
+        assert settings.controldesk_version == "2026-A"
+
+    def test_environment_variable_overrides_files(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import Settings, env_files
+
+        user_dir = tmp_path / "ControlDeskMCP"
+        user_dir.mkdir()
+        (user_dir / ".env").write_text("LOG_LEVEL=DEBUG\n", encoding="utf-8")
+        monkeypatch.setenv("APPDATA", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("LOG_LEVEL", "ERROR")
+
+        assert Settings(_env_file=env_files()).log_level == "ERROR"

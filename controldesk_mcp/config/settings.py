@@ -6,6 +6,7 @@ import os
 import re
 import warnings
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -40,11 +41,31 @@ except ModuleNotFoundError:  # pragma: no cover - import-time guard
             super().__init__(**merged)
 
 
+USER_CONFIG_DIR_NAME = "ControlDeskMCP"
+
+
+def env_files() -> tuple[Path, ...]:
+    """Return the .env files to read, lowest precedence first.
+
+    1. ``%APPDATA%\\ControlDeskMCP\\.env`` — per-user settings, found no matter
+       which folder the MCP client starts the server in.
+    2. ``.env`` in the current working directory — overrides the per-user file.
+
+    Environment variables override both. Missing files are skipped.
+    """
+    files: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        files.append(Path(appdata) / USER_CONFIG_DIR_NAME / ".env")
+    files.append(Path(".env"))
+    return tuple(files)
+
+
 class Settings(BaseSettings):
-    """Typed, env-var-backed configuration. .env loaded automatically if present."""
+    """Typed configuration from environment variables and .env files (see ``env_files``)."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=env_files(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",  # unknown env vars do not raise an error
@@ -89,7 +110,7 @@ class Settings(BaseSettings):
         description=(
             "ControlDesk version to connect to, e.g. '2026-A' or '2025-B'. "
             "Empty means auto-detect the latest installed version. "
-            "Set CONTROLDESK_VERSION env var or .env file."
+            "Set CONTROLDESK_VERSION in the client's env block or in a .env file."
         ),
     )
     com_timeout_ms: int = Field(
