@@ -36,8 +36,8 @@ class BridgeConnectionError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_DISCONNECTED",
-        retryable: bool = True,
-        recovery_hint: str = "Ensure ControlDesk is running, then retry.",
+        retryable: bool = False,
+        recovery_hint: str = "Call controldesk_app_start_or_attach to connect to ControlDesk, then retry.",
         hresult: int | None = None,
     ) -> None:
         super().__init__(
@@ -144,7 +144,7 @@ class BridgeUiBlockedError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_UI_BLOCKING",
-        retryable: bool = True,
+        retryable: bool = False,
         recovery_hint: str = (
             "Dismiss the open ControlDesk dialog, verify the current operation state, "
             "then retry only if the operation is safe to repeat."

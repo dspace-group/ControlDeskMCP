@@ -78,7 +78,7 @@ class TestGuardedDispatch:
 
     @pytest.mark.asyncio
     async def test_retries_on_retryable_error(self) -> None:
-        retryable_exc = BridgeConnectionError("disc")
+        retryable_exc = BridgeConnectionError("disc", retryable=True)
         call_count = 0
 
         async def _flaky(*args, **kwargs):
@@ -125,7 +125,7 @@ class TestGuardedDispatch:
 
     @pytest.mark.asyncio
     async def test_raises_after_max_attempts_exhausted(self) -> None:
-        retryable_exc = BridgeConnectionError("always fails")
+        retryable_exc = BridgeConnectionError("always fails", retryable=True)
         call_count = 0
 
         async def _always_fail(*args, **kwargs):

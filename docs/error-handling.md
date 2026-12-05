@@ -258,9 +258,16 @@ Wait: 1000 ms +/- 200 ms jitter ->  Attempt 3
 | `base_delay_ms` | 500 |
 | `jitter_ms` | +/- 200 |
 
-**Retryable errors:** `CdBlockedByUiError`, `CdConnectionError` (transient).
+`retryable` means: repeating the same call unchanged, after a short wait, may
+succeed. Errors that need something to change first are not retryable: a lost
+connection (call `controldesk_app_start_or_attach`), a modal dialog (a person
+must close it), or invalid input.
 
-**Non-retryable:** `CdTimeoutError` by default, `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
+**Retryable errors:** `CdCircuitOpenError` (wait), `COM_SERVER_FAULT`,
+`BRIDGE_OUT_OF_MEMORY`.
+
+**Non-retryable:** `CdConnectionError`, `CdBlockedByUiError`, `CdTimeoutError`
+by default, `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
 
 ---
 
@@ -286,7 +293,7 @@ class ErrorEnvelope(BaseModel):
     hresult:        int | None           # raw HRESULT (unsigned), None if not COM
     com_interface:  str | None           # COM interface name
     com_method:     str | None           # COM method name
-    retryable:      bool                 # True = LLM may retry
+    retryable:      bool                 # True = the same call, unchanged, may succeed
     recovery_hint:  str                  # actionable instruction
     correlation_id: str                  # UUID -> ILoLog entry
 ```
@@ -327,8 +334,8 @@ conservatively until mixed actions are split.
 
 ```python
 CdError                          # base: retryable=False
-+-- CdConnectionError            # retryable=True  -- RPC disconnect / server stop
-+-- CdBlockedByUiError           # retryable=True  -- RPC_E_CALL_REJECTED / dialog
++-- CdConnectionError            # retryable=False -- RPC disconnect / server stop; reconnect first
++-- CdBlockedByUiError           # retryable=False -- RPC_E_CALL_REJECTED / dialog; close it first
 +-- CdTimeoutError               # retryable=False -- asyncio.TimeoutError
 +-- CdPreconditionError          # retryable=False -- domain state not ready
 +-- CdOperationError             # retryable=False -- DISP_E_EXCEPTION / E_FAIL

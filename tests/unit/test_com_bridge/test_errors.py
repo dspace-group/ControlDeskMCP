@@ -58,12 +58,12 @@ class TestBridgeConnectionError:
     def test_defaults(self) -> None:
         err = BridgeConnectionError("disc")
         assert err.error_code == "COM_DISCONNECTED"
-        assert err.retryable is True
-        assert "ControlDesk" in err.recovery_hint
+        assert err.retryable is False
+        assert "controldesk_app_start_or_attach" in err.recovery_hint
 
     def test_override_retryable(self) -> None:
-        err = BridgeConnectionError("disc", retryable=False)
-        assert err.retryable is False
+        err = BridgeConnectionError("disc", retryable=True)
+        assert err.retryable is True
 
     def test_is_bridge_error(self) -> None:
         assert isinstance(BridgeConnectionError("x"), BridgeError)
@@ -118,7 +118,7 @@ class TestBridgeUiBlockedError:
     def test_defaults(self) -> None:
         err = BridgeUiBlockedError("dialog")
         assert err.error_code == "COM_UI_BLOCKING"
-        assert err.retryable is True
+        assert err.retryable is False
         hint = err.recovery_hint
         assert "dialog" in hint.lower() or "DisplayStatusInformation" in hint
 

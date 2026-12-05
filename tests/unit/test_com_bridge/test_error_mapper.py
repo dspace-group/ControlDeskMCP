@@ -37,14 +37,14 @@ class TestKnownHresults:
         result = map_com_error(_FakeComError(0x80010108))
         assert isinstance(result, BridgeConnectionError)
         assert result.hresult == 0x80010108
-        assert result.retryable is True
+        assert result.retryable is False
         assert result.error_code == "COM_DISCONNECTED"
 
     def test_rpc_e_call_rejected_maps_to_blocked_by_ui(self) -> None:
         result = map_com_error(_FakeComError(0x80010001))
         assert isinstance(result, BridgeUiBlockedError)
         assert result.error_code == "COM_UI_BLOCKING"
-        assert result.retryable is True
+        assert result.retryable is False
 
     def test_rpc_e_wrongthread_not_retryable(self) -> None:
         result = map_com_error(_FakeComError(0x8001010E))
@@ -56,7 +56,7 @@ class TestKnownHresults:
         result = map_com_error(_FakeComError(0x80004007))
         assert isinstance(result, BridgeConnectionError)
         assert result.error_code == "COM_SERVER_STOPPING"
-        assert result.retryable is True
+        assert result.retryable is False
 
     def test_disp_e_membernotfound_is_not_reported_as_version_mismatch(self) -> None:
         result = map_com_error(_FakeComError(0x80020003))
@@ -114,10 +114,10 @@ class TestKnownHresults:
         assert isinstance(result, BridgeOperationError)
         assert result.error_code == "BRIDGE_NOT_LICENSED"
 
-    def test_server_unavailable_is_retryable(self) -> None:
+    def test_server_unavailable_is_not_retryable(self) -> None:
         result = map_com_error(_FakeComError(0x800706BA))
         assert isinstance(result, BridgeConnectionError)
-        assert result.retryable is True
+        assert result.retryable is False
 
 
 # ── Facility-based fallback ────────────────────────────────────────────────────
@@ -130,7 +130,7 @@ class TestFacilityFallback:
         unknown_rpc = 0x800100FF
         result = map_com_error(_FakeComError(unknown_rpc))
         assert isinstance(result, BridgeConnectionError)
-        assert result.retryable is True
+        assert result.retryable is False
         assert result.error_code == "COM_DISCONNECTED"
 
     def test_facility_dispatch_unknown_hresult_maps_to_dispatch_error(self) -> None:

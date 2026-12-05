@@ -38,13 +38,13 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
     0x80010001: (
         "COM_UI_BLOCKING",
         BridgeUiBlockedError,
-        True,
+        False,
         "Dismiss the open ControlDesk dialog, verify the operation state, then retry only if safe to repeat.",
     ),
     0x80010108: (
         "COM_DISCONNECTED",
         BridgeConnectionError,
-        True,
+        False,
         "ControlDesk disconnected. Call controldesk_app_start_or_attach to re-establish the connection.",
     ),
     0x8001010E: (
@@ -62,14 +62,14 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
     0x800706BA: (
         "COM_SERVER_UNAVAILABLE",
         BridgeConnectionError,
-        True,
-        "ControlDesk is not running. Start ControlDesk and retry.",
+        False,
+        "ControlDesk is not running or was closed. Call controldesk_app_start_or_attach, then retry.",
     ),
     # ── COM server lifecycle ───────────────────────────────────────────────────
     0x80004007: (
         "COM_SERVER_STOPPING",
         BridgeConnectionError,
-        True,
+        False,
         "ControlDesk is shutting down. Wait and call controldesk_app_start_or_attach.",
     ),
     # ── IDispatch / Automation errors ─────────────────────────────────────────
@@ -270,7 +270,7 @@ def _classify_com_error(exc: Exception, *, interface: str, method: str) -> Bridg
             result = BridgeConnectionError(
                 f"RPC connection error on {location}: {detail}",
                 error_code="COM_DISCONNECTED",
-                retryable=True,
+                retryable=False,
                 recovery_hint="Call controldesk_app_start_or_attach to re-establish the COM connection.",
                 hresult=hresult,
             )

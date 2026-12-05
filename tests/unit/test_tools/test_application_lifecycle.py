@@ -211,7 +211,7 @@ class TestAppStartOrAttach:
             result = await start_controldesk(AppStartOrAttachInput())
 
         assert result["error_code"] == "COM_DISCONNECTED"
-        assert result["retryable"] is True
+        assert result["retryable"] is False
 
     @pytest.mark.asyncio
     async def test_show_window_is_dispatched_when_make_visible_true(self) -> None:

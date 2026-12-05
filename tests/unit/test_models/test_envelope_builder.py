@@ -84,7 +84,7 @@ class TestBuildEnvelope:
         assert "original message" in envelope.message
 
     def test_retryable_from_exception(self) -> None:
-        assert build_envelope(BridgeConnectionError("x")).retryable is True
+        assert build_envelope(BridgeConnectionError("x", retryable=True)).retryable is True
         assert build_envelope(BridgeOperationError("x")).retryable is False
 
     def test_recovery_hint_from_exception(self) -> None:
@@ -156,7 +156,7 @@ class TestToolErrorResult:
         assert "## ControlDesk MCP Error" in parsed["markdown"]
 
     def test_json_contains_retryable(self) -> None:
-        parsed = json.loads(tool_error_result(BridgeConnectionError("x")))
+        parsed = json.loads(tool_error_result(BridgeConnectionError("x", retryable=True)))
         assert parsed["retryable"] is True
         parsed2 = json.loads(tool_error_result(BridgeOperationError("x")))
         assert parsed2["retryable"] is False

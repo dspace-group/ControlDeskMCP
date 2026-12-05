@@ -51,7 +51,11 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
     )
     retryable: bool = Field(
         default=False,
-        description="True when the LLM may retry the same tool call after a short delay without human intervention.",
+        description=(
+            "True only when repeating the same call unchanged, after a short wait, may succeed "
+            "(e.g. a timeout on a read). False when something must change first: reconnect, "
+            "close a dialog, or correct the input. Tools that change state never report True."
+        ),
     )
     recovery_hint: str = Field(
         default="",

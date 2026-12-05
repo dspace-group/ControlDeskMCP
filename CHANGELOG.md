@@ -41,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `retryable` is now true only when repeating the same call unchanged may
+  succeed. `COM_DISCONNECTED`, `COM_SERVER_UNAVAILABLE`,
+  `COM_SERVER_STOPPING` and `COM_UI_BLOCKING` are no longer retryable: they
+  need a reconnect (`controldesk_app_start_or_attach`) or a closed dialog
+  first.
 - `SERVER_VERSION` overrides must be valid semantic versions; invalid values
   stop server startup.
 - All tools are registered at startup, so the tool list no longer changes
