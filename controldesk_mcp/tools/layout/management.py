@@ -60,7 +60,8 @@ from controldesk_mcp.utils.pagination import paginate
         "Enumerates currently open layouts in the active ControlDesk experiment. "
         "Returns name, file path, active state, and editing mode for each layout. "
         "Use this as the first step to discover which layouts are open and their exact names. "
-        "Layout names returned are the exact strings to pass to layout_manage and layout_io_manage. "
+        "Layout names returned are the exact strings to pass to controldesk_layout_manage and "
+        "controldesk_layout_io_manage. "
         "Prerequisite: controldesk_app_start_or_attach must have been called and an experiment must be open."
     ),
     annotations=AnnotationInfo(read_only=True),
@@ -83,7 +84,7 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
         "Read-only queries for ControlDesk layouts (readOnlyHint=true). "
         "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
         "for an open layout (requires name). "
-        "Use layout_list to discover currently open layout names."
+        "Use controldesk_layout_list to discover currently open layout names."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -94,7 +95,7 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message="name is required for action='get_info'.",
-            recovery_hint="Set name to the layout name (use layout_list to discover available names).",
+            recovery_hint="Set name to the layout name (use controldesk_layout_list to discover available names).",
         )
     return await layout_service.layout_get_info(params.name)
 
@@ -109,16 +110,15 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
         "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). "
         "Set 'action' to specify what to do: "
         "'create' — create a new empty layout (requires name; replay risk: repeating "
-        "'create' with the same name is not guaranteed safe; check layout_list before retrying); "
+        "'create' with the same name is not guaranteed safe; check controldesk_layout_list before retrying); "
         "'open' — open an existing layout and make it visible (requires name); "
         "'save' — save a layout to its .cdl file (requires name); "
         "'close' — close an open layout; save_before_close defaults to True (requires name); "
         "'activate' — bring a layout to the foreground (requires name); "
         "'configure' — set the editing mode of a layout "
         "(requires name and editing_mode: Design, Runtime, Hybrid). "
-        "Use layout_query to get layout metadata. "
-        "Use layout_list to discover available layout names. "
-        "Use layout_io_manage for export/import operations. "
+        "Use controldesk_layout_list for names and controldesk_layout_query for metadata. "
+        "Use controldesk_layout_io_manage for export/import operations. "
         "Prerequisite: controldesk_app_start_or_attach must have been called."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -154,7 +154,7 @@ async def layout_manage(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message=f"name is required for action='{action.value}'.",
-            recovery_hint=("Set name to the layout name (use layout_list to discover available names)."),
+            recovery_hint=("Set name to the layout name (use controldesk_layout_list to discover available names)."),
         )
 
     if action == LayoutManageAction.create:

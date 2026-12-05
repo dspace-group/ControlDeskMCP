@@ -256,7 +256,7 @@ class CalibrationManageInput(ToolInput):
     action: CalibrationManageAction = Field(
         description="Action to perform: activate_reference_page, "
         "activate_working_page, or refresh_parameters. "
-        "For read-only state queries, use calibration_query instead.",
+        "For read-only state queries, use controldesk_calibration_query instead.",
         examples=["activate_working_page", "refresh_parameters"],
     )
 

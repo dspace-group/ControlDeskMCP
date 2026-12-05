@@ -83,7 +83,7 @@ class BusLoggerConfigureInput(ToolInput):
     """Input for bus_logger_configure."""
 
     logger_name: str = Field(
-        description="Name of the logger to configure (as created via bus_logger_create).",
+        description="Name of the logger to configure (as created via controldesk_bus_logger_create).",
         examples=["CANRecorder"],
     )
     system_index: int = Field(

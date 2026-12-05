@@ -51,7 +51,7 @@ async def list_windows() -> ToolWindowListResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_list failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_tool_window_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -67,7 +67,7 @@ async def show_window(params: ToolWindowShowInput) -> ToolWindowShowResult | Err
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_show failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_tool_window_show failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 

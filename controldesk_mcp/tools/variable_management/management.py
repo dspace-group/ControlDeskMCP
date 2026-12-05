@@ -505,7 +505,7 @@ async def variable_description_manage(
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="platform_name is required for all variable_description_manage actions.",
+            message="platform_name is required for all controldesk_variable_description_manage actions.",
             recovery_hint="Set platform_name to the name of the platform (e.g., 'XCP').",
         )
 

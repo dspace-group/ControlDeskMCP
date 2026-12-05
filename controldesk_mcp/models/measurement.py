@@ -847,12 +847,12 @@ class MeasurementManageInput(ToolInput):
         default=200,
         ge=1,
         le=1000,
-        description="Not used by any measurement_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_measurement_manage action; accepted for compatibility and ignored.",
     )
     offset: int = Field(
         default=0,
         ge=0,
-        description="Not used by any measurement_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_measurement_manage action; accepted for compatibility and ignored.",
     )
 
 

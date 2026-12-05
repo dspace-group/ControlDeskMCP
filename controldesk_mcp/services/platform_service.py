@@ -373,10 +373,10 @@ async def connect_platform(params: PlatformConnectInput) -> PlatformConnectResul
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformConnectResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_connect failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_platform_connect failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.error("platform_connect unexpected error (exception_type=%s)", type(exc).__name__)
+        _log.error("controldesk_platform_connect unexpected error (exception_type=%s)", type(exc).__name__)
         return unexpected_error_envelope(exc)
 
 
@@ -394,10 +394,10 @@ async def disconnect_platform(
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformDisconnectResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_disconnect failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_platform_disconnect failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.error("platform_disconnect unexpected error (exception_type=%s)", type(exc).__name__)
+        _log.error("controldesk_platform_disconnect unexpected error (exception_type=%s)", type(exc).__name__)
         return unexpected_error_envelope(exc)
 
 
@@ -491,8 +491,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "SCALEXIO",
                         "description": "dSPACE SCALEXIO real-time processor",
                         "registration_method": (
-                            "IP-based (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Real-time hardware-in-the-loop testing",
                     },
@@ -500,8 +500,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "DS1202",
                         "description": "dSPACE MicroLabBox data acquisition unit",
                         "registration_method": (
-                            "IP-based (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Hardware data logging and measurement",
                     },
@@ -509,8 +509,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "DS1203",
                         "description": "dSPACE MicroLabBox II multi-processor system",
                         "registration_method": (
-                            "IP-based (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Multi-processor real-time systems",
                     },
@@ -518,8 +518,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "DS1403",
                         "description": "dSPACE MicroAutoBox III (DS1403) multi-function platform",
                         "registration_method": (
-                            "IP-based (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Automated testing and calibration",
                     },
@@ -527,8 +527,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "MABX",
                         "description": "dSPACE MicroAutoBox II (original) automation platform",
                         "registration_method": (
-                            "IP-based (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Network-connected automation and testing",
                     },
@@ -536,11 +536,12 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "type": "VEOS",
                         "description": (
                             "Virtual ECU OS (remote VEOS). For local VEOS (same host), use "
-                            "platform_manage(action='add') directly."
+                            "controldesk_platform_manage with action='add' directly."
                         ),
                         "registration_method": (
-                            "IP-based for remote VEOS (platform_hardware_manage(action='register_hardware') + "
-                            "platform_manage(action='activate_registered'))"
+                            "IP-based for remote VEOS (controldesk_platform_hardware_manage with "
+                            "action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Remote virtual ECU simulation and testing",
                     },
@@ -549,7 +550,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "description": "ASAM XIL API MAPort simulation platform",
                         "registration_method": (
                             "Config-file-based via ControlDesk Register Platform dialog "
-                            "(not supported via platform_hardware_manage(action='register_hardware') tool)"
+                            "(not supported via controldesk_platform_hardware_manage with "
+                            "action='register_hardware' tool)"
                         ),
                         "typical_use": "Third-party simulation tool integration via XIL API",
                     },
@@ -558,7 +560,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                     {
                         "type": "DS1104",
                         "description": "dSPACE DS1104 R&D Controller Board (legacy)",
-                        "registration_method": "Direct add (platform_manage(action='add'), no registration)",
+                        "registration_method": "Direct add (controldesk_platform_manage with action='add', no "
+                        "registration)",
                         "typical_use": "Local real-time control systems",
                     },
                     {
@@ -566,9 +569,10 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "description": (
                             "Virtual ECU OS (local VEOS, same host as ControlDesk). "
                             "For remote VEOS (different host), use "
-                            "platform_hardware_manage(action='register_hardware')."
+                            "controldesk_platform_hardware_manage with action='register_hardware'."
                         ),
-                        "registration_method": "Direct add (platform_manage(action='add'), no registration)",
+                        "registration_method": "Direct add (controldesk_platform_manage with action='add', no "
+                        "registration)",
                         "typical_use": "Local virtual ECU simulation and offline testing",
                     },
                 ],
@@ -576,9 +580,9 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
             "total_hardware_types": 8,
             "note": (
                 "VEOS supports two paths: "
-                "local VEOS uses platform_manage(action='add') directly; "
-                "remote VEOS uses platform_hardware_manage(action='register_hardware', ip_address=...) "
-                "+ platform_manage(action='activate_registered'). "
+                "local VEOS uses controldesk_platform_manage with action='add' directly; "
+                "remote VEOS uses controldesk_platform_hardware_manage with action='register_hardware', ip_address=... "
+                "+ controldesk_platform_manage with action='activate_registered'. "
                 "XILAPIMAPort registration must be done via the ControlDesk UI (config-file-based)."
             ),
         },

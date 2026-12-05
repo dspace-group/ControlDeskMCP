@@ -165,7 +165,7 @@ async def dry_run_start_recorder(
         would_execute=state == "Idling",
         current_state={"state": state, "is_running": state_result.is_running},
         message=(
-            f"Recorder is already started (state: {state}); call recorder_main_stop before starting again."
+            f"Recorder is already started (state: {state}); call controldesk_recorder_main_stop before starting again."
             if is_started
             else (
                 "Recorder is idle; a start would be attempted. This preview does not validate recorder "

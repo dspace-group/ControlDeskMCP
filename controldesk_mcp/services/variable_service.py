@@ -295,10 +295,10 @@ async def find_variable(params: VariableFindInput) -> VariableFindResult | Error
         result["resolution_details"]["telemetry"] = resolution.telemetry
         return VariableFindResult(**result)
     except BridgeError as exc:
-        _log.warning("variable_find failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_variable_find failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.error("variable_find unexpected error (exception_type=%s)", type(exc).__name__)
+        _log.error("controldesk_variable_find unexpected error (exception_type=%s)", type(exc).__name__)
         return unexpected_error_envelope(exc)
 
 

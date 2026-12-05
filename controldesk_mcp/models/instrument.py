@@ -189,7 +189,7 @@ class InstrumentManageInput(ToolInput):
         default=None,
         description=(
             "Name of the target instrument. Required for add, remove, move, configure. "
-            "For read-only instrument info, use instrument_query instead."
+            "For read-only instrument info, use controldesk_instrument_query instead."
         ),
         examples=["SpeedKnob", "ThrottlePlotter"],
     )
@@ -202,7 +202,7 @@ class InstrumentManageInput(ToolInput):
         default=None,
         description=(
             "Instrument type string for action='add'. "
-            "Use instrument_list(list_types=True) to get valid values. "
+            "Use controldesk_instrument_list with list_types=True to get valid values. "
             "Examples: 'Time Plotter', 'Knob', 'Display', 'variable Array'."
         ),
     )
@@ -234,13 +234,13 @@ class InstrumentManageInput(ToolInput):
     offset: int = Field(
         default=0,
         ge=0,
-        description="Not used by any instrument_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_instrument_manage action; accepted for compatibility and ignored.",
     )
     limit: int = Field(
         default=50,
         ge=1,
         le=200,
-        description="Not used by any instrument_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_instrument_manage action; accepted for compatibility and ignored.",
     )
 
 

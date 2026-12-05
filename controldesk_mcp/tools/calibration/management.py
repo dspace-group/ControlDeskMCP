@@ -82,7 +82,7 @@ from controldesk_mcp.services import calibration_service
         "connected ECUs and enables live reading and writing of calibration parameters on "
         "the working page. "
         "Check platform connection and calibration states before starting; use "
-        "calibration_query(action='get_state') for the global state. If calibration is already started "
+        "controldesk_calibration_query with action='get_state' for the global state. If calibration is already started "
         "globally and on every platform, the start is skipped and already_started=true is returned. "
         "Otherwise a start is attempted for all platforms even if the global state is started; "
         "do not retry automatically. "
@@ -114,7 +114,8 @@ async def calibration_start(
         "Finish and verify recordings and measurement, and resolve pending proposed changes first. "
         "A stopped or unknown global calibration state prevents a stop call. "
         "The result confirms only the observed global state, not every platform's state. "
-        "Query calibration_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Query controldesk_calibration_query with action='get_state' and platform states before retrying an "
+        "unconfirmed operation. "
         "Dry-run: set dry_run=True to preview the current state without stopping; platform states may be unavailable, "
         "and the preview does not guarantee the result."
     ),
@@ -144,8 +145,8 @@ async def calibration_stop(
         "to re-enable parameter writes (calibration must be running); "
         "'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk "
         "(calibration must be running; does not write to ECU). "
-        "Use calibration_query to query calibration state. "
-        "Use calibration_start/stop to control online calibration."
+        "Use controldesk_calibration_query to query calibration state. "
+        "Use controldesk_calibration_start/stop to control online calibration."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),

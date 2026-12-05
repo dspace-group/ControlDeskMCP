@@ -95,7 +95,7 @@ class BusMonitorConfigureInput(ToolInput):
     """Input for bus_monitor_configure."""
 
     monitor_name: str = Field(
-        description="Name of the monitor to configure (as created via bus_monitor_create).",
+        description="Name of the monitor to configure (as created via controldesk_bus_monitor_create).",
         examples=["CANMonitor"],
     )
     system_index: int = Field(
@@ -456,7 +456,7 @@ class BusMonitorManageInput(ToolInput):
             "'remove' — remove a specific monitor (requires monitor_name; stop first); "
             "'clear_all' — remove all monitors from a physical bus access (requires confirm=True); "
             "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-            "Use bus_monitor_query to query state or list monitors."
+            "Use controldesk_bus_monitor_query to query state or list monitors."
         ),
         examples=["start", "stop", "remove"],
     )

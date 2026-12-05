@@ -41,7 +41,7 @@ class ToolWindowShowInput(ToolInput):
     window_name: str = Field(
         description=(
             "Exact caption of the panel to show (case-sensitive). "
-            "Use tool_window_list() to discover available names. "
+            "Use controldesk_tool_window_list to discover available names. "
             "Common panels: 'Project', 'Variables', 'Measurement Data Pool', "
             "'Measurement Configuration', 'Platforms/Devices', 'Interpreter', "
             "'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'."
@@ -55,7 +55,8 @@ class ToolWindowCloseInput(ToolInput):
 
     window_name: str = Field(
         description=(
-            "Exact caption of the panel to close (case-sensitive). Use tool_window_list() to discover available names."
+            "Exact caption of the panel to close (case-sensitive). Use controldesk_tool_window_list to discover "
+            "available names."
         ),
         examples=["Messages", "Measurement Configuration"],
     )
@@ -74,7 +75,8 @@ class ToolWindowGetStateInput(ToolInput):
 
     window_name: str = Field(
         description=(
-            "Exact caption of the panel to query (case-sensitive). Use tool_window_list() to discover available names."
+            "Exact caption of the panel to query (case-sensitive). Use controldesk_tool_window_list to discover "
+            "available names."
         ),
         examples=["Variables", "Measurement Data Pool"],
     )
@@ -86,7 +88,7 @@ class ToolWindowSetDockStateInput(ToolInput):
     window_name: str = Field(
         description=(
             "Exact caption of the panel to configure (case-sensitive). "
-            "Use tool_window_list() to discover available names."
+            "Use controldesk_tool_window_list to discover available names."
         ),
         examples=["Variables", "Platforms/Devices"],
     )
@@ -209,7 +211,8 @@ class ToolWindowGetGeometryInput(ToolInput):
 
     window_name: str = Field(
         description=(
-            "Exact caption of the panel to query (case-sensitive). Use tool_window_list() to discover available names."
+            "Exact caption of the panel to query (case-sensitive). Use controldesk_tool_window_list to discover "
+            "available names."
         ),
         examples=["Variables", "Platforms/Devices"],
     )
@@ -259,7 +262,7 @@ class ToolWindowManageInput(ToolInput):
         default=None,
         description=(
             "Required for action='close' and 'set_dock_state'. Exact caption of the panel (case-sensitive). "
-            "Use tool_window_list to see valid captions."
+            "Use controldesk_tool_window_list to see valid captions."
         ),
         examples=ToolWindowCloseInput.model_fields["window_name"].examples,
     )
@@ -280,7 +283,7 @@ class ToolWindowQueryInput(ToolInput):
         default=None,
         description=(
             "Required for every action. Exact caption of the panel (case-sensitive). "
-            "Use tool_window_list to see valid captions."
+            "Use controldesk_tool_window_list to see valid captions."
         ),
         examples=ToolWindowGetStateInput.model_fields["window_name"].examples,
     )

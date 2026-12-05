@@ -119,13 +119,13 @@ class LayoutManageInput(ToolInput):
     offset: int = Field(
         default=0,
         ge=0,
-        description="Not used by any layout_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_layout_manage action; accepted for compatibility and ignored.",
     )
     limit: int = Field(
         default=50,
         ge=1,
         le=200,
-        description="Not used by any layout_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_layout_manage action; accepted for compatibility and ignored.",
     )
 
 

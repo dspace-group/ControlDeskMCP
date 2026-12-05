@@ -134,7 +134,8 @@ from controldesk_mcp.utils.pagination import paginate
         "partial-readiness dialog. "
         "A running or unknown measurement state prevents a repeat start. The returned platform "
         "list is an observed snapshot, or null if individual states could not be verified. "
-        "Query measurement_query(action='get_state') and platform states before retrying an unconfirmed operation. "
+        "Query controldesk_measurement_query with action='get_state' and platform states before retrying an "
+        "unconfirmed operation. "
         "Dry-run: set dry_run=True to run the same state and precondition checks without starting; "
         "the preview cannot predict ControlDesk dialogs or guarantee the result."
     ),
@@ -160,8 +161,9 @@ async def measurement_start(
         "Stopping measurement in the ControlDesk UI also stops a running recording; "
         "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
         "to allow final data to be written. Online calibration may remain started after measurement "
-        "stops; check calibration_query(action='get_state'). A stopped or unknown measurement state prevents "
-        "a repeat stop. Query measurement_query(action='get_state') and recorder states "
+        "stops; check controldesk_calibration_query with action='get_state'. A stopped or unknown measurement "
+        "state prevents "
+        "a repeat stop. Query controldesk_measurement_query with action='get_state' and recorder states "
         "before retrying an unconfirmed operation. "
         "Dry-run: set dry_run=True to report whether measurement is running without stopping it."
     ),
@@ -189,7 +191,7 @@ async def measurement_stop(
         "'configure_settings' — set data pool path and auto-save behavior; "
         "'signal_add' — add a variable signal (requires connection_path; replay risk: "
         "calling 'signal_add' again with the same connection_path may fail with a duplicate-signal "
-        "error, so check measurement_query(action='list_signals') first). The returned is_connected "
+        "error, so check controldesk_measurement_query with action='list_signals' first). The returned is_connected "
         "means the signal is used by an instrument on a layout, not that its platform is connected; "
         "'signal_remove' — remove a signal (requires connection_path). "
         "Use controldesk_measurement_query for state, configuration, and signals."
@@ -279,7 +281,7 @@ async def measurement_manage(
         "in the legacy platforms_connected field, which does not report platform connection state; "
         "'list_signals' — enumerate configured signals with metadata (paginated); is_connected "
         "indicates use by an instrument on a layout, not platform connection state. "
-        "Use platform_query(action='get_connection_state') for platform connectivity."
+        "Use controldesk_platform_query with action='get_connection_state' for platform connectivity."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),

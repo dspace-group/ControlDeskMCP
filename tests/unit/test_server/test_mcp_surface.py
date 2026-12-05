@@ -337,7 +337,7 @@ class TestToolSurface:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
 
         for source, (target, action) in action_references.items():
-            assert f"{target}(action='{action}')" in tools[source].description
+            assert f"controldesk_{target} with action='{action}'" in tools[source].description
             schema = tools[f"controldesk_{target}"].input_schema
             params_ref = schema["properties"]["params"]["$ref"].rsplit("/", 1)[-1]
             action_ref = schema["$defs"][params_ref]["properties"]["action"]["$ref"].rsplit("/", 1)[-1]

@@ -87,7 +87,7 @@ from controldesk_mcp.utils.pagination import paginate
         "Creates a new bus logger on a specified physical bus access. "
         + "The logger will capture all bus frames (CAN messages, LIN frames, "
         + "FlexRay frames, or Ethernet packets) on that channel. "
-        + "After creation, configure the logger via bus_logger_configure before starting. "
+        + "After creation, configure the logger via controldesk_bus_logger_configure before starting. "
         + "Logger names must be unique within a physical bus access. "
         + "Dry-run: set dry_run=True to preview the create — the tool checks whether a "
         + "logger with that name already exists without creating anything."
@@ -112,7 +112,7 @@ async def bus_logger_create(
     description=(
         "Configures all logger settings including output file path, logging duration, "
         + "format options, and file rolling behavior. "
-        + "Must be called BEFORE bus_logger_manage(action='start'). "
+        + "Must be called BEFORE controldesk_bus_logger_manage with action='start'. "
         + "The logger will write frames to the specified output file "
         + "in either ASC (ASCII) or BLF (Binary Log Format). "
         + "Configuration options include file path and overwrite, duration, "
@@ -139,9 +139,9 @@ async def bus_logger_configure(
         "Set 'action' to specify what to do: "
         "'start' — activate and start logging (requires logger_name). "
         "Do not call 'start' if the logger is already running. Repeated calls are not "
-        "guaranteed safe; query bus_logger_query(action='get_state') before retrying. "
+        "guaranteed safe; query controldesk_bus_logger_query with action='get_state' before retrying. "
         "'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). "
-        "Use bus_logger_query to query state or list loggers and bus_logger_admin_manage "
+        "Use controldesk_bus_logger_query to query state or list loggers and controldesk_bus_logger_admin_manage "
         "for admin operations (remove, clear_all, set_activated, rename)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -183,7 +183,7 @@ async def bus_logger_manage(
     return ErrorEnvelope(
         error_code="INVALID_ACTION",
         category="INPUT_VALIDATION",
-        message=f"Unknown action '{params.action}' for bus_logger_manage.",
+        message=f"Unknown action '{params.action}' for controldesk_bus_logger_manage.",
         recovery_hint="Use 'start' or 'stop'.",
     )
 
@@ -259,7 +259,7 @@ async def bus_logger_query(
         "'set_activated' — set or clear the Activated flag independently "
         "(requires logger_name and activated); "
         "'rename' — rename an existing logger (requires logger_name and new_name). "
-        "Use bus_logger_manage for lifecycle operations (start, stop, get_state, list)."
+        "Use controldesk_bus_logger_manage for lifecycle operations (start, stop, get_state, list)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -361,7 +361,7 @@ async def bus_logger_admin_manage(
         "Creates a new message filter on a specified physical bus access. "
         + "Filters selectively pass or block frames "
         + "based on message ID, mask, and direction rules. "
-        + "After creation, configure the filter via bus_filter_configure before starting. "
+        + "After creation, configure the filter via controldesk_bus_filter_configure before starting. "
         + "Filter names must be unique within a physical bus access."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
@@ -407,7 +407,8 @@ async def bus_filter_configure(
         "'stop' — stop filtering and deactivate, restoring unfiltered traffic (requires filter_name); "
         "'list' — enumerate all filters on a physical bus access with pagination; "
         "'remove' — remove a specific filter permanently (requires filter_name). "
-        "Use bus_filter_create to create a new filter and bus_filter_configure to set its rules."
+        "Use controldesk_bus_filter_create to create a new filter and controldesk_bus_filter_configure to set "
+        "its rules."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),

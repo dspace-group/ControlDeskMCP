@@ -75,7 +75,7 @@ from controldesk_mcp.utils.pagination import paginate
         + "The monitor will capture and display all bus frames (CAN messages, LIN frames, "
         + "FlexRay frames, or Ethernet packets) on that channel in real-time "
         + "within the BusNavigator instrument. "
-        + "After creation, configure the monitor via bus_monitor_configure before starting. "
+        + "After creation, configure the monitor via controldesk_bus_monitor_configure before starting. "
         + "Monitor names must be unique within a physical bus access. "
         + "Dry-run: set dry_run=True to preview the create — the tool checks whether a "
         + "monitor with that name already exists without creating anything."
@@ -101,7 +101,7 @@ async def bus_monitor_create(
         "Configures monitor display and buffering behavior. "
         + "Settings control how frames are captured, buffered, and refreshed "
         + "in the BusNavigator UI. "
-        + "Must be called BEFORE bus_monitor_manage(action='start'). "
+        + "Must be called BEFORE controldesk_bus_monitor_manage with action='start'. "
         + "Configuration options include update rate (ms), buffer size (frames), "
         + "buffer mode (FixedBuffer or RingBuffer), "
         + "and J1939 PGN resolving (CAN only)."
@@ -126,12 +126,12 @@ async def bus_monitor_configure(
         "Set 'action' to specify what to do: "
         "'start' — activate and start monitoring (requires monitor_name). "
         "Do not call 'start' if the monitor is already running. Repeated calls are not "
-        "guaranteed safe; query bus_monitor_query(action='get_state') before retrying. "
+        "guaranteed safe; query controldesk_bus_monitor_query with action='get_state' before retrying. "
         "'stop' — stop monitoring, frames remain in buffer (requires monitor_name); "
         "'remove' — remove a specific monitor (requires monitor_name; stop first); "
         "'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); "
         "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-        "Use bus_monitor_query to query state or list monitors."
+        "Use controldesk_bus_monitor_query to query state or list monitors."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -337,7 +337,7 @@ async def bus_monitor_save(
     lazy_loading=True,
     description=(
         "Loads a previously saved log file into the monitor buffer for offline viewing. "
-        + "This is the inverse of bus_monitor_save — it reads an existing .asc, .csv, "
+        + "This is the inverse of controldesk_bus_monitor_save — it reads an existing .asc, .csv, "
         + ".mdf, .mf4, or .pcapng log file and fills the monitor buffer with its contents. "
         + "After loading, the bus frames are visible in the BusNavigator instrument. "
         + "The monitor does not need to be running to load data. "

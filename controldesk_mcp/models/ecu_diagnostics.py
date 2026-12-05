@@ -445,7 +445,10 @@ class DiagSetupInput(ToolInput):
         )
     )
     platform_name: str = Field(
-        description=("Name of the Diagnostic2 platform (e.g. 'ECU Diagnostics', as returned by platform_manage add)."),
+        description=(
+            "Name of the Diagnostic2 platform (e.g. 'ECU Diagnostics', as returned by "
+            "controldesk_platform_manage with action='add')."
+        ),
         examples=["ECU Diagnostics"],
     )
     directory_path: Optional[str] = Field(

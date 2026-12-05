@@ -130,9 +130,9 @@ async def project_list_recent(
     description=(
         "Opens an existing ControlDesk project by name from the active project root, "
         "making it the active project for all subsequent operations. "
-        "Use project_list_recent to discover available project names beforehand. "
+        "Use controldesk_project_list_recent to discover available project names beforehand. "
         "Prerequisite: at least one project root must be registered "
-        "(use project_root_manage to add one if needed). "
+        "(use controldesk_project_root_manage to add one if needed). "
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -216,7 +216,7 @@ async def project_root_manage(
         "'get_info' — get metadata about the active project (name, path, experiment count); "
         "'configure' — unsupported; configure project settings manually in ControlDesk; "
         "'list' — list all projects across every registered root with pagination. "
-        "For backup/restore operations use project_backup_manage. "
+        "For backup/restore operations use controldesk_project_backup_manage. "
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -346,7 +346,7 @@ async def project_backup_manage(
         "'list' — list all experiments in the active project with pagination; "
         "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
         "'get_info' — get metadata about the active experiment (name, platform count). "
-        "For export/import/rename/save_as use project_experiment_io_manage. "
+        "For export/import/rename/save_as use controldesk_project_experiment_io_manage. "
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
@@ -422,7 +422,7 @@ async def experiment_manage(
         "(requires import_path; optional: new_experiment_name); "
         "'rename' — rename the active experiment (requires new_name); "
         "'save_as' — save the active experiment as a new copy with a different name (requires new_name). "
-        "For create/activate/list/remove/get_info use project_experiment_manage. "
+        "For create/activate/list/remove/get_info use controldesk_project_experiment_manage. "
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),

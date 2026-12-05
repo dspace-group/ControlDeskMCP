@@ -1450,7 +1450,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Bus Device",
                 "description": (
-                    "Bus-level monitoring platforms. Added via platform_manage(action='add'). "
+                    "Bus-level monitoring platforms. Added via controldesk_platform_manage with action='add'. "
                     "No variable descriptions or IP registration required."
                 ),
                 "types": [
@@ -1463,7 +1463,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "GPS Device",
                 "description": (
-                    "GNSS GPS receiver device. Added via platform_manage(action='add'). "
+                    "GNSS GPS receiver device. Added via controldesk_platform_manage with action='add'. "
                     "Serial-port configuration is not exposed through MCP; configure it in ControlDesk. "
                     "No variable descriptions required."
                 ),
@@ -1474,7 +1474,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Diagnostics",
                 "description": (
-                    "ECU Diagnostics platform. Added via platform_manage(action='add'). "
+                    "ECU Diagnostics platform. Added via controldesk_platform_manage with action='add'. "
                     "Uses ODX databases — no A2L/SDF variable descriptions."
                 ),
                 "types": [
@@ -1485,7 +1485,7 @@ def list_platform_types() -> dict[str, Any]:
                 "category": "Measurement & Calibration",
                 "description": (
                     "XCP/CCP-based measurement and calibration platforms. "
-                    "Added via platform_manage(action='add'). "
+                    "Added via controldesk_platform_manage with action='add'. "
                     "Physical ECU: provide both a2l_path and mot_path. "
                     "XCPonEthernet with SIL/VEOS inheritance: a2l_path only."
                 ),
@@ -1501,12 +1501,12 @@ def list_platform_types() -> dict[str, Any]:
                 "description": (
                     "Physical and virtual hardware platforms. "
                     "IP-addressable types (SCALEXIO, DS1202, DS1203, DS1403, MABX): "
-                    "register via platform_hardware_manage(action='register_hardware'), "
-                    "then activate via platform_manage(action='activate_registered'). "
-                    "VEOS: local VEOS uses platform_manage(action='add') directly; "
+                    "register via controldesk_platform_hardware_manage with action='register_hardware', "
+                    "then activate via controldesk_platform_manage with action='activate_registered'. "
+                    "VEOS: local VEOS uses controldesk_platform_manage with action='add' directly; "
                     "remote VEOS uses register + activate. "
                     "XILAPIMAPort: register via Register Platform dialog (config-file-based). "
-                    "DS1104: use platform_manage(action='add') directly (no IP registration). "
+                    "DS1104: use controldesk_platform_manage with action='add' directly (no IP registration). "
                     "All hardware types require sdf_path for variable descriptions."
                 ),
                 "types": [
@@ -1525,8 +1525,8 @@ def list_platform_types() -> dict[str, Any]:
             },
         ],
         "usage_note": (
-            "Pass the 'name' string to platform_manage(action='add') or "
-            "platform_hardware_manage(action='register_hardware'). "
+            "Pass the 'name' string to controldesk_platform_manage with action='add' or "
+            "controldesk_platform_hardware_manage with action='register_hardware'. "
             "The MCP server converts it to the required integer enum internally. "
             "Source: ControlDesk Automation API PlatformType enumeration (2026-A)."
         ),

@@ -65,8 +65,8 @@ from controldesk_mcp.utils.pagination import paginate
         "Use this as the first step to discover which panels are available and what names to "
         "pass to other tool_window_* tools. "
         "Available panels depend on ControlDesk license and installed features. "
-        "Window names returned are the exact strings to pass to tool_window_show, "
-        "tool_window_manage, and tool_window_query. "
+        "Window names returned are the exact strings to pass to controldesk_tool_window_show, "
+        "controldesk_tool_window_manage, and controldesk_tool_window_query. "
         "Prerequisite: controldesk_app_start_or_attach must have been called."
     ),
     annotations=AnnotationInfo(read_only=True),
@@ -89,13 +89,13 @@ async def tool_window_list(params: ToolWindowListInput) -> ToolWindowListResult 
         "Shows and activates a specific named tool window (panel). "
         "If previously closed, it reopens in its last docked position. "
         "If already visible, brings it to foreground. "
-        "Window name must exactly match the Caption from tool_window_list(). "
+        "Window name must exactly match the Caption from controldesk_tool_window_list. "
         "Common panels: 'Project', 'Variables', 'Measurement Data Pool', "
         "'Measurement Configuration', 'Platforms/Devices', 'Interpreter', "
         "'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. "
         "Prerequisite: ControlDesk running; main window visible "
-        "(app_window_manage(action='set_visible') with visible=True). "
-        "Use tool_window_query(action='check_exists') first if panel availability is uncertain."
+        "(controldesk_app_window_manage with action='set_visible' with visible=True). "
+        "Use controldesk_tool_window_query with action='check_exists' first if panel availability is uncertain."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -118,7 +118,7 @@ async def tool_window_show(params: ToolWindowShowInput) -> ToolWindowShowResult 
         "'set_dock_state' — change the docking mode of a panel "
         "(requires window_name and dock_state; "
         "dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). "
-        "Use tool_window_query for get_state, check_exists, and get_geometry operations."
+        "Use controldesk_tool_window_query for get_state, check_exists, and get_geometry operations."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -132,9 +132,10 @@ async def tool_window_manage(
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="window_name is required for all tool_window_manage actions.",
+            message="window_name is required for all controldesk_tool_window_manage actions.",
             recovery_hint=(
-                "Set window_name to the exact caption of the panel (use tool_window_list to discover names)."
+                "Set window_name to the exact caption of the panel (use controldesk_tool_window_list to "
+                "discover names)."
             ),
         )
 
@@ -183,7 +184,7 @@ async def tool_window_manage(
         "'get_geometry' — return position and size of a panel in pixels "
         "(Left, Top, Width, Height from screen top-left; requires window_name; "
         "coordinates are only meaningful for Floating windows). "
-        "Use tool_window_list first to discover available window names."
+        "Use controldesk_tool_window_list first to discover available window names."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -195,9 +196,10 @@ async def tool_window_query(
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="window_name is required for all tool_window_query actions.",
+            message="window_name is required for all controldesk_tool_window_query actions.",
             recovery_hint=(
-                "Set window_name to the exact caption of the panel (use tool_window_list to discover names)."
+                "Set window_name to the exact caption of the panel (use controldesk_tool_window_list to "
+                "discover names)."
             ),
         )
 

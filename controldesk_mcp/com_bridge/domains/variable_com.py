@@ -291,7 +291,7 @@ def _require_variable_type(var: Any, expected: str, target: str) -> None:
         else f"{actual} variables cannot be accessed as {expected}."
     )
     if suggestion == "array_element":
-        hint += " List element paths with variable_list(action='list_array_elements')."
+        hint += " List element paths with controldesk_variable_list with action='list_array_elements'."
     raise BridgePreconditionError(
         f"Variable '{target}' is a {actual}, not a {expected}.",
         error_code="VARIABLE_TYPE_MISMATCH",

@@ -55,7 +55,7 @@ async def instrument_list() -> InstrumentListResult | ErrorEnvelope:
             instruments=instruments,
         )
     except BridgeError as exc:
-        _log.warning("instrument_list failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_instrument_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 

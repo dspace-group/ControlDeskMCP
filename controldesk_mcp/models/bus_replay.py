@@ -92,7 +92,7 @@ class BusReplayConfigureInput(ToolInput):
     """Input for bus_replay_configure."""
 
     replay_name: str = Field(
-        description="Name of the replay to configure (as created via bus_replay_create).",
+        description="Name of the replay to configure (as created via controldesk_bus_replay_create).",
         examples=["CANReplay"],
     )
     system_index: int = Field(
@@ -358,7 +358,7 @@ class BusReplaySetActivatedInput(ToolInput):
     activated: bool = Field(
         description=(
             "True to activate the replay, False to deactivate it. "
-            "bus_replay_manage(action='start') activates the replay automatically."
+            "controldesk_bus_replay_manage with action='start' activates the replay automatically."
         ),
         examples=[True, False],
     )
@@ -467,8 +467,8 @@ class BusReplayManageInput(ToolInput):
             "Mutating action to perform on a bus replay. "
             "'start' — activate and start replay (requires replay_name); "
             "'stop' — stop and deactivate replay (requires replay_name). "
-            "Use bus_replay_query to query state or list replays. "
-            "For admin operations use bus_replay_admin_manage."
+            "Use controldesk_bus_replay_query to query state or list replays. "
+            "For admin operations use controldesk_bus_replay_admin_manage."
         ),
         examples=["start", "stop"],
     )

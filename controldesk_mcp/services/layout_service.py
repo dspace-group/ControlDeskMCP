@@ -53,7 +53,7 @@ async def layout_list() -> LayoutListResult | ErrorEnvelope:
             layouts=[LayoutInfo(**lay) for lay in layouts],
         )
     except BridgeError as exc:
-        _log.error("layout_list failed (error_code=%s)", exc.error_code)
+        _log.error("controldesk_layout_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 

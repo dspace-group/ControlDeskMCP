@@ -91,7 +91,7 @@ from controldesk_mcp.services import ecu_diagnostics_service
         "inspect the database and platform setting before retrying. "
         "'list_odx_files' — list recorded source paths of database files (requires platform_name); "
         "source paths may no longer exist. "
-        "Prerequisite: platform_manage(action='add', platform_type='Diagnostic2') must have "
+        "Prerequisite: controldesk_platform_manage with action='add', platform_type='Diagnostic2' must have "
         "been called first to create the platform."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -150,7 +150,7 @@ async def ecu_diagnostics_setup(
         "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
         "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
         "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
-        "Prerequisite: an ODX database must be loaded via ecu_diagnostics_setup first."
+        "Prerequisite: an ODX database must be loaded via controldesk_ecu_diagnostics_setup first."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),

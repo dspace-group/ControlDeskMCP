@@ -65,11 +65,11 @@ from controldesk_mcp.utils.pagination import paginate
         "a null main_variable alone does not prove the instrument is unconnected. "
         "With list_types=True: returns all available instrument type strings, their "
         "category (Controls, Data Displays, Calibration, Decorations, Utility), and "
-        "signal connection mode — useful before calling instrument_manage(action='add'). "
-        "Instrument names returned are the exact strings to pass to instrument_manage and "
-        "instrument_signal_manage. "
+        "signal connection mode — useful before calling controldesk_instrument_manage with action='add'. "
+        "Instrument names returned are the exact strings to pass to controldesk_instrument_manage and "
+        "controldesk_instrument_signal_manage. "
         "Prerequisite: controldesk_app_start_or_attach must have been called; a layout must be active "
-        "(call layout_manage(action='activate') first)."
+        "(call controldesk_layout_manage with action='activate' first)."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -99,7 +99,7 @@ async def instrument_list(
         "Unreadable connection collections produce an error rather than an incomplete list; "
         "unresolved variable paths are marked '<unresolved>' with a reason. "
         "XY Plotter signal queries are unsupported; inspect its curves in ControlDesk. "
-        "Use instrument_list to discover available instrument names."
+        "Use controldesk_instrument_list to discover available instrument names."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -112,7 +112,9 @@ async def instrument_query(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message="instrument_name is required for action='get_info'.",
-            recovery_hint=("Set instrument_name to the exact instrument name (use instrument_list to discover names)."),
+            recovery_hint=(
+                "Set instrument_name to the exact instrument name (use controldesk_instrument_list to discover names)."
+            ),
         )
     return await instrument_service.instrument_get_info(params.instrument_name)
 
@@ -128,9 +130,9 @@ async def instrument_query(
         "Set 'action' to specify what to do: "
         "'add' — add a new instrument (requires instrument_type and instrument_name; "
         "optional x, y, width, height; "
-        "use instrument_list(list_types=True) for valid type strings; "
+        "use controldesk_instrument_list with list_types=True for valid type strings; "
         "replay risk: repeating 'add' with the same instrument_name is not guaranteed safe; "
-        "check instrument_list before retrying); "
+        "check controldesk_instrument_list before retrying); "
         "'remove' — remove an instrument from the layout (requires instrument_name); "
         "'move' — reposition or resize an instrument "
         "(requires instrument_name; optional x, y, width, height); "
@@ -141,9 +143,9 @@ async def instrument_query(
         "align_top, align_bottom, align_left, align_right, "
         "center_horizontally, center_vertically, "
         "space_evenly_horizontal, space_evenly_vertical, group, ungroup). "
-        "Use instrument_query to retrieve instrument metadata. "
-        "Use instrument_signal_manage for signal connect/disconnect operations. "
-        "Prerequisite: a layout must be active (layout_manage(action='activate'))."
+        "Use controldesk_instrument_query to retrieve instrument metadata. "
+        "Use controldesk_instrument_signal_manage for signal connect/disconnect operations. "
+        "Prerequisite: a layout must be active (controldesk_layout_manage with action='activate')."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -168,7 +170,7 @@ async def instrument_manage(
                 message="instrument_type is required for action='add'.",
                 recovery_hint=(
                     "Set instrument_type to a valid type string. "
-                    "Call instrument_list(list_types=True) to see all available types."
+                    "Call controldesk_instrument_list with list_types=True to see all available types."
                 ),
             )
         if params.instrument_name is None:
@@ -200,7 +202,9 @@ async def instrument_manage(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message=f"instrument_name is required for action='{action.value}'.",
-            recovery_hint=("Set instrument_name to the exact instrument name (use instrument_list to discover names)."),
+            recovery_hint=(
+                "Set instrument_name to the exact instrument name (use controldesk_instrument_list to discover names)."
+            ),
         )
 
     if action == InstrumentManageAction.remove:
@@ -232,7 +236,7 @@ async def instrument_manage(
             message="instrument_names is required and must not be empty for action='arrange'.",
             recovery_hint=(
                 "Set instrument_names to a list of instrument names to arrange together. "
-                "Use instrument_list to discover available names."
+                "Use controldesk_instrument_list to discover available names."
             ),
         )
     if params.arrange_action is None:
@@ -283,7 +287,7 @@ async def instrument_manage(
         "XY Plotter signal operations are unsupported; configure its X/Y curves in ControlDesk. "
         "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
         "connections before retrying because the outcome may be unknown. "
-        "Use instrument_list to discover instrument names and types. "
+        "Use controldesk_instrument_list to discover instrument names and types. "
         "Use controldesk_variable_find or controldesk_variable_list to find valid variable_path values."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

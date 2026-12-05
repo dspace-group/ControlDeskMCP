@@ -102,17 +102,18 @@ from controldesk_mcp.utils.pagination import paginate
         "a specific ECU/platform in the active experiment. This is the final setup step "
         "before online calibration can begin. "
         "Prerequisites by platform type: "
-        "CAN platforms (XCPonCAN, CCP): platform_manage(action='select_interface_manual') or "
-        "platform_manage(action='configure', can_interface=...) MUST be called first. "
+        "CAN platforms (XCPonCAN, CCP): controldesk_platform_manage with action='select_interface_manual' or "
+        "controldesk_platform_manage with action='configure', can_interface=... MUST be called first. "
         "CANMonitoring/LINMonitoring/FlexRayMonitoring: AutomaticAssignment=True by default "
-        "(physical CAN only); for virtual CAN call platform_manage(action='configure', "
-        "can_interface='Virtual') BEFORE connecting. "
+        "(physical CAN only); for virtual CAN call controldesk_platform_manage with action='configure', "
+        "can_interface='Virtual' BEFORE connecting. "
         "Hardware platforms (SCALEXIO, DS1202, DS1203, DS1403, MABX): variable description must "
         "be loaded and hardware powered; "
         "VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; "
-        "XCPonEthernet: configure adapter via platform_manage(action='configure_transport') first. "
+        "XCPonEthernet: configure adapter via controldesk_platform_manage with action='configure_transport' first. "
         "An already connected platform returns a no-op success. Unknown connection states are rejected. "
-        "If the operation outcome is uncertain, query platform_query(action='get_connection_state') before retrying."
+        "If the operation outcome is uncertain, query controldesk_platform_query with "
+        "action='get_connection_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -133,7 +134,7 @@ async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResul
         "must be confirmed stopped before a disconnect is attempted; unknown states are rejected. "
         "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
         "An already disconnected platform returns a no-op success. If the operation outcome is uncertain, "
-        "query platform_query(action='get_connection_state') before retrying."
+        "query controldesk_platform_query with action='get_connection_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -155,7 +156,7 @@ async def platform_disconnect(
         "Set 'action' to specify what to do: "
         "'add' — add a new platform (requires platform_type; replay risk: repeating 'add' "
         "with the same platform_type is not guaranteed safe and can create a duplicate platform "
-        "entry or fail, so check platform_query(action='list') first); "
+        "entry or fail, so check controldesk_platform_query with action='list' first); "
         "'activate_registered' — attach registered hardware to experiment (requires unique_name); "
         "'configure' — set CAN interface or hardware assignment (requires platform_name + fields); "
         "'configure_calibration_behavior' — set startup page behavior "
@@ -166,9 +167,9 @@ async def platform_disconnect(
         "(requires platform_name + vendor_name + interface_name + channel_index); "
         "'add_variable_description' — load A2L/SDF/DBC/LDF variable description "
         "(requires platform_name + file_path). "
-        "Use platform_query to query platforms, list types, and list interfaces. "
-        "For admin operations (remove, rename, set_enabled) use platform_admin_manage. "
-        "For hardware registry operations use platform_hardware_manage."
+        "Use controldesk_platform_query to query platforms, list types, and list interfaces. "
+        "For admin operations (remove, rename, set_enabled) use controldesk_platform_admin_manage. "
+        "For hardware registry operations use controldesk_platform_hardware_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -204,7 +205,8 @@ async def platform_manage(
                 error_code="MISSING_PARAM",
                 category="INPUT_VALIDATION",
                 message="unique_name is required for activate_registered.",
-                recovery_hint="Set unique_name returned by platform_hardware_manage register_hardware.",
+                recovery_hint="Set unique_name returned by controldesk_platform_hardware_manage with "
+                "action='register_hardware'.",
             )
         return await platform_service.add_registered_platform(
             PlatformAddRegisteredInput(unique_name=params.unique_name)
@@ -319,7 +321,7 @@ async def platform_manage(
     return ErrorEnvelope(
         error_code="INVALID_ACTION",
         category="INPUT_VALIDATION",
-        message=f"Unknown action '{params.action}' for platform_manage.",
+        message=f"Unknown action '{params.action}' for controldesk_platform_manage.",
         recovery_hint=(
             "Valid mutating actions: add, activate_registered, configure, "
             "configure_calibration_behavior, configure_transport, set_api_version, "
@@ -428,8 +430,9 @@ async def platform_query(
         "new name must be unique within the experiment); "
         "'set_enabled' — enable or disable a platform (requires platform_name + enabled; "
         "does not disconnect a currently connected platform). "
-        "For lifecycle operations (connect, disconnect) use platform_connect/platform_disconnect. "
-        "For configuration use platform_manage."
+        "For lifecycle operations (connect, disconnect) use "
+        "controldesk_platform_connect/controldesk_platform_disconnect. "
+        "For configuration use controldesk_platform_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),

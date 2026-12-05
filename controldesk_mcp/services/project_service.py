@@ -159,7 +159,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_open failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_project_open failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -521,7 +521,7 @@ async def project_list_recent(
         app = await com_bridge.dispatch(_get_app)
         raw_projects = await com_bridge.dispatch(com_bridge.domains.project_com.project_list, app)
     except BridgeError as exc:
-        _log.warning("project_list_recent failed (error_code=%s)", exc.error_code)
+        _log.warning("controldesk_project_list_recent failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
     enriched: list[dict] = []

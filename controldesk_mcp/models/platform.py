@@ -194,7 +194,7 @@ class PlatformGetInfoInput(ToolInput):
 
     platform_name: str = Field(
         description="Name of the platform to query (e.g., 'XCP', 'SCALEXIO_1'). "
-        "Use platform_query(action='list') to enumerate valid names.",
+        "Use controldesk_platform_query with action='list' to enumerate valid names.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
@@ -205,19 +205,21 @@ class PlatformAddInput(ToolInput):
     platform_type: PlatformType = Field(
         description=(
             "Type of platform to add to the active experiment. "
-            "Device types (added directly via platform_manage(action='add')): "
+            "Device types (added directly via controldesk_platform_manage with action='add'): "
             "CANMonitoring, EthernetMonitoring, LINMonitoring, FlexRayMonitoring "
             "(Bus Devices); "
             "GNSS (GPS Device); "
             "Diagnostic2 (Diagnostics); "
             "XCPonCAN, XCPonEthernet, CCP, GSI2 (Measurement & Calibration). "
-            "Also use platform_manage(action='add') for: DS1104 (direct-add hardware) and local VEOS "
+            "Also use controldesk_platform_manage with action='add' for: DS1104 (direct-add hardware) and local VEOS "
             "(Virtual ECU OS running on the same host as ControlDesk). "
             "For IP-addressable hardware (SCALEXIO, DS1202, DS1203, DS1403, MABX), "
-            "use platform_hardware_manage(action='register_hardware') + platform_manage(action='activate_registered') "
+            "use controldesk_platform_hardware_manage with action='register_hardware' + "
+            "controldesk_platform_manage with action='activate_registered' "
             "instead. "
             "For remote VEOS (VEOS on a different host), also use register + activate. "
-            "APIVersion2 prerequisite: call platform_manage(action='set_api_version', version='APIVersion2') "
+            "APIVersion2 prerequisite: call controldesk_platform_manage with action='set_api_version', "
+            "version='APIVersion2' "
             "before adding "
             "XCPonEthernet platforms."
         ),
@@ -229,7 +231,8 @@ class PlatformAddRegisteredInput(ToolInput):
     """Input for platform_add_registered."""
 
     unique_name: str = Field(
-        description="The unique platform name returned by platform_hardware_manage(action='register_hardware') "
+        description="The unique platform name returned by controldesk_platform_hardware_manage with "
+        "action='register_hardware' "
         "(e.g., 'SCALEXIO_192.168.140.110'). Do not construct this manually.",
         examples=["SCALEXIO_192.168.140.110", "MABX_192.168.140.200"],
     )
@@ -240,7 +243,7 @@ class PlatformRemoveInput(ToolInput):
 
     platform_name: str = Field(
         description="Name of the platform to remove (e.g., 'XCP'). "
-        "Use platform_query(action='list') to verify the name. Platform must be disconnected first.",
+        "Use controldesk_platform_query with action='list' to verify the name. Platform must be disconnected first.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
@@ -253,13 +256,13 @@ class PlatformRegisterHardwareInput(ToolInput):
             "Hardware type to register. "
             "IP-addressable types (use ip_address): SCALEXIO, DS1202, DS1203, DS1403, MABX. "
             "VEOS: for remote VEOS (running on a different host) provide ip_address; "
-            "for local VEOS use platform_manage(action='add') directly instead. "
+            "for local VEOS use controldesk_platform_manage with action='add' directly instead. "
             "XILAPIMAPort: registration requires a config file path via the "
             "ControlDesk Register Platform dialog — use the ControlDesk UI for this type. "
             "Device types (CANMonitoring, EthernetMonitoring, LINMonitoring, "
             "FlexRayMonitoring, GNSS, Diagnostic2, XCPonCAN, XCPonEthernet, CCP, GSI2) "
-            "and DS1104 are added via platform_manage(action='add') — do NOT use "
-            "platform_hardware_manage(action='register_hardware')."
+            "and DS1104 are added via controldesk_platform_manage with action='add' — do NOT use "
+            "controldesk_platform_hardware_manage with action='register_hardware'."
         ),
         examples=["SCALEXIO", "MABX", "DS1202", "VEOS"],
     )
@@ -324,7 +327,8 @@ class PlatformSetEnabledInput(ToolInput):
 
     platform_name: str = Field(
         description=(
-            "Name of the platform to enable or disable. Use platform_query(action='list') to enumerate valid platform "
+            "Name of the platform to enable or disable. Use controldesk_platform_query with action='list' to "
+            "enumerate valid platform "
             "names."
         ),
         examples=["XCP", "SCALEXIO_1"],
@@ -336,7 +340,7 @@ class PlatformSetEnabledInput(ToolInput):
             "A disabled platform will not be connected or participate in calibration "
             "on the next experiment start. "
             "Does not disconnect a currently connected platform — "
-            "call platform_disconnect first if the platform is connected."
+            "call controldesk_platform_disconnect first if the platform is connected."
         ),
         examples=[True, False],
     )
@@ -413,7 +417,7 @@ class PlatformSetApiVersionInput(ToolInput):
     version: AutomationAPIVersion = Field(
         description="APIVersion1 (default, all platforms except XCPonEthernet) or "
         "APIVersion2 (required for XCPonEthernet). "
-        "Must be called before platform_manage(action='add', platform_type='XCPonEthernet').",
+        "Must be called before controldesk_platform_manage with action='add', platform_type='XCPonEthernet'.",
         examples=["APIVersion2", "APIVersion1"],
     )
 
@@ -459,7 +463,7 @@ class PlatformListInterfacesInput(ToolInput):
             "Applies to platforms with CAN-bus interface selection: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP. "
             "EthernetMonitoring: uses IPmEthernetInterfaceSelection (separate COM interface). "
-            "For EthernetMonitoring, use platform_manage(action='configure_transport') instead."
+            "For EthernetMonitoring, use controldesk_platform_manage with action='configure_transport' instead."
         ),
         examples=["XCP", "CAN_1"],
     )
@@ -474,18 +478,18 @@ class PlatformSelectInterfaceManualInput(ToolInput):
             "Applies to CAN-bus platforms: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP. "
             "EthernetMonitoring uses a separate interface selection path "
-            "— use platform_manage(action='configure_transport')."
+            "— use controldesk_platform_manage with action='configure_transport'."
         ),
         examples=["XCP", "CAN_1"],
     )
     vendor_name: str = Field(
         description="Vendor name (e.g., 'dSPACE', 'Peak', 'Vector'). Must match a value from "
-        "platform_query(action='list_interfaces').",
+        "controldesk_platform_query with action='list_interfaces'.",
         examples=["dSPACE", "Peak"],
     )
     interface_name: str = Field(
         description="Interface name (e.g., 'Virtual', 'DS2211', 'PCAN-USB'). "
-        "Must match a value from platform_query(action='list_interfaces').",
+        "Must match a value from controldesk_platform_query with action='list_interfaces'.",
         examples=["Virtual", "DS2211"],
     )
     channel_index: int = Field(
@@ -510,7 +514,7 @@ class PlatformDisconnectInput(ToolInput):
 
     platform_name: str = Field(
         description="Name of the platform to disconnect (e.g., 'XCP', 'SCALEXIO_1'). "
-        "Always call calibration_stop before disconnecting.",
+        "Always call controldesk_calibration_stop before disconnecting.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
@@ -520,7 +524,7 @@ class PlatformGetConnectionStateInput(ToolInput):
 
     platform_name: str = Field(
         description="Name of the platform to query (e.g., 'XCP', 'SCALEXIO_1'). "
-        "Use platform_query(action='list') to enumerate valid names.",
+        "Use controldesk_platform_query with action='list' to enumerate valid names.",
         examples=["XCP", "SCALEXIO_1"],
     )
 
@@ -554,7 +558,8 @@ class PlatformConfigureInput(ToolInput):
     """
 
     platform_name: str = Field(
-        description="Name of the platform to configure. Use platform_query(action='list') to enumerate names.",
+        description="Name of the platform to configure. Use controldesk_platform_query with action='list' to "
+        "enumerate names.",
         examples=["XCP", "SCALEXIO_1", "MABX_1"],
     )
     can_interface: Optional[str] = Field(
@@ -564,7 +569,7 @@ class PlatformConfigureInput(ToolInput):
             "'Automatic' to enable automatic assignment, or an exact interface name "
             "(e.g. 'DS4302') to select it. "
             "Applies to: XCPonCAN, CCP, CANMonitoring, LINMonitoring, FlexRayMonitoring. "
-            "Use platform_query(action='list_interfaces') to discover valid names."
+            "Use controldesk_platform_query with action='list_interfaces' to discover valid names."
         ),
         examples=["Virtual", "Automatic", "DS4302"],
     )
@@ -624,7 +629,8 @@ class PlatformRenameInput(ToolInput):
     """Input for platform_rename."""
 
     platform_name: str = Field(
-        description="Current name of the platform to rename. Use platform_query(action='list') to enumerate valid "
+        description="Current name of the platform to rename. Use controldesk_platform_query with action='list' "
+        "to enumerate valid "
         "names.",
         examples=["XCP", "SCALEXIO_1"],
     )
@@ -910,7 +916,7 @@ class PlatformManageInput(ToolInput):
         default=None,
         description=(
             "Required for every action except 'add', 'activate_registered', and 'set_api_version'. "
-            "Name of the platform. Use platform_query(action='list') to enumerate names."
+            "Name of the platform. Use controldesk_platform_query with action='list' to enumerate names."
         ),
         examples=["XCP", "SCALEXIO_1"],
     )
@@ -964,14 +970,14 @@ class PlatformManageInput(ToolInput):
     offset: int = Field(
         default=0,
         ge=0,
-        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_platform_manage action; accepted for compatibility and ignored.",
         examples=[0],
     )
     limit: int = Field(
         default=200,
         ge=1,
         le=1000,
-        description="Not used by any platform_manage action; accepted for compatibility and ignored.",
+        description="Not used by any controldesk_platform_manage action; accepted for compatibility and ignored.",
         examples=[200],
     )
 
