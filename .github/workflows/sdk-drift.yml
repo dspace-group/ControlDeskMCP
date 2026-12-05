@@ -1,0 +1,41 @@
+name: SDK drift
+
+# The server pins mcp==2.3.0 because server/server.py uses SDK internals.
+# Weekly, run the offline suite against the newest mcp 2.x release, so an
+# incompatible change is found before the pin is raised.
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  latest-mcp:
+    name: Offline tests with the latest mcp 2.x
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Install Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --python 3.11 --extra dev
+
+      - name: Upgrade mcp past the pin
+        run: uv pip install --upgrade "mcp>=2.3,<3"
+
+      - name: Show the mcp version under test
+        run: uv run --no-sync python -c "import importlib.metadata as m; print('mcp', m.version('mcp'))"
+
+      # --no-sync keeps the upgraded mcp; a plain 'uv run' would reinstall the pinned version.
+      - name: Run offline tests
+        run: uv run --no-sync pytest tests -m "not integration" -q

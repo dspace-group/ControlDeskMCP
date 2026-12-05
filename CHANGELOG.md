@@ -68,6 +68,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `docs/customer-api/*.json` are generated in-process by
+  `scripts/generate_customer_api_docs.py` (every toolset, with output
+  schemas), without MCP Inspector or Windows, and CI fails when they differ
+  from the code. They were regenerated: 79 tools, 27 prompts.
+- A weekly CI job runs the offline tests against the newest `mcp` 2.x.
 - Tool descriptions follow one template: a specific first sentence, the
   sibling tool to use instead, preconditions, actions with their required
   fields, and safety notes. Tools are named in full ("`controldesk_x` with
