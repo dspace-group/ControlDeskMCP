@@ -274,14 +274,14 @@ class TestSetWindowPosition:
         with pytest.raises(BridgePreconditionError) as exc_info:
             set_window_position(app, 0, 0, 800, 600)
         assert exc_info.value.error_code == "BRIDGE_WINDOW_NOT_NORMAL"
-        assert "app_window_manage(action='set_state'" in exc_info.value.recovery_hint
+        assert "controldesk_app_window_manage with action='set_state'" in exc_info.value.recovery_hint
 
     def test_raises_precondition_when_fullscreen(self) -> None:
         app = _make_app(main_window_state=0)  # Normal state but fullscreen
         type(app.MainWindow).FullScreenModeEnabled = PropertyMock(return_value=True)
         with pytest.raises(BridgePreconditionError) as exc_info:
             set_window_position(app, 0, 0, 800, 600)
-        assert "app_window_manage(action='set_fullscreen'" in exc_info.value.recovery_hint
+        assert "controldesk_app_window_manage with action='set_fullscreen'" in exc_info.value.recovery_hint
 
     def test_raises_on_com_error(self) -> None:
         app = MagicMock()

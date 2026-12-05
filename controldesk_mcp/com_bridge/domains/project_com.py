@@ -41,7 +41,8 @@ def _require_active_project(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveProject") from exc
     if project is None:
         raise BridgePreconditionError(
-            "No active project open. Call project_open or project_manage(action='create') first.",
+            "No active project open. Call controldesk_project_open or controldesk_project_manage with "
+            "action='create' first.",
             error_code="BRIDGE_NO_PROJECT",
             recovery_hint="Open or create a project before calling project tools.",
         )
@@ -56,8 +57,8 @@ def _require_active_root(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveProjectRoot") from exc
     if root is None:
         raise BridgePreconditionError(
-            "No active project root. Call project_root_manage(action='add') and "
-            "project_root_manage(action='activate') first.",
+            "No active project root. Call controldesk_project_root_manage with action='add' and "
+            "controldesk_project_root_manage with action='activate' first.",
             error_code="BRIDGE_NO_ROOT",
             recovery_hint="Add and activate a project root before calling project tools.",
         )
@@ -72,8 +73,8 @@ def _require_active_experiment(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
     if exp is None:
         raise BridgePreconditionError(
-            "No active experiment open. Call project_experiment_manage(action='activate') or "
-            "project_experiment_manage(action='create') first.",
+            "No active experiment open. Call controldesk_project_experiment_manage with action='activate' or "
+            "controldesk_project_experiment_manage with action='create' first.",
             error_code="BRIDGE_NO_EXPERIMENT",
             recovery_hint="Activate or create an experiment before calling experiment tools.",
         )
@@ -105,9 +106,10 @@ def project_root_activate(app: Any, path: str) -> dict[str, Any]:
         root = app.ProjectRoots.Item(path)
     except Exception as exc:
         raise BridgePreconditionError(
-            f"Project root '{path}' is not registered. Call project_root_manage(action='add') first.",
+            f"Project root '{path}' is not registered. Call controldesk_project_root_manage with action='add' first.",
             error_code="BRIDGE_ROOT_NOT_FOUND",
-            recovery_hint="Register the root with project_root_manage(action='add') before activating it.",
+            recovery_hint="Register the root with controldesk_project_root_manage with action='add' before "
+            "activating it.",
         ) from exc
     try:
         prepare_dispatch_method(root, "Activate")
@@ -154,7 +156,7 @@ def project_root_remove(app: Any, path: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Project root '{path}' not found.",
             error_code="BRIDGE_ROOT_NOT_FOUND",
-            recovery_hint="Use project_root_manage(action='list') to enumerate registered roots.",
+            recovery_hint="Use controldesk_project_root_manage with action='list' to enumerate registered roots.",
         ) from exc
     try:
         prepare_dispatch_method(root, "Remove")
@@ -197,7 +199,8 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Project '{name}' not found in the active root.",
             error_code="BRIDGE_PROJECT_NOT_FOUND",
-            recovery_hint="Use project_root_manage(action='list') or project_manage(action='exists') to verify the "
+            recovery_hint="Use controldesk_project_root_manage with action='list' or controldesk_project_manage "
+            "with action='exists' to verify the "
             "project name.",
         ) from exc
     try:
@@ -257,7 +260,7 @@ def project_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, Any
         raise BridgePreconditionError(
             f"Project '{name}' not found in the active root.",
             error_code="BRIDGE_PROJECT_NOT_FOUND",
-            recovery_hint="Use project_manage(action='exists') to verify the project name.",
+            recovery_hint="Use controldesk_project_manage with action='exists' to verify the project name.",
         ) from exc
     try:
         project.Remove(delete_from_disk)
@@ -369,7 +372,8 @@ def experiment_activate(app: Any, name: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Experiment '{name}' not found in the active project.",
             error_code="BRIDGE_EXPERIMENT_NOT_FOUND",
-            recovery_hint="Use project_experiment_manage(action='list') to enumerate available experiments.",
+            recovery_hint="Use controldesk_project_experiment_manage with action='list' to enumerate available "
+            "experiments.",
         ) from exc
     try:
         prepare_dispatch_method(exp, "Activate")

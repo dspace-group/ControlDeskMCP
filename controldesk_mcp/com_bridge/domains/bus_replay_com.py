@@ -385,7 +385,7 @@ def get_replay_state(
             raise BridgePreconditionError(
                 f"Replay '{replay_name}' not found.",
                 error_code="BRIDGE_REPLAY_NOT_FOUND",
-                recovery_hint="Use controldesk_bus_replay_query(action='list') to enumerate existing replays.",
+                recovery_hint="Use controldesk_bus_replay_query with action='list' to enumerate existing replays.",
             ) from lookup_error
 
         state_raw = replay.State

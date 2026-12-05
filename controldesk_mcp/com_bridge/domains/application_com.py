@@ -204,8 +204,8 @@ def set_window_position(app: Any, left: int, top: int, width: int, height: int) 
             "Cannot set window position: window is maximized or in full-screen mode.",
             error_code="BRIDGE_WINDOW_NOT_NORMAL",
             recovery_hint=(
-                "Call app_window_manage(action='set_state', window_state='Normal') and "
-                "app_window_manage(action='set_fullscreen', enabled=False) before setting the position."
+                "Call controldesk_app_window_manage with action='set_state', window_state='Normal' and "
+                "controldesk_app_window_manage with action='set_fullscreen', enabled=False before setting the position."
             ),
         )
     try:

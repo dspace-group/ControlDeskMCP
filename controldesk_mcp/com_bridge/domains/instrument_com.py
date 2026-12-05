@@ -346,7 +346,8 @@ def _get_active_layout(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaLayoutManagement", method="ActiveLayout") from exc
     if active is None:
         raise BridgePreconditionError(
-            "No active layout. Call layout_manage(action='open') or layout_manage(action='activate') first.",
+            "No active layout. Call controldesk_layout_manage with action='open' or controldesk_layout_manage "
+            "with action='activate' first.",
             error_code="BRIDGE_NO_ACTIVE_LAYOUT",
             recovery_hint="Open and activate a layout before managing instruments.",
         )
@@ -369,10 +370,10 @@ def _get_instrument_item(instruments: Any, name: str) -> Any:
     except Exception as exc:
         raise BridgePreconditionError(
             f"Instrument '{name}' does not exist on the active layout. "
-            "Call instrument_list to see available instruments.",
+            "Call controldesk_instrument_list to see available instruments.",
             error_code="BRIDGE_INSTRUMENT_NOT_FOUND",
             recovery_hint=(
-                "Use instrument_list() to enumerate instruments on the active layout. "
+                "Use controldesk_instrument_list to enumerate instruments on the active layout. "
                 "Instrument names are case-sensitive."
             ),
         ) from exc

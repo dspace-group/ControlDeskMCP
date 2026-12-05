@@ -103,9 +103,11 @@ def _get_layout_item(layouts: Any, name: str) -> Any:
             raise map_com_error(item_exc, interface="IXaLayouts", method="Item") from item_exc
 
         raise BridgePreconditionError(
-            f"Layout '{name}' is not open in the active experiment. Call layout_list to see open layouts.",
+            f"Layout '{name}' is not open in the active experiment. Call controldesk_layout_list to see open layouts.",
             error_code="BRIDGE_LAYOUT_NOT_FOUND",
-            recovery_hint=("Use layout_list() to enumerate open layout names. Layout names are case-sensitive."),
+            recovery_hint=(
+                "Use controldesk_layout_list to enumerate open layout names. Layout names are case-sensitive."
+            ),
         ) from item_exc
 
 
@@ -301,7 +303,8 @@ def layout_export(app: Any, export_path: str) -> dict[str, Any]:
         active_layout = mgmt.ActiveLayout
         if active_layout is None:
             raise BridgePreconditionError(
-                "No active layout. Call layout_manage(action='open') or layout_manage(action='activate') first.",
+                "No active layout. Call controldesk_layout_manage with action='open' or "
+                "controldesk_layout_manage with action='activate' first.",
                 error_code="BRIDGE_NO_ACTIVE_LAYOUT",
                 recovery_hint="Open and activate a layout before exporting.",
             )

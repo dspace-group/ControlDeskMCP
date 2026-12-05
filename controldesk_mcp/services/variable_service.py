@@ -221,7 +221,8 @@ async def _resolve_variable_name_for_write(variable_name: str) -> str | ErrorEnv
                 f"Resolved variable path '{resolved_or_error}' is not available in the active variable description."
             ),
             retryable=False,
-            recovery_hint="Call controldesk_variable_find or controldesk_variable_list(action='list_all') and retry.",
+            recovery_hint="Call controldesk_variable_find or controldesk_variable_list with action='list_all' "
+            "and retry.",
         )
 
     if metadata.get("is_writable") is None:

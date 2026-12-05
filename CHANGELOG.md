@@ -58,6 +58,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Error messages and recovery hints name tools by their full registered name
+  (`controldesk_platform_query` instead of `platform_query(...)`), and the
+  "not connected" error points to `controldesk_app_start_or_attach` instead
+  of `connect()`, which is not a tool.
 - Closing ControlDesk no longer leaves the server stuck. The connection used
   to stay `CONNECTED` with a dead COM object, so every call failed until the
   MCP server was restarted. A call that finds ControlDesk gone now marks the

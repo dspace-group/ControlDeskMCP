@@ -152,13 +152,14 @@ def _recorder_unavailable_error(app: Any) -> BridgeError:
         return BridgePreconditionError(
             "No active project open; the main recorder needs an active project and experiment.",
             error_code="BRIDGE_NO_PROJECT",
-            recovery_hint="Open a project with project_open before using recorder tools.",
+            recovery_hint="Open a project with controldesk_project_open before using recorder tools.",
         )
     if experiment is None:
         return BridgePreconditionError(
             "No active experiment; the main recorder needs an active experiment.",
             error_code="BRIDGE_NO_EXPERIMENT",
-            recovery_hint="Activate an experiment with project_experiment_manage(action='activate') first.",
+            recovery_hint="Activate an experiment with controldesk_project_experiment_manage with "
+            "action='activate' first.",
         )
     return BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
 

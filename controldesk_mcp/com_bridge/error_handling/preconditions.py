@@ -41,13 +41,14 @@ def missing_bus_system_error(app: Any, system_index: int) -> BridgePreconditionE
         return BridgePreconditionError(
             "No active project open; BusNavigator systems need an active project and experiment.",
             error_code="BRIDGE_NO_PROJECT",
-            recovery_hint="Open a project with project_open before using bus tools.",
+            recovery_hint="Open a project with controldesk_project_open before using bus tools.",
         )
     if experiment is None:
         return BridgePreconditionError(
             "No active experiment; BusNavigator systems need an active experiment.",
             error_code="BRIDGE_NO_EXPERIMENT",
-            recovery_hint="Activate an experiment with project_experiment_manage(action='activate') first.",
+            recovery_hint="Activate an experiment with controldesk_project_experiment_manage with "
+            "action='activate' first.",
         )
     return BridgePreconditionError(
         f"System index {system_index} not found in BusNavigator.",
@@ -72,7 +73,7 @@ def check_experiment_active(is_active: bool) -> None:
         raise BridgePreconditionError(
             "No active experiment. Load and activate an experiment first.",
             error_code="BRIDGE_NO_EXPERIMENT",
-            recovery_hint="Call project_experiment_manage(action='activate').",
+            recovery_hint="Call controldesk_project_experiment_manage with action='activate'.",
         )
 
 
@@ -89,7 +90,7 @@ def check_platform_connected(is_connected: bool) -> None:
         raise BridgePreconditionError(
             "Platform is not connected. Connect the platform before performing this operation.",
             error_code="BRIDGE_PLATFORM_DISCONNECTED",
-            recovery_hint="Call platform_connect.",
+            recovery_hint="Call controldesk_platform_connect.",
         )
 
 
@@ -123,7 +124,7 @@ def check_calibration_started(is_started: bool) -> None:
         raise BridgePreconditionError(
             "Calibration session is not active. Start calibration before performing this operation.",
             error_code="BRIDGE_CALIBRATION_NOT_STARTED",
-            recovery_hint="Call calibration_start.",
+            recovery_hint="Call controldesk_calibration_start.",
         )
 
 

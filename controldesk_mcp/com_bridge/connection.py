@@ -161,8 +161,10 @@ class ComConnection:
     def get_app(self) -> Any:
         """Return the COM application object. Raises if not connected."""
         if self._state is not ConnectionState.CONNECTED or self._app is None:
-            msg = f"Not connected (state={self._state.name}). Call connect() first."
-            raise BridgeConnectionError(msg)
+            raise BridgeConnectionError(
+                f"Not connected to ControlDesk (state={self._state.name}).",
+                recovery_hint="Call controldesk_app_start_or_attach to connect to ControlDesk, then retry this call.",
+            )
         return self._app
 
     def health(self) -> dict[str, object]:

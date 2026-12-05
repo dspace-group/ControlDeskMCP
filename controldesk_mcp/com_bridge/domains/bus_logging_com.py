@@ -105,7 +105,7 @@ def _get_logger_by_name(loggers: Any, logger_name: str) -> Any:
     raise BridgePreconditionError(
         f"Logger '{logger_name}' not found.",
         error_code="BRIDGE_LOGGER_NOT_FOUND",
-        recovery_hint=(f"Create the logger first with bus_logger_create(logger_name='{logger_name}')."),
+        recovery_hint=(f"Create the logger first with controldesk_bus_logger_create, logger_name='{logger_name}'."),
     )
 
 
@@ -449,7 +449,7 @@ def _get_filter_by_name(filters: Any, filter_name: str) -> Any:
     raise BridgePreconditionError(
         f"Filter '{filter_name}' not found.",
         error_code="BRIDGE_BAD_INPUT",
-        recovery_hint=(f"Create the filter first with bus_filter_create(filter_name='{filter_name}')."),
+        recovery_hint=(f"Create the filter first with controldesk_bus_filter_create, filter_name='{filter_name}'."),
     )
 
 

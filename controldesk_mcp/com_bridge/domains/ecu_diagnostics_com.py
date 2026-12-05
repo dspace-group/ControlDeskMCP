@@ -77,7 +77,7 @@ def _get_platform(app: Any, platform_name: str) -> Any:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment.",
             error_code="BRIDGE_DIAG_PLATFORM_NOT_FOUND",
-            recovery_hint="Call platform_query(action='list') to enumerate valid platform names.",
+            recovery_hint="Call controldesk_platform_query with action='list' to enumerate valid platform names.",
         ) from exc
 
 
@@ -97,7 +97,7 @@ def _require_diagnostic_platform(app: Any, platform_name: str) -> Any:
     if plat_type != _DIAGNOSTIC2_TYPE_INT:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' is not a Diagnostic2 platform (type={plat_type}). "
-            "Use platform_manage(action='add', platform_type='Diagnostic2') to create one.",
+            "Use controldesk_platform_manage with action='add', platform_type='Diagnostic2' to create one.",
             error_code="BRIDGE_DIAG_WRONG_TYPE",
             recovery_hint="Add a Diagnostic2 platform or supply the correct platform name.",
         )
@@ -114,7 +114,7 @@ def _get_active_db(plat: Any, platform_name: str) -> Any:
     except Exception as exc:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' has no active diagnostics database. "
-            "Call ecu_diagnostics_setup with action='add_odx_directory' to load one.",
+            "Call controldesk_ecu_diagnostics_setup with action='add_odx_directory' to load one.",
             error_code="BRIDGE_DIAG_NO_DATABASE",
             recovery_hint="Load an ODX database directory before accessing vehicle/link settings.",
         ) from exc
@@ -147,7 +147,8 @@ def _get_logical_link_selection(plat: Any, platform_name: str) -> Any:
             f"Could not access LogicalLinkSelection on platform '{platform_name}'. "
             "Ensure a vehicle has been selected before accessing logical links.",
             error_code="BRIDGE_DIAG_NO_DATABASE",
-            recovery_hint="Select a vehicle first using ecu_diagnostics_link_setup with action='select_vehicle'.",
+            recovery_hint="Select a vehicle first using controldesk_ecu_diagnostics_link_setup with "
+            "action='select_vehicle'.",
         ) from exc
 
 
@@ -500,7 +501,8 @@ def select_vehicle(app: Any, platform_name: str, vehicle_name: str) -> dict[str,
             f"Vehicle '{vehicle_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_VEHICLE_NOT_FOUND",
             recovery_hint=(
-                "Call ecu_diagnostics_link_setup with action='list_vehicles' to see available vehicle short names."
+                "Call controldesk_ecu_diagnostics_link_setup with action='list_vehicles' to see available "
+                "vehicle short names."
             ),
         ) from exc
 
@@ -600,7 +602,7 @@ def select_logical_link(app: Any, platform_name: str, link_name: str) -> dict[st
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
             recovery_hint=(
-                "Call ecu_diagnostics_link_setup with action='list_logical_links' to see "
+                "Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' to see "
                 "available logical link short names."
             ),
         ) from exc
@@ -680,7 +682,7 @@ def configure_logical_link(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
             recovery_hint=(
-                "Call ecu_diagnostics_link_setup with action='list_logical_links' to "
+                "Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' to "
                 "see available logical link short names."
             ),
         ) from exc
@@ -739,7 +741,7 @@ def list_interfaces(app: Any, platform_name: str, link_name: str) -> dict[str, A
         raise BridgePreconditionError(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
-            recovery_hint=("Call ecu_diagnostics_link_setup with action='list_logical_links' first."),
+            recovery_hint=("Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' first."),
         ) from exc
 
     try:
@@ -811,7 +813,7 @@ def select_interface_channel(
         raise BridgePreconditionError(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
-            recovery_hint=("Call ecu_diagnostics_link_setup with action='list_logical_links' first."),
+            recovery_hint=("Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' first."),
         ) from exc
 
     try:
@@ -822,7 +824,8 @@ def select_interface_channel(
             f"Vendor '{vendor_name}' not found for link '{link_name}' on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_INTERFACE_NOT_FOUND",
             recovery_hint=(
-                "Call ecu_diagnostics_link_setup with action='list_interfaces' to see available vendors and interfaces."
+                "Call controldesk_ecu_diagnostics_link_setup with action='list_interfaces' to see available "
+                "vendors and interfaces."
             ),
         ) from exc
 
@@ -833,7 +836,7 @@ def select_interface_channel(
             f"Interface '{interface_name}' not found for vendor '{vendor_name}' on link '{link_name}'.",
             error_code="BRIDGE_DIAG_INTERFACE_NOT_FOUND",
             recovery_hint=(
-                "Call ecu_diagnostics_link_setup with action='list_interfaces' to see "
+                "Call controldesk_ecu_diagnostics_link_setup with action='list_interfaces' to see "
                 "available interfaces for this vendor."
             ),
         ) from exc
