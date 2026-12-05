@@ -125,8 +125,7 @@ Risk annotations are hints to clients, not access controls; for an enforced
 limit, use [read-only mode](#read-only-mode). Some clients may
 ask for confirmation before state-changing operations. A non-idempotent hint
 means repeated calls are not guaranteed safe; query the relevant state before
-retrying a stop or disconnect. Local HTTP is not authenticated, so other local
-processes can also invoke its tools.
+retrying a stop or disconnect.
 
 ### Safety and result compatibility
 
@@ -155,7 +154,7 @@ These are state snapshots rather than locks. Another ControlDesk client may
 change the target between checks. Some lifecycle paths were checked live on
 2026-B; other guard failures and configurations remain unverified.
 
-### Selecting a subset of the 93 tools
+### Narrowing the tool list further
 
 The server lists the tools of the enabled [toolsets](#toolsets): 48 with
 `core`, 79 with `all`. Large tool lists use client context and can reduce
@@ -170,15 +169,24 @@ need; the client's tool picker can narrow the list further.
   workflows, because other domains require an attached application and an
   open project.
 
-Disabling a tool in the client does not change what the server permits;
-other clients can still call every registered tool.
+Disabling a tool in the client's picker does not change what the server
+permits: the server refuses only tools outside the enabled toolsets
+(`TOOLSET_DISABLED`) and, in read-only mode, tools that change state
+(`READ_ONLY_MODE`).
 
 ### Calling tools without arguments
 
-Tools with an input model require a `params` object. If every field in that model is optional, `params` may be
-omitted, so `{}` and `{"params": {}}` are equivalent. Omitted fields use
-their published defaults, including `dry_run=false`; send
-`{"params": {"dry_run": true}}` to preview where supported.
+Tools with an input model take their fields in a `params` object. If every
+field in that model is optional, `params` may be omitted, so `{}` and
+`{"params": {}}` are equivalent. Omitted fields use their published defaults,
+including `dry_run=false`; send `{"params": {"dry_run": true}}` to preview
+where supported.
+
+Read-only tools also accept their fields without `params`
+(`{"action": "get_state"}`) and `params` sent as a JSON string, because some
+models write calls that way. Tools that change state accept only the
+published `{"params": {...}}` shape, so a malformed call can never stop a
+measurement or write a value; the error shows how to write the arguments.
 
 ---
 
@@ -210,7 +218,8 @@ The released-server path is normally:
 
 - VS Code ≥ 1.90
 - GitHub Copilot extension installed and signed in
-- `controldesk-mcp` on PATH (or the full exe path)
+- The full path to `ControlDeskMCP.exe`, or to `ControlDeskMCP.cmd` in a
+  repository checkout
 
 ### Step 1 — Create or open a workspace
 
@@ -231,10 +240,9 @@ Inside the workspace folder, create `.vscode/mcp.json`:
 {
     "servers": {
         "controlDesk": {
-            "command": "${workspaceFolder}/ControlDeskMCP.cmd",
+            "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.exe",
             "args": [],
             "type": "stdio",
-            "cwd": "${workspaceFolder}",
             "env": {
                 "LOG_LEVEL": "INFO"
             }
@@ -243,7 +251,7 @@ Inside the workspace folder, create `.vscode/mcp.json`:
 }
 ```
 
-> If you launch from a repository checkout, use the launcher script path:
+> If you run from a repository checkout, use the launcher script path:
 >
 > ```json
 > "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.cmd"
@@ -257,20 +265,21 @@ Add `CONTROLDESK_VERSION` to `env` to avoid auto-detection on every start:
 {
     "servers": {
         "controlDesk": {
-            "command": "${workspaceFolder}/ControlDeskMCP.cmd",
+            "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.exe",
             "args": [],
             "type": "stdio",
-            "cwd": "${workspaceFolder}",
             "env": {
                 "LOG_LEVEL": "INFO",
-                "CONTROLDESK_VERSION": "2026-A"
+                "CONTROLDESK_VERSION": "2026-A",
+                "CONTROLDESK_TOOLSETS": "core"
             }
         }
     }
 }
 ```
 
-Replace `2026-A` with your installed version (format `YYYY-L`).
+Replace `2026-A` with your installed version (format `YYYY-L`), and list
+the [toolsets](#toolsets) you have licensed, for example `core,bus`.
 
 ### Step 4 — Start the server
 
@@ -287,7 +296,8 @@ starts the MCP server automatically when a tool-enabled chat session begins.
 
 1. Open the Output panel: `View → Output` (or `Ctrl+Shift+U`)
 2. Select **MCP (ControlDesk MCP)** from the dropdown
-3. Look for: `INFO     MCP server starting` and `Listening for connections`
+3. Look for `STA thread started; COM connection deferred until first tool call`.
+   The server connects to ControlDesk only when the first tool needs it.
 
 ### Step 6 — Use tools in GitHub Copilot Chat
 
@@ -338,7 +348,7 @@ notepad "$env:APPDATA\Claude\claude_desktop_config.json"
 {
     "mcpServers": {
         "controldesk": {
-            "command": "controldesk-mcp",
+            "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.exe",
             "args": [],
             "env": {
                 "LOG_LEVEL": "INFO",
@@ -352,7 +362,7 @@ notepad "$env:APPDATA\Claude\claude_desktop_config.json"
 If you have other MCP servers already configured, add the `"controldesk"` block
 inside the existing `"mcpServers"` object without replacing the others.
 
-> **Launcher path example** (recommended from a repository checkout):
+> **Repository checkout:** use the launcher script instead:
 >
 > ```json
 > "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.cmd"
@@ -413,7 +423,7 @@ Add the following content:
 {
     "mcpServers": {
         "controldesk": {
-            "command": "controldesk-mcp",
+            "command": "C:\\path\\to\\ControlDeskMCP\\ControlDeskMCP.exe",
             "args": [],
             "env": {
                 "LOG_LEVEL": "INFO",
@@ -464,16 +474,17 @@ an LLM. It is the primary development and debugging tool for this server.
 
 ```powershell
 # Inspector spawns the server as a child process via stdio
-npx @modelcontextprotocol/inspector controldesk-mcp
+npx @modelcontextprotocol/inspector "C:\path\to\ControlDeskMCP\ControlDeskMCP.exe"
 
 # With the repository launcher script:
 npx @modelcontextprotocol/inspector "C:\path\to\ControlDeskMCP\ControlDeskMCP.cmd"
 
-# With environment variables:
+# With environment variables (every toolset):
 npx @modelcontextprotocol/inspector `
-    --env LOG_LEVEL=DEBUG `
-    --env CONTROLDESK_VERSION=2026-A `
-    controldesk-mcp
+    -e LOG_LEVEL=DEBUG `
+    -e CONTROLDESK_VERSION=2026-A `
+    -e CONTROLDESK_TOOLSETS=all `
+    "C:\path\to\ControlDeskMCP\ControlDeskMCP.exe"
 ```
 
 ### Option 2 — Launch from the source repo (development)
@@ -495,9 +506,9 @@ npx @modelcontextprotocol/inspector `
 
 | Tab           | What it shows                                                   |
 | ------------- | --------------------------------------------------------------- |
-| **Tools**     | All registered `@mcp.tool` functions with their schemas         |
+| **Tools**     | The tools of the enabled toolsets, with their schemas           |
 | **Resources** | All `@mcp.resource` endpoints (server info, tool catalog, etc.) |
-| **Prompts**   | All `@mcp.prompt` workflow templates                            |
+| **Prompts**   | The workflow prompts of the enabled toolsets                    |
 
 5. To test a tool:
     - Click a tool name (e.g., `health`)
@@ -539,8 +550,8 @@ call — it is safe to read even before ControlDesk is launched.
 
 | Resource or tool      | Input                               | Expected output                                                |
 | --------------------- | ----------------------------------- | -------------------------------------------------------------- |
-| `controldesk://server/info` | _(none)_                     | Server version and transport configuration                     |
-| `controldesk_app_start_or_attach` | `{"controldesk_version": "2026-A"}` | `{"status": "attached", ...}` or `{"status": "launched", ...}` |
+| `controldesk://server/info` | _(none)_                     | Server version, transport, target ControlDesk version and COM timeouts |
+| `controldesk_app_start_or_attach` | `{"params": {"controldesk_version": "2026-A", "attach_only": true}}` | `{"status": "attached", ...}`, or `COM_ACTIVE_OBJECT_UNAVAILABLE` when ControlDesk is not running |
 | `controldesk_platform_query`   | `{"params": {"action": "list"}}`    | JSON list of configured platforms                              |
 
 ### In VS Code Copilot Chat
@@ -573,19 +584,19 @@ sequenceDiagram
     participant CD as dSPACE ControlDesk
 
     You->>Client: "Connect to ControlDesk 2026-A"
-    Client->>Server: controldesk_app_start_or_attach({"controldesk_version": "2026-A"})
+    Client->>Server: controldesk_app_start_or_attach {"params": {"controldesk_version": "2026-A"}}
     Server->>CD: COM: Dispatch("ControlDesk.Application")
     CD-->>Server: application handle
     Server-->>Client: {"status": "attached"}
 
     You->>Client: "Show available platforms"
-    Client->>Server: controldesk_platform_query({"params": {"action": "list"}})
+    Client->>Server: controldesk_platform_query {"params": {"action": "list"}}
     Server->>CD: COM: Platforms collection
     CD-->>Server: platform list
     Server-->>Client: [{"name": "...", "state": "..."}]
 
     You->>Client: "Open the last used project"
-    Client->>Server: controldesk_project_list_recent({})
+    Client->>Server: controldesk_project_list_recent {}
     Server->>CD: COM: RecentProjects
     CD-->>Server: recent project list
     Server-->>Client: [{"path": "C:\\...", "name": "..."}]
@@ -618,26 +629,26 @@ List the calibration objects available on the main platform.
 
 1. Check the config file path and JSON syntax — even a trailing comma breaks JSON.
 2. Restart the client after editing the config.
-3. Verify the command is reachable:
+3. Verify that the command starts and lists tools, using the same path as the
+   client configuration:
+
     ```powershell
-    .\ControlDeskMCP.cmd --help
+    & "C:\path\to\ControlDeskMCP\ControlDeskMCP.exe" --list-tools
     ```
 
-# or full path:
-
-"C:\path\to\ControlDeskMCP\ControlDeskMCP.cmd" --help
-
-````
+4. With only the default `core` toolset, bus, calibration and diagnostics
+   tools are not listed; see [Toolsets](#toolsets).
 
 ### `controldesk_app_start_or_attach` returns an error about ControlDesk not found
 
 - Confirm ControlDesk is installed: check `Start Menu` or the registry key
-`HKLM:\SOFTWARE\dSPACE\ControlDesk`.
+  `HKLM:\SOFTWARE\dSPACE\ControlDesk`.
 - Set `CONTROLDESK_VERSION` explicitly (e.g., `2026-A`) instead of leaving it empty.
 - Increase the launch timeout:
-```json
-"env": { "COM_LAUNCH_TIMEOUT_MS": "60000" }
-````
+
+    ```json
+    "env": { "COM_LAUNCH_TIMEOUT_MS": "60000" }
+    ```
 
 ### Tools time out or return `COM_TIMEOUT`
 
@@ -679,10 +690,12 @@ Then check logs at: `%APPDATA%\Claude\logs\`
 - Reload the window: `Ctrl+Shift+P → Developer: Reload Window`
 - Check Cursor's MCP settings page for error details.
 
-### HTTP transport: connection refused from remote machine
+### The server stops at startup with a one-line message
 
-Remote HTTP access is not supported. Do not change the bind address or add a
-firewall rule; use a local stdio client until OAuth is configured.
+- `MCP_TRANSPORT=streamable-http is not supported yet`: remove `MCP_TRANSPORT`
+  or set it to `stdio`; see [HTTP Transport](#http-transport-not-supported-yet).
+- `invalid setting NAME: ...`: correct or remove that setting in the client's
+  `env` block or in a `.env` file. The server exits with code 2.
 
 ---
 
@@ -703,11 +716,12 @@ Set these in the `env` block of any client config:
 | ------------------------ | --------------- | ------------------------------------------- |
 | `CONTROLDESK_VERSION`    | _(auto-detect)_ | ControlDesk version, e.g. `2026-A`          |
 | `LOG_LEVEL`              | `INFO`          | `DEBUG` / `INFO` / `WARNING` / `ERROR`      |
-| `COM_TIMEOUT_MS`         | `8000`          | Default timeout for a single COM call       |
-| `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window |
-| `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
-| `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
+| `COM_TIMEOUT_MS`         | `8000`          | Default timeout for a single COM call (500–120000) |
+| `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window (5000–120000) |
+| `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout (5000–120000) |
+| `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout (5000–120000) |
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
+| `SERVER_VERSION`         | package version | Advertised server version; must be a semantic version |
 | `MCP_OUTPUT_SCHEMAS`     | `false`         | Publish output schemas and `structuredContent` |
 | `CONTROLDESK_TOOLSETS`   | `core`          | Toolsets to list: `core`, `ecu`, `bus`, `diagnostics`, or `all`; see [Toolsets](#toolsets) |
 | `CONTROLDESK_READ_ONLY`  | `false`         | List and run only read-only tools; see [Read-only mode](#read-only-mode) |
