@@ -11,8 +11,8 @@ The resolver is shared by variable and measurement signal-add flows and follows 
 The resolver executes these steps in order and stops at the first high-confidence match:
 
 1. Instrument hint extraction from semantic instrument names.
-2. Bounded `controldesk_variable_find(search_mode='name')` attempts using deterministic name variants.
-3. Authoritative `controldesk_variable_list(action='list_all')` fallback with pagination.
+2. Bounded `controldesk_variable_find` with search_mode='name' attempts using deterministic name variants.
+3. Authoritative `controldesk_variable_list` with action='list_all' fallback with pagination.
 4. Candidate ranking over `name` and `connection_path` tokens.
 5. Explicit operator pick for ambiguous outcomes.
 
@@ -65,7 +65,7 @@ Symptoms:
 Actions:
 
 1. Keep resolver flow enabled and allow list-all fallback to complete.
-2. Use `controldesk_variable_list(action='list_all')` and `list_group_variables` to inspect full availability.
+2. Use `controldesk_variable_list` with action='list_all' and `list_group_variables` to inspect full availability.
 3. Confirm active variable description files are loaded for the target platform.
 
 ## Debug and Cache Controls
