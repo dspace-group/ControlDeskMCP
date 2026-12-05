@@ -27,7 +27,7 @@ from mcp_types import (
 from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import to_json
 
-from controldesk_mcp.config.toolsets import ALL_TOOLSETS, TOOLSET_LICENCES, toolset_of
+from controldesk_mcp.config.toolsets import ALL_TOOLSETS, TOOLSET_LICENCES, prompt_toolset, toolset_of
 from controldesk_mcp.config.toolsets import SETTING_NAME as TOOLSETS_SETTING
 from controldesk_mcp.models.base import ToolInputValidationError
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -332,6 +332,17 @@ class MCPToolCategory(Enum):
     NONE = "none"
 
 
+def _prompt_error_message(exc: BaseException) -> str:
+    """Name the invalid prompt arguments; the SDK's message says only that rendering failed."""
+    cause: BaseException | None = exc
+    while cause is not None and not isinstance(cause, ValidationError):
+        cause = cause.__cause__
+    if cause is None:
+        return str(exc)
+    problems = "; ".join(f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in cause.errors())
+    return f"{exc} — invalid argument {problems}"
+
+
 class MCPServer(_MCPServer):
     """MCPServer with strict argument validation, error envelopes and opt-in output schemas.
 
@@ -344,7 +355,8 @@ class MCPServer(_MCPServer):
         toolsets: Toolsets to list and run (see ``config.toolsets``). Every
             toolset by default; the application passes ``CONTROLDESK_TOOLSETS``.
             Other tools are hidden from ``tools/list`` and refused with
-            ``TOOLSET_DISABLED``.
+            ``TOOLSET_DISABLED``; prompts for other toolsets are hidden from
+            ``prompts/list`` and refused by ``prompts/get``.
         read_only: List and run only tools annotated read-only; others are
             refused with ``READ_ONLY_MODE``. The application passes
             ``CONTROLDESK_READ_ONLY``.
@@ -465,6 +477,40 @@ class MCPServer(_MCPServer):
 
     def _is_listed(self, tool: Any) -> bool:
         return self._refusal(tool.name, tool.meta, tool.annotations) is None
+
+    def listed_prompts(self) -> list[Any]:
+        """Return the registered prompts whose toolset is enabled."""
+        return [
+            prompt for prompt in self._prompt_manager.list_prompts() if prompt_toolset(prompt.name) in self.toolsets
+        ]
+
+    async def list_prompts(self):
+        """Return the prompts of enabled toolsets, in deterministic name order."""
+        listed = {prompt.name for prompt in self.listed_prompts()}
+        prompts = [prompt for prompt in await super().list_prompts() if prompt.name in listed]
+        prompts.sort(key=lambda prompt: prompt.name)
+        return prompts
+
+    async def get_prompt(self, name: str, arguments: dict[str, Any] | None = None, context: Any = None):
+        """Render a prompt, refusing one whose toolset is not enabled.
+
+        Errors are invalid-params errors with their message: an unknown name, a
+        disabled toolset or an argument that does not validate. Raised as
+        ValueError they would reach 2026-07-28 clients as "Internal server error".
+        """
+        if self._prompt_manager.get_prompt(name) is None:
+            raise MCPError(INVALID_PARAMS, f"Unknown prompt: {name}")
+        toolset = prompt_toolset(name)
+        if toolset not in self.toolsets:
+            raise MCPError(
+                INVALID_PARAMS,
+                f"Prompt '{name}' uses the '{toolset}' toolset ({TOOLSET_LICENCES[toolset]}), which is not "
+                f"enabled on this server. Add it to {TOOLSETS_SETTING} and restart the server.",
+            )
+        try:
+            return await super().get_prompt(name, arguments, context)
+        except ValueError as exc:
+            raise MCPError(INVALID_PARAMS, _prompt_error_message(exc)) from exc
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None

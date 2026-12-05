@@ -80,7 +80,7 @@ def _run_inspection(args: argparse.Namespace) -> None:
             print(f"  {uri}  [template]")  # noqa: T201
 
     if args.list_prompts:
-        prompts = sorted(p.name for p in mcp._prompt_manager.list_prompts())
+        prompts = sorted(p.name for p in mcp.listed_prompts())
         print(f"Prompts ({len(prompts)}):")  # noqa: T201
         for name in prompts:
             print(f"  {name}")  # noqa: T201

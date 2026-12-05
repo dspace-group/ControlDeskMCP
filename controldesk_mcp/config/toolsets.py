@@ -57,6 +57,21 @@ ALL_TOOLSETS = frozenset(TOOLSET_DOMAINS)
 
 _TOOLSET_OF_DOMAIN = {domain: name for name, domains in TOOLSET_DOMAINS.items() for domain in domains}
 
+# Prompts that walk through a module's tools, listed only with that toolset.
+# Every other prompt is core. tests/unit/test_prompts/test_prompt_toolsets.py
+# checks that each prompt names only core tools and tools of its toolset.
+PROMPT_TOOLSETS: dict[str, str] = {
+    "configure_bus_logging": "bus",
+    "run_bus_monitor": "bus",
+    "replay_bus_data": "bus",
+    "manage_bus_filters": "bus",
+    "run_calibration_workflow": "ecu",
+    "proposed_calibration_flow": "ecu",
+    "manage_calibration_data_sets": "ecu",
+    "ecu_diagnostics_setup_workflow": "diagnostics",
+    "ecu_diagnostics_link_configuration": "diagnostics",
+}
+
 
 def parse_toolsets(value: str) -> frozenset[str]:
     """Parse a comma-separated toolset list, e.g. ``"core,bus"`` or ``"all"``.
@@ -87,3 +102,8 @@ def toolset_of(meta: dict[str, Any] | None) -> str:
     """
     domain = (meta or {}).get("domain")
     return _TOOLSET_OF_DOMAIN.get(domain, CORE)
+
+
+def prompt_toolset(name: str) -> str:
+    """Return the toolset a prompt belongs to (``core`` unless listed in PROMPT_TOOLSETS)."""
+    return PROMPT_TOOLSETS.get(name, CORE)

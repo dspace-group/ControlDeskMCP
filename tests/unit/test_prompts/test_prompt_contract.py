@@ -14,6 +14,8 @@ import typing
 from typing import Any
 
 import pytest
+from mcp.shared.exceptions import MCPError
+from mcp_types import INVALID_PARAMS
 
 import controldesk_mcp.server.registry  # noqa: F401  (registers all tools and prompts)
 from controldesk_mcp.server.app import mcp
@@ -101,8 +103,9 @@ def test_prompt_renders_with_every_argument(prompt: Any) -> None:
 
 
 def test_typed_prompt_argument_rejects_a_non_value() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(MCPError, match="sample_time_ms") as error:
         asyncio.run(_render("run_measurement_workflow", {"sample_time_ms": "fast"}))
+    assert error.value.code == INVALID_PARAMS
 
 
 @pytest.mark.parametrize("prompt", _prompts(), ids=lambda prompt: prompt.name)
