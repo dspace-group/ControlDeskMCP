@@ -93,7 +93,7 @@ async def instrument_list(
     name="controldesk_instrument_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for instruments on the active ControlDesk layout (readOnlyHint=true). "
+        "Read-only queries for instruments on the active ControlDesk layout. "
         "'get_info' — retrieve detailed metadata including signal connections "
         "(requires instrument_name). "
         "Unreadable connection collections produce an error rather than an incomplete list; "

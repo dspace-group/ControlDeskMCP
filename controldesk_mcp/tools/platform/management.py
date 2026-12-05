@@ -343,7 +343,7 @@ async def platform_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for platforms (readOnlyHint=true). "
+        "Read-only queries for platforms. "
         "Set 'action' to specify what to do: "
         "'list' — enumerate all platforms in the active experiment (paginated); "
         "'get_info' — detailed metadata for a named platform (requires platform_name); "

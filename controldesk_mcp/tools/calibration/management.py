@@ -180,7 +180,7 @@ async def calibration_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for online calibration state (readOnlyHint=true). "
+        "Read-only queries for online calibration state. "
         "'get_state' — query current online calibration state (Started/Stopped) and "
         "proposed calibration state (Active/Inactive). "
     ),

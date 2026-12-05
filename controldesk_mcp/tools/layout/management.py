@@ -81,7 +81,7 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
     name="controldesk_layout_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for ControlDesk layouts (readOnlyHint=true). "
+        "Read-only queries for ControlDesk layouts. "
         "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
         "for an open layout (requires name). "
         "Use controldesk_layout_list to discover currently open layout names."

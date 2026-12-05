@@ -201,7 +201,7 @@ async def bus_logger_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus loggers (readOnlyHint=true). "
+        "Read-only queries for bus loggers. "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires logger_name); "
         "'list' — enumerate all loggers on a physical bus access with pagination. "

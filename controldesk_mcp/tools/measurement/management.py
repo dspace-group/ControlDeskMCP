@@ -122,22 +122,16 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_measurement_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Requests measurement on all devices and checks the global state afterward. "
-        "The ControlDesk UI may activate online calibration and prompt for memory synchronization. "
-        "In one 2026-B CAN-monitoring test, calibration was started after the COM call and remained "
-        "active after measurement stopped; behavior may vary. Check calibration and platform states "
-        "before and after starting. The measurement signal list must contain at least "
-        "one signal, and every platform in the active experiment must report Connected. If either "
-        "precondition is not met or its state is unknown, Start is not called; errors are "
-        "MEASUREMENT_SIGNAL_LIST_EMPTY, MEASUREMENT_PLATFORM_NOT_CONNECTED, or "
-        "MEASUREMENT_PLATFORM_STATE_UNKNOWN. This MCP tool cannot confirm ControlDesk's "
-        "partial-readiness dialog. "
-        "A running or unknown measurement state prevents a repeat start. The returned platform "
-        "list is an observed snapshot, or null if individual states could not be verified. "
-        "Query controldesk_measurement_query with action='get_state' and platform states before retrying an "
-        "unconfirmed operation. "
-        "Dry-run: set dry_run=True to run the same state and precondition checks without starting; "
-        "the preview cannot predict ControlDesk dialogs or guarantee the result."
+        "Starts the online measurement on all devices of the active experiment, then reads back the "
+        "global state. Before calling: the signal list has at least one signal, and every platform in the"
+        " active experiment reports Connected (controldesk_platform_query with "
+        "action='get_connection_state'); otherwise Start is not called and the error names the failed "
+        "check. ControlDesk may also start online calibration and ask to synchronize memory; this tool "
+        "cannot answer that dialog, so check controldesk_calibration_query with action='get_state' "
+        "afterwards. Returns the observed platform list, or null if their states could not be verified. "
+        "Not idempotent: a running or unknown state blocks a repeat start, so check "
+        "controldesk_measurement_query with action='get_state' before retrying. dry_run=true runs the "
+        "same checks without starting."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -157,15 +151,13 @@ async def measurement_start(
     name="controldesk_measurement_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Requests measurement stop for all devices and checks the global state afterward. "
-        "Stopping measurement in the ControlDesk UI also stops a running recording; "
-        "the COM method's exact recorder effects are unverified. Stop and verify recorders first "
-        "to allow final data to be written. Online calibration may remain started after measurement "
-        "stops; check controldesk_calibration_query with action='get_state'. A stopped or unknown measurement "
-        "state prevents "
-        "a repeat stop. Query controldesk_measurement_query with action='get_state' and recorder states "
-        "before retrying an unconfirmed operation. "
-        "Dry-run: set dry_run=True to report whether measurement is running without stopping it."
+        "Stops the online measurement on all devices, then reads back the global state. Stop and check "
+        "recorders first (controldesk_recorder_main_stop) so final data is written: stopping measurement "
+        "in the ControlDesk UI also stops a running recording, and the effect of this COM call on "
+        "recorders is unverified. Online calibration may stay started; check "
+        "controldesk_calibration_query with action='get_state'. Not idempotent: a stopped or unknown "
+        "state blocks a repeat stop, so check controldesk_measurement_query with action='get_state' "
+        "before retrying. dry_run=true reports whether measurement is running without stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -185,16 +177,15 @@ async def measurement_stop(
     name="controldesk_measurement_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages core measurement configuration and signal operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'configure_buffer' — set buffer size and overflow warning (requires buffer_size_seconds); "
-        "'configure_settings' — set data pool path and auto-save behavior; "
-        "'signal_add' — add a variable signal (requires connection_path; replay risk: "
-        "calling 'signal_add' again with the same connection_path may fail with a duplicate-signal "
-        "error, so check controldesk_measurement_query with action='list_signals' first). The returned is_connected "
-        "means the signal is used by an instrument on a layout, not that its platform is connected; "
-        "'signal_remove' — remove a signal (requires connection_path). "
-        "Use controldesk_measurement_query for state, configuration, and signals."
+        "Changes the measurement configuration: buffer, data pool settings and the signal list. Use "
+        "controldesk_measurement_query to read them, and controldesk_measurement_start or "
+        "controldesk_measurement_stop to run the measurement. Actions: 'configure_buffer' — buffer size "
+        "and overflow warning (requires buffer_size_seconds); 'configure_settings' — data pool path and "
+        "auto-save; 'signal_add' — add a variable signal (requires connection_path); 'signal_remove' — "
+        "remove a signal (requires connection_path). Not idempotent: adding a signal that is already "
+        "listed fails with a duplicate-signal error, so check controldesk_measurement_query with "
+        "action='list_signals' before retrying. In results, is_connected means an instrument on a layout "
+        "uses the signal, not that its platform is connected."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -274,14 +265,14 @@ async def measurement_manage(
     name="controldesk_measurement_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for measurement state and signals (readOnlyHint=true). "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current state (Measuring/NotMeasuring); "
-        "'get_configuration' — get buffer size, signal count, and measurement-platform names "
-        "in the legacy platforms_connected field, which does not report platform connection state; "
-        "'list_signals' — enumerate configured signals with metadata (paginated); is_connected "
-        "indicates use by an instrument on a layout, not platform connection state. "
-        "Use controldesk_platform_query with action='get_connection_state' for platform connectivity."
+        "Reads the measurement state, its configuration or its signal list; changes nothing. To change "
+        "buffer, settings or signals use controldesk_measurement_manage; to run the measurement use "
+        "controldesk_measurement_start or controldesk_measurement_stop. Actions: 'get_state' — Measuring "
+        "or NotMeasuring; 'get_configuration' — buffer size, signal count and the names of measurement "
+        "platforms (platforms_connected lists names only, not connection state); 'list_signals' — "
+        "configured signals with metadata, paginated. In results, is_connected means an instrument on a "
+        "layout uses the signal, not that its platform is connected; for that use "
+        "controldesk_platform_query with action='get_connection_state'."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -311,13 +302,12 @@ async def measurement_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages measurement rasters (sampling intervals). "
-        "Set 'action' to specify what to do: "
-        "'raster_add' — add a sampling raster for a platform "
-        "(requires platform_name, raster_interval_ms; measurement must NOT be running); "
-        "'raster_list' — list all configured rasters; "
-        "'raster_remove' — remove a raster "
-        "(requires platform_name, raster_name; measurement must NOT be running). "
+        "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: "
+        "'raster_add' — add a raster (requires platform_name, raster_interval_ms); 'raster_list' — list "
+        "the configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name)."
+        " Before 'raster_add' or 'raster_remove', measurement must not be running "
+        "(controldesk_measurement_query with action='get_state'). Signals are added with "
+        "controldesk_measurement_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -385,16 +375,13 @@ async def measurement_raster_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages trigger rules and recorder start/stop conditions. "
-        "Set 'action' to specify what to do: "
-        "'rule_create' — create a trigger rule with an expression and signal mappings "
-        "(requires rule_name, expression, signal_mappings); "
-        "'rule_remove' — remove a trigger rule (requires rule_name; detach from conditions first); "
-        "'condition_time_limit' — configure a time-limit stop condition on the main recorder "
-        "(requires enabled, time_limit_seconds); "
-        "'condition_trigger_based' — attach a trigger rule to recorder start or stop condition "
-        "(requires enabled, condition_type, rule_name). "
-        "Preconditions: online calibration running; signals in mappings must exist."
+        "Creates or removes trigger rules and sets the main recorder's start and stop conditions. Before "
+        "calling: online calibration is running (controldesk_calibration_start) and the signals in "
+        "signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings "
+        "(requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires "
+        "rule_name; detach it from conditions first); 'condition_time_limit' — stop recording after a "
+        "time limit (requires enabled, time_limit_seconds); 'condition_trigger_based' — attach a rule to "
+        "the recorder start or stop condition (requires enabled, condition_type, rule_name)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.TRIGGERS),
@@ -509,16 +496,14 @@ async def trigger_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages recordings in the data pool and measurement bookmarks. "
-        "Set 'action' to specify what to do: "
-        "'list_recordings' — list opened measurements in the data pool with metadata and signal paths; "
-        "'export_recording' — export a recording to an MF4 file "
-        "(requires recording_index, export_path); "
-        "'import_recording' — import an MF4 file into the data pool (requires import_path); "
-        "'bookmark_add' — add a bookmark to the current measurement (requires title; "
-        "measurement must be running); "
-        "'bookmark_list' — list bookmarks from a recording (requires recording_index); "
-        "'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). "
+        "Lists, exports and imports recordings in the data pool, and adds, lists or removes their "
+        "bookmarks. To record, use controldesk_recorder_main_start. Actions: 'list_recordings' — opened "
+        "measurements in the data pool with metadata and signal paths; 'export_recording' — write a "
+        "recording to an MF4 file (requires recording_index, export_path); 'import_recording' — load an "
+        "MF4 file into the data pool (requires import_path); 'bookmark_add' — bookmark the running "
+        "measurement (requires title; measurement must be running); 'bookmark_list' — bookmarks of a "
+        "recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires "
+        "recording_index, bookmark_index). Get recording_index from 'list_recordings'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
@@ -651,16 +636,12 @@ async def recording_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages data logger lifecycle within measurement data management. "
-        "Set 'action' to specify what to do: "
-        "'create' — create a named data logger (requires logger_name); "
-        "'configure' — set output file path and format (requires logger_name, output_file_path; "
-        "logger must NOT be running); "
-        "'start' — start writing to the output file (requires logger_name; "
-        "measurement must be running); "
-        "'stop' — stop writing and finalize the output file (requires logger_name); "
-        "'list' — list all data loggers with state and file configuration; "
-        "'remove' — remove a logger registration (requires logger_name; stop first). "
+        "Creates, configures, starts, stops, lists and removes data loggers, which write measured data to"
+        " a file. Actions: 'create' — new logger (requires logger_name); 'configure' — output file and "
+        "format (requires logger_name, output_file_path; logger must not be running); 'start' — start "
+        "writing (requires logger_name; measurement must be running, see controldesk_measurement_start); "
+        "'stop' — stop writing and finalize the file (requires logger_name); 'list' — loggers with state "
+        "and file settings; 'remove' — remove a logger (requires logger_name; stop it first)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),

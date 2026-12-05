@@ -39,17 +39,6 @@ UNIT_WORD = re.compile(r"\b(ms|milliseconds?|seconds?|s)\b")
 KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
     "noise": frozenset(
         {
-            "controldesk_bus_logger_query",
-            "controldesk_bus_monitor_query",
-            "controldesk_bus_replay_query",
-            "controldesk_calibration_query",
-            "controldesk_instrument_query",
-            "controldesk_layout_query",
-            "controldesk_measurement_query",
-            "controldesk_measurement_start",
-            "controldesk_platform_query",
-            "controldesk_recorder_query",
-            "controldesk_tool_window_query",
             "controldesk_variable_find",
         }
     ),
@@ -63,7 +52,6 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_list",
             "controldesk_instrument_manage",
             "controldesk_instrument_signal_manage",
-            "controldesk_measurement_start",
             "controldesk_platform_connect",
             "controldesk_platform_manage",
             "controldesk_recorder_main_start",
@@ -89,11 +77,6 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_manage",
             "controldesk_layout_io_manage",
             "controldesk_layout_manage",
-            "controldesk_measurement_data_logger_manage",
-            "controldesk_measurement_manage",
-            "controldesk_measurement_raster_manage",
-            "controldesk_measurement_recording_manage",
-            "controldesk_measurement_trigger_manage",
             "controldesk_platform_admin_manage",
             "controldesk_platform_hardware_manage",
             "controldesk_platform_manage",

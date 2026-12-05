@@ -186,7 +186,7 @@ async def recorder_main_manage(
     name="controldesk_recorder_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for main recorder state (readOnlyHint=true). "
+        "Read-only queries for main recorder state. "
         "'get_state' — get current recorder state (Idling/WaitingForTrigger/Running) "
         "and files from the most recent recording, not the configured output filename."
     ),

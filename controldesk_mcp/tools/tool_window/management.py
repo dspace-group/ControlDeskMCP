@@ -176,7 +176,7 @@ async def tool_window_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for tool windows (readOnlyHint=true). "
+        "Read-only queries for tool windows. "
         "Set 'action' to specify what to do: "
         "'get_state' — query current dock state and visibility of a panel (requires window_name); "
         "'check_exists' — check whether a named panel exists in this ControlDesk instance "

@@ -172,7 +172,7 @@ async def bus_replay_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus replays (readOnlyHint=true). "
+        "Read-only queries for bus replays. "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires replay_name); "
         "'list' — enumerate all replays on a physical bus access with pagination. "

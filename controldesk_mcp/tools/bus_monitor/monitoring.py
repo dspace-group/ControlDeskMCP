@@ -245,7 +245,7 @@ async def bus_monitor_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus monitors (readOnlyHint=true). "
+        "Read-only queries for bus monitors. "
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) (requires monitor_name); "
         "'list' — enumerate all monitors on a physical bus access with pagination. "
