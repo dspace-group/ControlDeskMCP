@@ -178,3 +178,35 @@ class TestToolErrorResult:
         parsed = json.loads(tool_error_result(exc, com_interface="IXaApp", com_method="Connect"))
         assert parsed["com_interface"] == "IXaApp"
         assert parsed["com_method"] == "Connect"
+
+
+class TestNextTool:
+    def test_derived_from_recovery_hint(self) -> None:
+        envelope = build_envelope(BridgeConnectionError("x"))
+        assert envelope.next_tool == "controldesk_app_start_or_attach"
+
+    def test_first_tool_wins_and_parameter_names_are_skipped(self) -> None:
+        envelope = ErrorEnvelope(
+            error_code="E",
+            category="PRECONDITION",
+            message="m",
+            recovery_hint="Set controldesk_version, then call controldesk_project_open or controldesk_project_manage.",
+        )
+        assert envelope.next_tool == "controldesk_project_open"
+
+    def test_none_without_tool_in_hint(self) -> None:
+        assert build_envelope(BridgeOperationError("x", recovery_hint="Check the input.")).next_tool is None
+
+    def test_explicit_value_is_kept(self) -> None:
+        envelope = ErrorEnvelope(
+            error_code="E",
+            category="PRECONDITION",
+            message="m",
+            recovery_hint="Call controldesk_project_open.",
+            next_tool="controldesk_project_manage",
+        )
+        assert envelope.next_tool == "controldesk_project_manage"
+
+    def test_in_json_result(self) -> None:
+        parsed = json.loads(tool_error_result(BridgeConnectionError("x")))
+        assert parsed["next_tool"] == "controldesk_app_start_or_attach"

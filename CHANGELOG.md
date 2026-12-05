@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `next_tool` in the error envelope: the tool the recovery hint suggests
+  calling next, such as `controldesk_app_start_or_attach`.
 - Unknown tool names get a "did you mean" suggestion when the name lacks the
   `controldesk_` prefix or is slightly misspelled. The requested name is not
   repeated in the error.

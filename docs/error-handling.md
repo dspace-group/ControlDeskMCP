@@ -295,6 +295,7 @@ class ErrorEnvelope(BaseModel):
     com_method:     str | None           # COM method name
     retryable:      bool                 # True = the same call, unchanged, may succeed
     recovery_hint:  str                  # actionable instruction
+    next_tool:      str | None           # first tool named in recovery_hint
     correlation_id: str                  # UUID -> ILoLog entry
 ```
 

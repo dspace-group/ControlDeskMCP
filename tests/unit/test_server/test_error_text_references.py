@@ -18,11 +18,10 @@ import pytest
 
 import controldesk_mcp
 import controldesk_mcp.server.registry  # noqa: F401  (registers all tools)
+from controldesk_mcp.models.errors import NOT_TOOL_NAMES
 from controldesk_mcp.server.app import mcp
 
 PACKAGE = Path(controldesk_mcp.__file__).parent
-# Parameter names that look like tool names.
-NOT_TOOLS = {"controldesk_version", "controldesk_version_target"}
 ERROR_KEYWORDS = {"message", "recovery_hint", "detail"}
 
 
@@ -54,7 +53,7 @@ def _problems() -> list[str]:
         for constant in _error_strings(ast.parse(path.read_text(encoding="utf-8"))):
             text, where = constant.value, f"{relative}:{constant.lineno}"
             for ref in re.findall(r"\bcontroldesk_[a-z0-9_]+", text):
-                if not ref.startswith("controldesk_mcp") and ref not in names | NOT_TOOLS:
+                if not ref.startswith("controldesk_mcp") and ref not in names | NOT_TOOL_NAMES:
                     problems.append(f"{where}: unknown tool {ref}")
             for ref in re.findall(r"(?<![a-z_])([a-z]+(?:_[a-z0-9]+)+)\b", text):
                 if ref in short and not re.search(rf"controldesk_{ref}\b", text):

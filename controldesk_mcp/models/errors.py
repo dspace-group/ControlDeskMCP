@@ -2,11 +2,24 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from controldesk_mcp.models.base import DictModelMixin
+
+# Names in hints that look like tools but are package or parameter names.
+NOT_TOOL_NAMES = frozenset({"controldesk_mcp", "controldesk_version", "controldesk_version_target"})
+_TOOL_NAME = re.compile(r"\bcontroldesk_[a-z0-9_]+")
+
+
+def first_tool_in(text: str) -> str | None:
+    """Return the first tool name in *text*, or None."""
+    for name in _TOOL_NAME.findall(text):
+        if name not in NOT_TOOL_NAMES and not name.startswith("controldesk_mcp"):
+            return name
+    return None
 
 
 class ErrorEnvelope(DictModelMixin, BaseModel):
@@ -62,10 +75,21 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
         description="Actionable guidance for the LLM or user, e.g. "
         "'Call controldesk_app_start_or_attach to re-establish the COM connection.'",
     )
+    next_tool: str | None = Field(
+        default=None,
+        description="The tool the recovery hint suggests calling next, if any, e.g. "
+        "'controldesk_app_start_or_attach'. Filled from recovery_hint when not set.",
+    )
     correlation_id: str = Field(
         default="",
         description="UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
     )
+
+    @model_validator(mode="after")
+    def _derive_next_tool(self) -> ErrorEnvelope:
+        if self.next_tool is None and self.recovery_hint:
+            self.next_tool = first_tool_in(self.recovery_hint)
+        return self
 
     def to_markdown(self) -> str:
         """Render as a Markdown error card."""
@@ -88,6 +112,8 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
             lines += [f"**COM:** `{iface}.{method}`"]
         if self.recovery_hint:
             lines += ["", f"**Recovery:** {self.recovery_hint}"]
+        if self.next_tool:
+            lines += [f"**Next tool:** `{self.next_tool}`"]
         if self.correlation_id:
             lines += ["", f"**Correlation ID:** `{self.correlation_id}`"]
         return "\n".join(lines)
