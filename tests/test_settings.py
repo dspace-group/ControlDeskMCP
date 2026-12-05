@@ -180,6 +180,33 @@ class TestSettingsFromEnvironment:
         assert s.variable_resolution_debug_telemetry is True
 
 
+class TestToolSurfaceSettings:
+    """CONTROLDESK_TOOLSETS and CONTROLDESK_READ_ONLY."""
+
+    def test_default_toolsets_is_core(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("CONTROLDESK_TOOLSETS", raising=False)  # tests/conftest.py sets "all"
+        assert Settings(_env_file=None).controldesk_toolsets == "core"
+
+    def test_toolsets_from_environment_are_normalised(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv("CONTROLDESK_TOOLSETS", "Diagnostics, bus")
+        assert Settings(_env_file=None).controldesk_toolsets == "core,bus,diagnostics"
+
+    def test_all_toolsets(self) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        assert Settings(controldesk_toolsets="all").controldesk_toolsets == "core,ecu,bus,diagnostics"
+
+    def test_unknown_toolset_raises(self) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        with pytest.raises(ValidationError, match="Unknown toolset"):
+            Settings(controldesk_toolsets="core,can")
+
+
 class TestEnvFiles:
     """Per-user .env in %APPDATA% plus an overriding .env in the working directory."""
 

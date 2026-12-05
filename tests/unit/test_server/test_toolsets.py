@@ -1,0 +1,155 @@
+"""Toolsets and read-only mode decide which tools the server lists and runs."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from mcp import Client
+
+import controldesk_mcp.server.registry  # noqa: F401  (registers all tools)
+from controldesk_mcp.config.toolsets import (
+    ALL_TOOLSETS,
+    CORE,
+    TOOLSET_DOMAINS,
+    format_toolsets,
+    parse_toolsets,
+    toolset_of,
+)
+from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
+from controldesk_mcp.server.app import mcp
+from controldesk_mcp.server.server import MCPServer
+
+READ_ONLY = AnnotationInfo(read_only=True, destructive=False, idempotent=True)
+WRITES = AnnotationInfo(read_only=False, destructive=False, idempotent=False)
+
+# ── Parsing ───────────────────────────────────────────────────────────────────
+
+
+class TestParseToolsets:
+    def test_core_alone(self) -> None:
+        assert parse_toolsets("core") == {CORE}
+
+    def test_core_is_always_included(self) -> None:
+        assert parse_toolsets("bus") == {CORE, "bus"}
+        assert parse_toolsets("") == {CORE}
+
+    def test_names_are_trimmed_and_case_insensitive(self) -> None:
+        assert parse_toolsets(" Bus , ECU ") == {CORE, "bus", "ecu"}
+
+    def test_all(self) -> None:
+        assert parse_toolsets("all") == ALL_TOOLSETS
+        assert parse_toolsets("core,all") == ALL_TOOLSETS
+
+    def test_unknown_name_is_rejected_with_the_valid_names(self) -> None:
+        with pytest.raises(ValueError, match="Unknown toolset 'can'.*core, diagnostics, ecu, all"):
+            parse_toolsets("core,can")
+
+    def test_format_is_canonical(self) -> None:
+        assert format_toolsets(parse_toolsets("diagnostics, bus")) == "core,bus,diagnostics"
+
+
+# ── Mapping ───────────────────────────────────────────────────────────────────
+
+
+def test_every_domain_is_in_exactly_one_toolset() -> None:
+    owners: dict[str, list[str]] = {}
+    for name, domains in TOOLSET_DOMAINS.items():
+        for domain in domains:
+            owners.setdefault(domain, []).append(name)
+    assert {domain.value for domain in ToolDomain} == set(owners)
+    assert all(len(names) == 1 for names in owners.values()), owners
+
+
+def test_every_registered_tool_has_a_toolset_domain() -> None:
+    known = {domain for domains in TOOLSET_DOMAINS.values() for domain in domains}
+    missing = sorted(t.name for t in mcp._tool_manager.list_tools() if (t.meta or {}).get("domain") not in known)
+    assert missing == []
+
+
+def test_tool_without_domain_belongs_to_core() -> None:
+    assert toolset_of(None) == CORE
+    assert toolset_of({"domain": "something_new"}) == CORE
+
+
+# ── Server behaviour (small server) ───────────────────────────────────────────
+
+
+def _server(**kwargs) -> MCPServer:
+    server = MCPServer(name="toolsets", **kwargs)
+
+    @server.tool(
+        name="controldesk_measurement_query",
+        annotations=READ_ONLY,
+        meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
+    )
+    def measurement_query() -> str:
+        return "state"
+
+    @server.tool(
+        name="controldesk_measurement_manage",
+        annotations=WRITES,
+        meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
+    )
+    def measurement_manage() -> str:
+        return "started"
+
+    @server.tool(
+        name="controldesk_bus_monitor_query",
+        annotations=READ_ONLY,
+        meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
+    )
+    def bus_monitor_query() -> str:
+        return "monitors"
+
+    return server
+
+
+@pytest.mark.asyncio
+async def test_library_default_lists_every_tool() -> None:
+    names = [tool.name for tool in await _server().list_tools()]
+    assert names == ["controldesk_bus_monitor_query", "controldesk_measurement_manage", "controldesk_measurement_query"]
+
+
+@pytest.mark.asyncio
+async def test_disabled_toolset_is_not_listed() -> None:
+    names = [tool.name for tool in await _server(toolsets={CORE}).list_tools()]
+    assert names == ["controldesk_measurement_manage", "controldesk_measurement_query"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_calling_a_disabled_toolset_explains_how_to_enable_it(mode: str) -> None:
+    async with Client(_server(toolsets={CORE}), mode=mode) as client:
+        result = await client.call_tool("controldesk_bus_monitor_query", {})
+
+    assert result.is_error is True
+    error = json.loads(result.content[0].text)
+    assert error["error_code"] == "TOOLSET_DISABLED"
+    assert error["retryable"] is False
+    assert "'bus'" in error["message"]
+    assert "CONTROLDESK_TOOLSETS" in error["recovery_hint"]
+    assert "Bus Navigator" in error["recovery_hint"]
+
+
+# ── Registered server ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_core_toolset_lists_no_licensed_module_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mcp, "toolsets", frozenset({CORE}))
+    domains = {(tool.meta or {}).get("domain") for tool in await mcp.list_tools()}
+    assert domains == TOOLSET_DOMAINS[CORE]
+
+
+def test_catalog_resources_follow_the_configuration(monkeypatch: pytest.MonkeyPatch) -> None:
+    from controldesk_mcp.resources.domain_resources import get_domain_list, get_domain_tools
+    from controldesk_mcp.resources.server_resources import get_tool_catalog
+
+    monkeypatch.setattr(mcp, "toolsets", frozenset({CORE}))
+    domains = json.loads(get_domain_list())["domains"]
+    assert "bus_monitor" not in domains
+    assert "measurement" in domains
+    assert json.loads(get_domain_tools("bus_monitor"))["count"] == 0
+    names = [tool["name"] for tool in json.loads(get_tool_catalog())["tools"]]
+    assert not [name for name in names if name.startswith("controldesk_bus_")]

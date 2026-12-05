@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from controldesk_mcp import __version__
+from controldesk_mcp.config.toolsets import CORE, format_toolsets, parse_toolsets
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -164,6 +165,16 @@ class Settings(BaseSettings):
         description="Semantic server version reported through initialization, discovery, and the server-info resource.",
     )
 
+    # ── Tool surface ──────────────────────────────────────────────────────────
+
+    controldesk_toolsets: str = Field(
+        default=CORE,
+        description=(
+            "Comma-separated toolsets to list, by ControlDesk licence: core (Main version), ecu (ECU Interface "
+            "Module), bus (Bus Navigator), diagnostics (ECU Diagnostics Module), or all. core is always included."
+        ),
+    )
+
     # ── Variable resolution hardening ────────────────────────────────────────
 
     variable_resolution_cache_ttl_seconds: float = Field(
@@ -194,6 +205,11 @@ class Settings(BaseSettings):
         ):
             raise ValueError("server_version must be a semantic version, e.g. 1.2.3 or 1.2.3-rc.1")
         return value
+
+    @field_validator("controldesk_toolsets")
+    @classmethod
+    def _toolsets_known(cls, value: str) -> str:
+        return format_toolsets(parse_toolsets(value))
 
     @field_validator("mcp_host")
     @classmethod

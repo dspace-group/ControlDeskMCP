@@ -75,11 +75,10 @@ def get_server_info() -> str:
 def get_tool_catalog() -> str:
     """Return all registered tool names and descriptions as JSON.
 
-    Uses mcp._tool_manager.list_tools() — a synchronous method on the internal
-    ToolManager — because FastMCP provides no public non-protocol API for this.
-    The tool list is stable after startup so this is safe to call at any time.
+    Lists the tools this configuration offers (enabled toolsets, read-only
+    mode), the same set as ``tools/list``.
     """
-    tools = [{"name": t.name, "description": t.description or ""} for t in mcp._tool_manager.list_tools()]
+    tools = [{"name": t.name, "description": t.description or ""} for t in mcp.listed_tools()]
     tools.sort(key=lambda t: t["name"])
     return json.dumps({"count": len(tools), "tools": tools})
 

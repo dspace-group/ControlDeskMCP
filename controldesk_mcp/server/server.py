@@ -5,7 +5,7 @@ import types
 import typing
 from enum import Enum
 from functools import wraps
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from mcp.server import MCPServer as _MCPServer
 from mcp.server.mcpserver.context import Context
@@ -17,6 +17,8 @@ from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
 from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import to_json
 
+from controldesk_mcp.config.toolsets import ALL_TOOLSETS, TOOLSET_LICENCES, toolset_of
+from controldesk_mcp.config.toolsets import SETTING_NAME as TOOLSETS_SETTING
 from controldesk_mcp.models.base import ToolInputValidationError
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
@@ -327,11 +329,43 @@ class MCPServer(_MCPServer):
             its result as JSON text, which is what a model reads, and the
             schemas add about 120 KB to ``tools/list``. Can be changed later
             through the ``output_schemas`` attribute.
+        toolsets: Toolsets to list and run (see ``config.toolsets``). Every
+            toolset by default; the application passes ``CONTROLDESK_TOOLSETS``.
+            Other tools are hidden from ``tools/list`` and refused with
+            ``TOOLSET_DISABLED``.
     """
 
-    def __init__(self, *args: Any, output_schemas: bool = False, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        output_schemas: bool = False,
+        toolsets: Iterable[str] = ALL_TOOLSETS,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
         self.output_schemas = output_schemas
+        self.toolsets = frozenset(toolsets)
+
+    def _refusal(self, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:  # noqa: ARG002
+        """Return why a tool is not offered in this configuration, or None if it is."""
+        toolset = toolset_of(meta)
+        if toolset not in self.toolsets:
+            licence = TOOLSET_LICENCES[toolset]
+            return ErrorEnvelope(
+                error_code="TOOLSET_DISABLED",
+                category="PRECONDITION",
+                message=f"This tool is in the '{toolset}' toolset ({licence}), which is not enabled on this server.",
+                retryable=False,
+                recovery_hint=(
+                    f"Tell the user this needs the '{toolset}' toolset: add it to {TOOLSETS_SETTING} in the "
+                    f"server's environment and restart the server. It requires a {licence} licence."
+                ),
+            )
+        return None
+
+    def listed_tools(self) -> list[Tool]:
+        """Return the registered tools this configuration offers (enabled toolsets)."""
+        return [tool for tool in self._tool_manager.list_tools() if self._refusal(tool.meta, tool.annotations) is None]
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
@@ -340,6 +374,10 @@ class MCPServer(_MCPServer):
         if tool is None:
             known = [registered.name for registered in self._tool_manager.list_tools()]
             raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known))
+        refusal = self._refusal(tool.meta, tool.annotations)
+        if refusal is not None:
+            record_tool_error(refusal.error_code)
+            raise ToolError(refusal.model_dump_json())
         schema = tool.parameters
         arguments = _normalize_arguments(arguments, schema, read_only=_is_read_only(tool.annotations))
         try:
@@ -430,8 +468,9 @@ class MCPServer(_MCPServer):
         return register_with_error_handling
 
     async def list_tools(self):
-        """Return the stable tool surface in deterministic name order."""
-        tools = sorted(await super().list_tools(), key=lambda tool: tool.name)
+        """Return the tools this configuration offers, in deterministic name order."""
+        tools = [tool for tool in await super().list_tools() if self._refusal(tool.meta, tool.annotations) is None]
+        tools.sort(key=lambda tool: tool.name)
         if not self.output_schemas:
             tools = [tool.model_copy(update={"output_schema": None}) for tool in tools]
         return tools

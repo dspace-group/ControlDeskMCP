@@ -53,9 +53,35 @@ HTTP is not supported yet; see
 | Streamable HTTP | not supported | Refused at startup with a message; unit-tested |
 
 Client compatibility describes the documented configuration and protocol
-contracts, not certification against every client release. The complete tool
-list is available at startup and remains stable, so clients do not need to
-process runtime tool-list changes.
+contracts, not certification against every client release. The tool list is
+fixed at startup by the enabled toolsets and remains stable, so clients do not
+need to process runtime tool-list changes.
+
+## Toolsets
+
+The server lists only the tools for the ControlDesk parts you have licensed.
+Each listed tool costs model context on every turn, and a tool for a module
+you have not licensed can only fail. Set `CONTROLDESK_TOOLSETS` to a
+comma-separated list:
+
+| Toolset | ControlDesk licence | Tools | Listed by default |
+| --- | --- | --- | --- |
+| `core` | Main version | application, project and experiment, platform, variables, measurement, recorder, layouts, instruments, tool windows | yes (always) |
+| `ecu` | ECU Interface Module | calibration, calibration pages, data sets | no |
+| `bus` | Bus Navigator | bus logging, bus monitor, bus replay | no |
+| `diagnostics` | ECU Diagnostics Module | ECU diagnostics | no |
+
+`all` enables every toolset. `core` is always included. For example,
+`"CONTROLDESK_TOOLSETS": "core,bus"` in the client's `env` block. An unknown
+name stops the server at startup with the list of valid names.
+
+A tool outside the enabled toolsets is not listed. If a model calls it anyway,
+the call fails with `TOOLSET_DISABLED` and a hint that names the toolset and
+the setting. With only `core`, `tools/list` is about 133 KB (57 tools); with
+`all`, about 214 KB (93 tools).
+
+The licence for each toolset is inferred from the ControlDesk product
+documentation and has not yet been checked against a licensed installation.
 
 Every tool returns its result as JSON text. Output schemas and
 `structuredContent` are off by default, because a model reads the text and the
@@ -655,6 +681,7 @@ Set these in the `env` block of any client config:
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
 | `MCP_OUTPUT_SCHEMAS`     | `false`         | Publish output schemas and `structuredContent` |
+| `CONTROLDESK_TOOLSETS`   | `core`          | Toolsets to list: `core`, `ecu`, `bus`, `diagnostics`, or `all`; see [Toolsets](#toolsets) |
 
 ### Settings files
 

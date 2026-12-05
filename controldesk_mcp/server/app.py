@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.config.toolsets import parse_toolsets
 from controldesk_mcp.server.observability import InvocationMiddleware
 from controldesk_mcp.server.server import MCPServer
 from controldesk_mcp.utils.logger import configure_root_level, get_logger
@@ -96,6 +97,7 @@ mcp = MCPServer(
     lifespan=_lifespan,
     log_level=_cfg.log_level,
     output_schemas=_cfg.mcp_output_schemas,
+    toolsets=parse_toolsets(_cfg.controldesk_toolsets),
 )
 mcp.middleware.insert(1, InvocationMiddleware(mcp))
 

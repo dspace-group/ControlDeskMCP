@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
+  `core` (Main version), `ecu` (ECU Interface Module), `bus` (Bus Navigator),
+  `diagnostics` (ECU Diagnostics Module), or `all`. Tools outside the enabled
+  toolsets are not listed, and calling one returns `TOOLSET_DISABLED` with the
+  setting to change. The catalogue resources list the same tools.
 - `next_tool` in the error envelope: the tool the recovery hint suggests
   calling next, such as `controldesk_app_start_or_attach`.
 - Unknown tool names get a "did you mean" suggestion when the name lacks the
@@ -43,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Only the `core` toolset is listed by default: 57 tools, about 133 KB of
+  `tools/list` (about 33k tokens), down from 93 tools and 214 KB. Set
+  `CONTROLDESK_TOOLSETS=all` for the previous tool list.
 - Output schemas and `structuredContent` are off by default; set
   `MCP_OUTPUT_SCHEMAS=true` to turn them on. Tools still return the same JSON
   text. The default `tools/list` is now about 210 KB (about 54k tokens), down

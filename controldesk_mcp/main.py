@@ -65,7 +65,7 @@ def _run_inspection(args: argparse.Namespace) -> None:
         print(f"controldesk-mcp {ver}")  # noqa: T201
 
     if args.list_tools:
-        tools = sorted(t.name for t in mcp._tool_manager.list_tools())
+        tools = sorted(t.name for t in mcp.listed_tools())
         print(f"Tools ({len(tools)}):")  # noqa: T201
         for name in tools:
             print(f"  {name}")  # noqa: T201

@@ -15,12 +15,16 @@ import json
 import pytest
 
 import controldesk_mcp.server.registry  # noqa: F401  (registers all tools)
+from controldesk_mcp.config.toolsets import parse_toolsets
 from controldesk_mcp.server.app import mcp
 
-# Measured 214,412 bytes (default) and 336,712 bytes (MCP_OUTPUT_SCHEMAS=true).
+# (toolsets, output_schemas) -> budget in bytes.
+# Measured 2026-12-05: core 132,749; all 214,412;
+# all with output schemas 336,712.
 BUDGET_BYTES = {
-    "default": 236_000,
-    "output_schemas": 370_000,
+    "core (default)": (("core", False), 146_000),
+    "all toolsets": (("all", False), 236_000),
+    "all toolsets, output schemas": (("all", True), 370_000),
 }
 
 
@@ -32,9 +36,10 @@ async def _tools_list_bytes() -> int:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("config", sorted(BUDGET_BYTES))
 async def test_tools_list_within_budget(config: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mcp, "output_schemas", config == "output_schemas")
+    (toolsets, output_schemas), budget = BUDGET_BYTES[config]
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets(toolsets))
+    monkeypatch.setattr(mcp, "output_schemas", output_schemas)
     size = await _tools_list_bytes()
-    budget = BUDGET_BYTES[config]
     assert size <= budget, (
         f"tools/list is {size:,} bytes ({config}), over the {budget:,}-byte budget "
         f"(~{size // 4:,} tokens). Shorten descriptions or schemas, or raise the budget on purpose."

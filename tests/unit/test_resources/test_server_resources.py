@@ -75,11 +75,8 @@ class TestGetToolCatalog:
             _make_tool("variable_read_scalar", "Read a scalar variable"),
             _make_tool("start_controldesk", "Start or attach to ControlDesk"),
         ]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())
@@ -90,11 +87,8 @@ class TestGetToolCatalog:
 
     def test_count_matches_tool_list_length(self) -> None:
         fake_tools = [_make_tool(f"tool_{i}", f"Description {i}") for i in range(5)]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())
@@ -104,11 +98,8 @@ class TestGetToolCatalog:
 
     def test_empty_description_handled(self) -> None:
         fake_tools = [_make_tool("no_desc_tool", "")]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())
