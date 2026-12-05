@@ -466,14 +466,18 @@ Always use the version-pinned ProgID. `DISP_E_MEMBERNOTFOUND` does not identify 
 
 ```
 [*] → DISCONNECTED
-DISCONNECTED → CONNECTED: connect()
-CONNECTED → RECONNECTING: RPC_E_DISCONNECTED / RPC_E_SERVERFAULT
-RECONNECTING → CONNECTED: reconnect success
-RECONNECTING → FAILED: max_retries exceeded
-FAILED → [*]: raises CdConnectionError
+DISCONNECTED → CONNECTED: connect() (controldesk_app_start_or_attach)
+CONNECTED → DISCONNECTED: a call fails with RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE,
+                          RPC_S_CALL_FAILED or RPC_E_SERVER_DIED, or the liveness check in
+                          ensure_connected() fails (ControlDesk was closed)
 ```
 
-When `RPC_E_DISCONNECTED` is received, **all cached COM object references must be released** before reconnecting:
+The bridge does not retry the failed call: COM calls are not safe to repeat in
+general. The error tells the client to call `controldesk_app_start_or_attach`,
+which connects again. `ComConnection.reconnect()` (RECONNECTING → CONNECTED, or
+FAILED after `max_retries`) exists but is not used by the bridge.
+
+When the connection is lost, **all cached COM object references must be released** before reconnecting:
 
 ```python
 def _release_all(self) -> None:
@@ -619,7 +623,7 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 | `controldesk_mcp/tools/<domain>/`                              | Thin adapters: `@mcp.tool` decorator + one-line body                                                        |
 | `controldesk_mcp/com_bridge/__init__.py`                       | `dispatch()` — the only `com_bridge` symbol imported elsewhere                                              |
 | `controldesk_mcp/com_bridge/sta_thread.py`                     | `threading.Thread` + `asyncio.Queue`; STA blocks on queue, executes COM synchronously, returns via `Future` |
-| `controldesk_mcp/com_bridge/connection.py`                     | `COMConnection` class — holds root COM object; reconnects on `RPC_E_DISCONNECTED`                           |
+| `controldesk_mcp/com_bridge/connection.py`                     | `COMConnection` class — holds root COM object; marked lost on `RPC_E_DISCONNECTED` and similar          |
 | `controldesk_mcp/com_bridge/errors.py`                         | `CdError` subclass definitions with `retryable` and `recovery_hint`                                         |
 | `controldesk_mcp/com_bridge/error_handling/hresult.py`         | `pywintypes.com_error` → typed `CdError` subclass                                                           |
 | `controldesk_mcp/com_bridge/error_handling/guard.py`           | COM Guard: STA executor, `asyncio.timeout`, retry                                                           |

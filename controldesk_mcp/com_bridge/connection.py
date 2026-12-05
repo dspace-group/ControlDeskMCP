@@ -5,13 +5,13 @@ Must only be used from the STA thread.
 Connection state machine:
     DISCONNECTED ──connect()──► CONNECTED
          ▲                           │
-         │ RPC_E_DISCONNECTED        │ health() OK
-         │                           ▼
-         └──── RECONNECTING ◄────────┘
-                    │
-                    │ max_retries exceeded
-                    ▼
-                FAILED (raises BridgeConnectionError)
+         │                           │ a call fails with a connection-lost
+         │                           │ HRESULT, or is_alive() is False
+         └───────── mark_lost() ◄────┘
+
+    reconnect() (RECONNECTING → CONNECTED, or FAILED after max_retries)
+    is kept for callers that want automatic retries; the bridge itself
+    does not retry, because COM calls are not safe to repeat in general.
 """
 
 from __future__ import annotations
@@ -26,6 +26,36 @@ from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
+
+# HRESULTs meaning the ControlDesk process or its COM server is gone. After one
+# of these the application object is dead and must be acquired again.
+CONNECTION_LOST_HRESULTS: frozenset[int] = frozenset(
+    {
+        0x80010007,  # RPC_E_SERVER_DIED
+        0x80010012,  # RPC_E_SERVER_DIED_DNE
+        0x80010108,  # RPC_E_DISCONNECTED
+        0x800706BA,  # RPC_S_SERVER_UNAVAILABLE
+        0x800706BE,  # RPC_S_CALL_FAILED
+    }
+)
+
+
+def _hresult_of(exc: BaseException) -> int | None:
+    hresult = getattr(exc, "hresult", None)
+    if isinstance(hresult, int):
+        return hresult & 0xFFFFFFFF
+    raw = exc.args[0] if exc.args else None
+    if isinstance(raw, int):
+        return raw & 0xFFFFFFFF
+    return None
+
+
+def is_connection_lost_error(exc: BaseException) -> bool:
+    """Return True if *exc* (or the exception it was raised from) means ControlDesk is gone."""
+    for candidate in (exc, exc.__cause__):
+        if candidate is not None and _hresult_of(candidate) in CONNECTION_LOST_HRESULTS:
+            return True
+    return False
 
 
 class ConnectionState(Enum):
@@ -86,6 +116,29 @@ class ComConnection:
         self._release()
         self._state = ConnectionState.DISCONNECTED
         _log.info("Disconnected from ControlDesk")
+
+    def mark_lost(self) -> None:
+        """Drop a connection whose ControlDesk process is gone.
+
+        The next ``connect()`` acquires a fresh application object. Does
+        nothing unless the state is CONNECTED.
+        """
+        if self._state is not ConnectionState.CONNECTED:
+            return
+        self._release()
+        self._state = ConnectionState.DISCONNECTED
+        _log.warning("ControlDesk connection lost; marked DISCONNECTED")
+
+    def is_alive(self) -> bool:
+        """Return True if the application object still answers a cheap COM call."""
+        if self._state is not ConnectionState.CONNECTED or self._app is None:
+            return False
+        try:
+            self._app._oleobj_.GetTypeInfoCount()
+        except Exception as exc:  # noqa: BLE001
+            _log.info("ControlDesk liveness check failed (exception_type=%s)", type(exc).__name__)
+            return False
+        return True
 
     def reconnect(self) -> None:
         """Attempt to re-establish a lost connection."""

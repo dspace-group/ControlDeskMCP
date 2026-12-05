@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from controldesk_mcp.com_bridge import domains
 from controldesk_mcp.com_bridge import sta_thread as _sta
-from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
+from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState, is_connection_lost_error
 from controldesk_mcp.com_bridge.detector import is_version_installed, normalize_user_version
 from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
 from controldesk_mcp.utils.logger import get_logger
@@ -86,6 +86,9 @@ async def ensure_connected(controldesk_version: str = "", *, attach_only: bool =
         # Bridge not started at all — start STA thread first.
         await startup()
         # Fall through: DISCONNECTED → connect below.
+    if _connection.state is ConnectionState.CONNECTED and not await _run_on_sta(_connection.is_alive):
+        # ControlDesk was closed since the last call: drop the dead object and connect again.
+        await _run_on_sta(_connection.mark_lost)
     if _connection.state is ConnectionState.CONNECTED:
         if attach_only:
             future = _sta.get_sta_thread().submit(_connection.restrict_to_existing, controldesk_version)
@@ -139,6 +142,20 @@ async def shutdown() -> None:
     _sta.shutdown()
 
 
+async def _run_on_sta(fn: Callable[..., Any], *args: Any) -> Any:
+    return await asyncio.wrap_future(_sta.get_sta_thread().submit(fn, *args))
+
+
+async def _mark_lost_if_disconnected(exc: BaseException) -> None:
+    """Mark the connection lost when *exc* shows ControlDesk is gone (best effort)."""
+    if _connection is None or not is_connection_lost_error(exc):
+        return
+    try:
+        await _run_on_sta(_connection.mark_lost)
+    except Exception as mark_exc:  # noqa: BLE001
+        _log.warning("Could not mark connection lost (exception_type=%s)", type(mark_exc).__name__)
+
+
 async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = None) -> Any:
     """Submit *fn(*args)* to the STA thread and await the result.
 
@@ -165,3 +182,6 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = 
     except TimeoutError as exc:
         future.cancel()
         raise BridgeTimeoutError(f"COM call timed out after {timeout_ms} ms") from exc
+    except Exception as exc:
+        await _mark_lost_if_disconnected(exc)
+        raise

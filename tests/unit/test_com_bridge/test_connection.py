@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
+from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState, is_connection_lost_error
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
 
 
@@ -241,6 +241,68 @@ class TestComConnection:
             with pytest.raises(BridgeConnectionError):
                 conn.reconnect()
         assert conn.state is ConnectionState.FAILED
+
+    # ── lost connection ───────────────────────────────────────────────────────
+
+    def test_mark_lost_releases_app_and_disconnects(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn.mark_lost()
+        assert conn.state is ConnectionState.DISCONNECTED
+        assert conn._app is None
+
+    def test_mark_lost_leaves_other_states_alone(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.FAILED
+        conn.mark_lost()
+        assert conn.state is ConnectionState.FAILED
+
+    def test_is_alive_true_when_probe_answers(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        assert conn.is_alive() is True
+
+    def test_is_alive_false_when_probe_fails(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._app._oleobj_.GetTypeInfoCount.side_effect = Exception(-2147023174, "RPC server unavailable")
+        assert conn.is_alive() is False
+
+    def test_is_alive_false_when_disconnected(self) -> None:
+        assert self._make().is_alive() is False
+
+
+class TestIsConnectionLostError:
+    @pytest.mark.parametrize("hresult", [0x80010108, 0x800706BA, 0x800706BE, 0x80010007, 0x80010012])
+    def test_mapped_error_with_lost_hresult(self, hresult: int) -> None:
+        assert is_connection_lost_error(BridgeConnectionError("gone", hresult=hresult)) is True
+
+    def test_raw_com_error_with_signed_hresult(self) -> None:
+        # pywintypes.com_error carries the HRESULT as a signed int in args[0].
+        assert is_connection_lost_error(Exception(-2147023174, "RPC server unavailable")) is True
+
+    def test_error_raised_from_lost_error(self) -> None:
+        try:
+            try:
+                raise Exception(-2147417848, "disconnected")  # RPC_E_DISCONNECTED
+            except Exception as inner:
+                raise BridgeError("wrapped") from inner
+        except BridgeError as exc:
+            assert is_connection_lost_error(exc) is True
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            BridgeConnectionError("server fault", hresult=0x80010105),
+            BridgeConnectionError("not connected"),
+            ValueError("bad value"),
+        ],
+    )
+    def test_other_errors_are_not_lost(self, exc: Exception) -> None:
+        assert is_connection_lost_error(exc) is False
 
 
 # ── domains.application_com ───────────────────────────────────────────────────

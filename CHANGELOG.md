@@ -50,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Closing ControlDesk no longer leaves the server stuck. The connection used
+  to stay `CONNECTED` with a dead COM object, so every call failed until the
+  MCP server was restarted. A call that finds ControlDesk gone now marks the
+  connection lost, and `controldesk_app_start_or_attach` checks the connection
+  is alive and connects again.
 - `MCP_TRANSPORT=streamable-http` now stops the server at startup with a
   clear "not supported yet" message (exit code 2). Before, the server started
   but rejected every HTTP request with 421.
