@@ -37,11 +37,6 @@ UNIT_WORD = re.compile(r"\b(ms|milliseconds?|seconds?|s)\b")
 
 # Violations present when each rule was added (2026-12-05). Shrink only.
 KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
-    "noise": frozenset(
-        {
-            "controldesk_variable_find",
-        }
-    ),
     "length": frozenset(
         {
             "controldesk_app_start_or_attach",
@@ -52,10 +47,8 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_list",
             "controldesk_instrument_manage",
             "controldesk_instrument_signal_manage",
-            "controldesk_platform_connect",
             "controldesk_platform_manage",
             "controldesk_recorder_main_start",
-            "controldesk_variable_find",
             "controldesk_variable_write",
         }
     ),
@@ -77,9 +70,6 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_manage",
             "controldesk_layout_io_manage",
             "controldesk_layout_manage",
-            "controldesk_platform_admin_manage",
-            "controldesk_platform_hardware_manage",
-            "controldesk_platform_manage",
             "controldesk_project_backup_manage",
             "controldesk_project_experiment_io_manage",
             "controldesk_project_experiment_manage",
@@ -90,7 +80,6 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_recorder_main_manage",
             "controldesk_recorder_signal_manage",
             "controldesk_tool_window_manage",
-            "controldesk_variable_description_manage",
         }
     ),
 }

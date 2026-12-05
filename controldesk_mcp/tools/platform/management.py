@@ -98,21 +98,15 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_platform_connect",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Establishes the physical or virtual communication link between ControlDesk and "
-        "a specific ECU/platform in the active experiment. This is the final setup step "
-        "before online calibration can begin. "
-        "Prerequisites by platform type: "
-        "CAN platforms (XCPonCAN, CCP): controldesk_platform_manage with action='select_interface_manual' or "
-        "controldesk_platform_manage with action='configure', can_interface=... MUST be called first. "
-        "CANMonitoring/LINMonitoring/FlexRayMonitoring: AutomaticAssignment=True by default "
-        "(physical CAN only); for virtual CAN call controldesk_platform_manage with action='configure', "
-        "can_interface='Virtual' BEFORE connecting. "
-        "Hardware platforms (SCALEXIO, DS1202, DS1203, DS1403, MABX): variable description must "
-        "be loaded and hardware powered; "
-        "VEOS: process must be running (default IP 127.0.0.1) and variable description loaded; "
-        "XCPonEthernet: configure adapter via controldesk_platform_manage with action='configure_transport' first. "
-        "An already connected platform returns a no-op success. Unknown connection states are rejected. "
-        "If the operation outcome is uncertain, query controldesk_platform_query with "
+        "Connects ControlDesk to one platform of the active experiment, the last step before online "
+        "calibration or measurement. Use controldesk_platform_disconnect to release it. Before calling, "
+        "by platform type: XCPonCAN and CCP need an interface (controldesk_platform_manage with "
+        "action='select_interface_manual' or 'configure'); CAN, LIN and FlexRay monitoring on virtual CAN"
+        " needs can_interface='Virtual' set with action='configure'; SCALEXIO, DS1202, DS1203, DS1403 and"
+        " MABX need a loaded variable description and powered hardware; VEOS needs a running VEOS "
+        "(default 127.0.0.1) and a variable description; XCPonEthernet needs "
+        "action='configure_transport'. Connecting an already connected platform succeeds without change; "
+        "an unknown state is refused. If the outcome is unclear, check controldesk_platform_query with "
         "action='get_connection_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -129,12 +123,12 @@ async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResul
     name="controldesk_platform_disconnect",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Releases the communication link between ControlDesk and a specific ECU/platform. "
-        "Disconnecting can interrupt calibration or measurement. The platform's calibration and measurement "
-        "must be confirmed stopped before a disconnect is attempted; unknown states are rejected. "
-        "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
-        "An already disconnected platform returns a no-op success. If the operation outcome is uncertain, "
-        "query controldesk_platform_query with action='get_connection_state' before retrying."
+        "Disconnects ControlDesk from one platform, which can interrupt calibration or measurement on it."
+        " Before calling: stop online calibration (controldesk_calibration_stop) and measurement "
+        "(controldesk_measurement_stop) for the platform; an unknown state is refused. State checks are "
+        "snapshots, so coordinate with other ControlDesk users. Disconnecting an already disconnected "
+        "platform succeeds without change. If the outcome is unclear, check controldesk_platform_query "
+        "with action='get_connection_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -152,24 +146,19 @@ async def platform_disconnect(
     name="controldesk_platform_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages all platform configuration operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'add' — add a new platform (requires platform_type; replay risk: repeating 'add' "
-        "with the same platform_type is not guaranteed safe and can create a duplicate platform "
-        "entry or fail, so check controldesk_platform_query with action='list' first); "
-        "'activate_registered' — attach registered hardware to experiment (requires unique_name); "
-        "'configure' — set CAN interface or hardware assignment (requires platform_name + fields); "
-        "'configure_calibration_behavior' — set startup page behavior "
-        "(requires platform_name + calibration_behavior + initial_page); "
-        "'configure_transport' — CAN baud rate or Ethernet adapter settings (requires platform_name); "
-        "'set_api_version' — set automation API version (requires version); "
-        "'select_interface_manual' — select CAN vendor/interface/channel "
-        "(requires platform_name + vendor_name + interface_name + channel_index); "
-        "'add_variable_description' — load A2L/SDF/DBC/LDF variable description "
-        "(requires platform_name + file_path). "
-        "Use controldesk_platform_query to query platforms, list types, and list interfaces. "
-        "For admin operations (remove, rename, set_enabled) use controldesk_platform_admin_manage. "
-        "For hardware registry operations use controldesk_platform_hardware_manage."
+        "Adds platforms to the active experiment and configures them: interface, transport, calibration "
+        "start-up, API version and variable descriptions. Use controldesk_platform_query to read, "
+        "controldesk_platform_admin_manage to remove, rename or disable, and "
+        "controldesk_platform_hardware_manage for registered hardware. Actions: 'add' (requires "
+        "platform_type); 'activate_registered' — attach registered hardware (requires unique_name); "
+        "'configure' — CAN interface or hardware assignment (requires platform_name); "
+        "'configure_calibration_behavior' (requires platform_name, calibration_behavior, initial_page); "
+        "'configure_transport' — CAN baud rate or Ethernet adapter (requires platform_name); "
+        "'set_api_version' (requires version); 'select_interface_manual' — CAN vendor, interface and "
+        "channel (requires platform_name, vendor_name, interface_name, channel_index); "
+        "'add_variable_description' — load an A2L, SDF, DBC or LDF file (requires platform_name, "
+        "file_path). Not idempotent: 'add' again can create a duplicate, so check action='list' of "
+        "controldesk_platform_query first."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -343,14 +332,13 @@ async def platform_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for platforms. "
-        "Set 'action' to specify what to do: "
-        "'list' — enumerate all platforms in the active experiment (paginated); "
-        "'get_info' — detailed metadata for a named platform (requires platform_name); "
-        "'get_connection_state' — query connection state (requires platform_name); "
-        "'list_interfaces' — list CAN vendors and channels (requires platform_name); "
-        "'list_types' — catalog of all supported platform type names; "
-        "'list_hardware_types' — catalog of hardware types and registration requirements. "
+        "Reads platforms of the active experiment and the platform types and CAN interfaces available; "
+        "changes nothing. To change platforms use controldesk_platform_manage. Actions: 'list' — "
+        "platforms in the active experiment, paginated; 'get_info' — details of a platform (requires "
+        "platform_name); 'get_connection_state' — whether a platform is connected (requires "
+        "platform_name); 'list_interfaces' — CAN vendors, interfaces and channels for a platform "
+        "(requires platform_name); 'list_types' — every supported platform type name; "
+        "'list_hardware_types' — hardware types and how each is registered."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -422,17 +410,12 @@ async def platform_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Performs administrative operations on platforms in the active experiment. "
-        "Set 'action' to specify what to do: "
-        "'remove' — remove a platform from the experiment (requires platform_name; "
-        "platform must be disconnected first); "
-        "'rename' — rename a platform (requires platform_name + new_name; "
-        "new name must be unique within the experiment); "
-        "'set_enabled' — enable or disable a platform (requires platform_name + enabled; "
-        "does not disconnect a currently connected platform). "
-        "For lifecycle operations (connect, disconnect) use "
-        "controldesk_platform_connect/controldesk_platform_disconnect. "
-        "For configuration use controldesk_platform_manage."
+        "Removes, renames, enables or disables a platform in the active experiment. To connect or "
+        "disconnect, use controldesk_platform_connect or controldesk_platform_disconnect; to configure, "
+        "controldesk_platform_manage. Actions: 'remove' (requires platform_name; disconnect the platform "
+        "first); 'rename' (requires platform_name, new_name; the name must be unique in the experiment); "
+        "'set_enabled' (requires platform_name, enabled; disabling does not disconnect a connected "
+        "platform)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -498,17 +481,15 @@ async def platform_admin_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages hardware platform registry operations. "
-        "Set 'action' to specify what to do: "
-        "'register_hardware' — register IP-addressable hardware (requires platform_type + ip_address); "
-        "'clear_registered' — remove ALL registered platforms (requires confirm=true; destructive); "
-        "'list_registered_hardware' — enumerate registered platforms (paginated); "
-        "'get_registered_info' — metadata for a registered platform by index (requires index); "
-        "'refresh_configuration' — re-read the platform configuration; this can connect or disconnect platforms; "
-        "'refresh_interface_connections' — delete platforms, clear the device driver, and re-register "
-        "platforms from the configuration. Both clear actions fail if other applications use the driver "
-        "unless force_driver_reset=true. "
-        "IP-addressable types: SCALEXIO, DS1202, DS1203, DS1403, MABX, remote VEOS."
+        "Registers IP-addressable hardware and maintains ControlDesk's register of hardware platforms. To"
+        " attach registered hardware to the experiment, use controldesk_platform_manage with "
+        "action='activate_registered'. Actions: 'register_hardware' (requires platform_type, ip_address; "
+        "SCALEXIO, DS1202, DS1203, DS1403, MABX or remote VEOS); 'list_registered_hardware' — paginated; "
+        "'get_registered_info' (requires index); 'refresh_configuration' — re-read the configuration, "
+        "which can connect or disconnect platforms; 'clear_registered' — remove every registered platform"
+        " (requires confirm=true); 'refresh_interface_connections' — delete platforms, clear the device "
+        "driver and re-register them. The last two are destructive and fail while other applications use "
+        "the driver unless force_driver_reset=true."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.HARDWARE),

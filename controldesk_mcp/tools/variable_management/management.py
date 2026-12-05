@@ -88,21 +88,14 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_variable_find",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Locates a variable or signal by its name or fully qualified connection path in the "
-        "active variable description. Returns complete variable metadata including type, "
-        "readability, write-ability, limits, and identifiers. Call this tool first before "
-        "reading or writing a variable to confirm it exists and determine which read/write "
-        "tool to use next. "
-        "If the variable is a Curve, Map, or Array, the response indicates so and recommends "
-        "using specialized read/write tools. "
-        "For multi-application SDF platforms, all application sub-platforms are searched; a "
-        "unique name matching different variables in several applications returns "
-        "BRIDGE_VARIABLE_AMBIGUOUS, so use the full connection path instead. found=false is "
-        "returned only when no active variable description contains the variable. "
-        "An active variable description is required; online calibration is not required "
-        "to find or inspect variables. Parameter value access may use mirrored memory "
-        "unless the target platform is connected and online calibration is started. "
-        "To list all variables or browse groups in the variable description, use controldesk_variable_list."
+        "Finds one variable by name or full connection path in the active variable description and "
+        "returns its type, access, limits and identifiers. Use it before controldesk_variable_read or "
+        "controldesk_variable_write to confirm the variable exists and to learn its kind (scalar, curve, "
+        "map, array, string), which decides the read_type or action to use. To browse many variables or "
+        "groups, use controldesk_variable_list. Before calling: a variable description is active; online "
+        "calibration is not needed. Multi-application SDF platforms are searched across all applications;"
+        " a name that matches variables in several applications is ambiguous, so use the full connection "
+        "path. found=false means no active variable description contains it."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -118,18 +111,14 @@ async def variable_find(params: VariableFindInput) -> VariableFindResult | Error
     name="controldesk_variable_read",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Reads a variable through ControlDesk. "
-        "Set read_type to specify the variable kind: "
-        "'scalar' — numeric Parameter or Measurement value (requires variable_name); "
-        "'curve' — 1-D lookup table, returns axis + function values (requires variable_name); "
-        "'map' — 2-D lookup table, returns X-axis, Y-axis, function matrix (requires variable_name); "
-        "'array_element' — single element of an array variable (requires element_path); "
-        "'string' — ECU string label or calibration identifier (requires variable_name). "
-        "The variable must be readable. Parameter reads can return host mirrored-memory values "
-        "when the platform is disconnected or online calibration is stopped; these are not "
-        "necessarily the values on the hardware or VEOS. Connect the target platform and start "
-        "online calibration for it to access target memory. The tool does not verify value origin. "
-        "Measurement signals may require a running measurement."
+        "Reads the value of one variable: scalar, curve, map, array element or string. Use "
+        "controldesk_variable_find first if you do not know the variable's kind. read_type: 'scalar' — "
+        "Parameter or Measurement value (requires variable_name); 'curve' — axis and function values "
+        "(requires variable_name); 'map' — X axis, Y axis and function matrix (requires variable_name); "
+        "'array_element' — one element (requires element_path); 'string' — string label or identifier "
+        "(requires variable_name). A Parameter read can return host mirrored-memory values, not the "
+        "target's, unless the platform is connected and online calibration is started for it; the result "
+        "does not say which. Measurement signals may need a running measurement."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.READ),
@@ -212,34 +201,18 @@ async def variable_read(
     name="controldesk_variable_write",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Writes a new value to a variable through ControlDesk. "
-        "Set 'action' to specify the write type: "
-        "'scalar' — numeric Parameter (requires variable_name and value); "
-        "'array_element' — single element of a parameter array (requires element_path and value); "
-        "'string' — ECU string label or identifier (requires variable_name and value as string); "
-        "'curve' — 1-D lookup table (requires variable_name and function_values list of floats; "
-        "axis_values optional); "
-        "'map' — 2-D lookup table (requires variable_name and function_values 2-D list; "
-        "x_axis_values, y_axis_values optional). "
-        "When the platform is disconnected or online calibration is stopped, parameter writes "
-        "can affect only ControlDesk's host mirrored memory, not hardware or VEOS. "
-        "A written=true result confirms that the ControlDesk setter returned; it does not "
-        "independently confirm delivery to the hardware or VEOS. For target-memory writes, "
-        "connect the target platform and start online calibration for it; the global calibration "
-        "state alone does not confirm the individual platform state. The tool does not verify "
-        "the target's online state. On two-page devices activate the working page "
-        "(data_set_manage affects all eligible platforms). "
-        "Variable and any common axis must be writable. Initialization-only variables require the "
-        "real-time application to be confirmed stopped; stopped online calibration alone is insufficient. "
-        "Initialization-only writes on platforms with sub-platforms return VARIABLE_APPLICATION_STATE_UNKNOWN "
-        "without writing because the owning application's state cannot be verified from the parent platform. "
-        "State checks are snapshots; coordinate with other ControlDesk clients to avoid concurrent changes. "
-        "Array element writes require a verifiable parent and a single trailing index. "
-        "A setter failure returns VARIABLE_WRITE_OUTCOME_UNKNOWN and values may have changed; "
-        "inspect the target and ControlDesk state before retrying. "
-        "Dry-run: set dry_run=True to read the scalar value path and return a diff without writing. "
-        "The current value may be mirrored; the preview may fail for curves or maps and does not "
-        "preview axis changes, validate permissions, or verify runtime safety."
+        "Writes a new value to one variable: scalar, array element, string, curve or map. Use "
+        "controldesk_variable_find first to check that it is writable and its kind. Actions: 'scalar' "
+        "(requires variable_name, value); 'array_element' (requires element_path, value); 'string' "
+        "(requires variable_name, value); 'curve' (requires variable_name, function_values; axis_values "
+        "optional); 'map' (requires variable_name, function_values as a 2-D list; axis values optional). "
+        "To reach the target, the platform must be connected and online calibration started for it; "
+        "otherwise only ControlDesk's host mirrored memory changes. written=true means the setter "
+        "returned; it does not independently confirm delivery to the target. On two-page devices activate"
+        " the working page first (controldesk_variable_data_set_manage). Initialization-only variables "
+        "need the real-time application stopped (VARIABLE_APPLICATION_STATE_UNKNOWN when that cannot be "
+        "verified). VARIABLE_WRITE_OUTCOME_UNKNOWN means values may have changed: inspect them before "
+        "retrying. dry_run=true returns a diff of scalar values without writing."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.WRITE),
@@ -389,16 +362,13 @@ def _paginate_by_type(result: VariableListAllResult, offset: int, limit: int) ->
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "List operations for variables. "
-        "Set 'action' to specify what to list: "
-        "'list_all' — enumerate all variables grouped by type (Parameter, Measurement, "
-        "Curve, Map, etc.; use offset/limit for pagination over the flattened list); "
-        "'list_array_elements' — list all sub-elements of an array variable "
-        "(requires variable_name; use offset/limit for pagination); "
-        "'list_group_variables' — list variables in a specific group path "
-        "(group_path defaults to root; use offset/limit for pagination). "
-        "An active variable description is required; online calibration is not required "
-        "to inspect variable metadata."
+        "Lists variables of the active variable description: all of them, the elements of one array, or "
+        "the variables of one group. To look up a single known variable, use controldesk_variable_find. "
+        "Actions: 'list_all' — every variable grouped by type (Parameter, Measurement, Curve, Map and so "
+        "on); 'list_array_elements' — the elements of an array (requires variable_name); "
+        "'list_group_variables' — variables in a group (group_path, default the root). All actions are "
+        "paginated with offset and limit. Before calling: a variable description is active; online "
+        "calibration is not required."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -482,16 +452,13 @@ async def data_set_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages variable descriptions (A2L-based calibration databases) for a platform. "
-        "Set 'action' to specify what to do: "
-        "'list' — enumerate all loaded variable descriptions for a platform "
-        "(requires platform_name; use offset/limit for pagination); "
-        "'activate' — set the active variable description (requires platform_name and "
-        "variable_description_name; stop online calibration first); "
-        "'remove' — remove a variable description from a platform (requires platform_name and "
-        "variable_description_name; cannot remove the currently active description; "
-        "calibration must NOT be running). "
-        "Preconditions vary by action — see action descriptions above."
+        "Lists, activates or removes the variable descriptions (A2L, SDF and similar) loaded for a "
+        "platform. To load a new file, use controldesk_platform_manage with "
+        "action='add_variable_description'. Actions: 'list' — descriptions of a platform, paginated "
+        "(requires platform_name); 'activate' — make one the active description (requires platform_name, "
+        "variable_description_name; stop online calibration first); 'remove' — remove one (requires "
+        "platform_name, variable_description_name; not the active one, and online calibration must not be"
+        " running)."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.VARIABLE_DESCRIPTIONS),
