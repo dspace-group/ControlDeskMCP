@@ -19,13 +19,15 @@ from controldesk_mcp.config.toolsets import parse_toolsets
 from controldesk_mcp.server.app import mcp
 
 # (toolsets, read_only, output_schemas) -> budget in bytes.
-# Measured 2026-12-05: core 132,749; core read-only 30,982; all 214,412;
-# all with output schemas 336,712.
+# Measured 2026-12-05 after the Phase 5 description rewrite: core 119,632;
+# core read-only 23,916; all 193,991; all read-only 32,053; all with output
+# schemas 306,047.
 BUDGET_BYTES = {
-    "core (default)": (("core", False, False), 146_000),
-    "core, read-only": (("core", True, False), 34_000),
-    "all toolsets": (("all", False, False), 236_000),
-    "all toolsets, output schemas": (("all", False, True), 370_000),
+    "core (default)": (("core", False, False), 132_000),
+    "core, read-only": (("core", True, False), 27_000),
+    "all toolsets": (("all", False, False), 214_000),
+    "all toolsets, read-only": (("all", True, False), 36_000),
+    "all toolsets, output schemas": (("all", False, True), 337_000),
 }
 
 
