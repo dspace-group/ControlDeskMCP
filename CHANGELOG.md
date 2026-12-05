@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Output schemas list only success results. The error envelope, which is
+  never returned as structured content, is no longer repeated in 80 output
+  schemas; `tools/list` shrinks from about 577 KB to 383 KB. Structured
+  content is unchanged.
 - `retryable` is now true only when repeating the same call unchanged may
   succeed. `COM_DISCONNECTED`, `COM_SERVER_UNAVAILABLE`,
   `COM_SERVER_STOPPING` and `COM_UI_BLOCKING` are no longer retryable: they

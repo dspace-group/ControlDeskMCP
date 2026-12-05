@@ -1,6 +1,8 @@
 import difflib
 import inspect
 import json
+import types
+import typing
 from enum import Enum
 from functools import wraps
 from typing import Any, Callable
@@ -8,9 +10,11 @@ from typing import Any, Callable
 from mcp.server import MCPServer as _MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.server.mcpserver.tools.base import Tool
+from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
 from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import to_json
 
 from controldesk_mcp.models.base import ToolInputValidationError
@@ -260,6 +264,32 @@ def _unknown_tool_message(name: str, known: list[str]) -> str:
     return f"Unknown tool. Did you mean '{suggestion}'? Tool names start with '{TOOL_NAME_PREFIX}'."
 
 
+def _drop_error_envelope_from_output(tool: Tool) -> None:
+    """Publish only the success types in the tool's output schema.
+
+    A returned ErrorEnvelope never becomes structured content: the server turns
+    it into an ``isError`` result with the envelope as text. Listing it in
+    ``outputSchema`` was therefore wrong, and it repeated the same ~2 KB error
+    schema in every tool. The ``{"result": ...}`` wrapper the SDK uses is kept,
+    so successful structured content keeps its shape.
+    """
+    metadata = tool.fn_metadata
+    if metadata.output_model is None or not metadata.wrap_output:
+        return
+    annotation = metadata.output_model.model_fields["result"].annotation
+    if typing.get_origin(annotation) not in (typing.Union, types.UnionType):
+        return
+    members = typing.get_args(annotation)
+    success = tuple(member for member in members if member is not ErrorEnvelope)
+    if len(success) == len(members) or not success:
+        return
+    result_type = success[0] if len(success) == 1 else typing.Union[success]  # noqa: UP007
+    output_model = create_model(metadata.output_model.__name__, result=(result_type, ...))
+    rebuilt = FuncMetadata(arg_model=metadata.arg_model, output_model=output_model, wrap_output=True)
+    metadata.output_model = rebuilt.output_model
+    metadata.output_schema = rebuilt.output_schema
+
+
 class MCPToolCategory(Enum):
     MAIN = "main"
     ADD_ON = "add_on"
@@ -354,6 +384,7 @@ class MCPServer(_MCPServer):
             arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}
             arguments_model.model_rebuild(force=True)
             tool.parameters = arguments_model.model_json_schema(by_alias=True)
+            _drop_error_envelope_from_output(tool)
             return fn
 
         return register_with_error_handling
