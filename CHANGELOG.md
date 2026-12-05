@@ -104,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An invalid setting, such as an unknown toolset or a non-numeric timeout,
+  stops the server with one line per setting naming the variable and the
+  problem, and exit code 2. Before, it printed a Python traceback.
 - Prompts named tool parameters and actions that do not exist, so the
   model's calls failed validation: `name=` and `file_path=` in the bus,
   tool window and data logger prompts, `project_path` for
