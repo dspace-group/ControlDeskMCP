@@ -57,7 +57,7 @@ Use this workflow only when developing or running a local checkout. Install a
 <https://docs.astral.sh/uv/getting-started/installation/>.
 
 > **Note:** The released executable already bundles the Python runtime and
-> all dependencies, including the MCP SDK (FastMCP). A separate Python
+> all dependencies, including the MCP Python SDK. A separate Python
 > installation is only needed for development from source.
 
 1. Clone the repository and open its root folder.
