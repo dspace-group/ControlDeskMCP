@@ -39,7 +39,6 @@ UNIT_WORD = re.compile(r"\b(ms|milliseconds?|seconds?|s)\b")
 KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
     "length": frozenset(
         {
-            "controldesk_app_start_or_attach",
             "controldesk_calibration_start",
             "controldesk_ecu_diagnostics_link_manage",
             "controldesk_ecu_diagnostics_link_setup",
@@ -48,13 +47,11 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_manage",
             "controldesk_instrument_signal_manage",
             "controldesk_platform_manage",
-            "controldesk_recorder_main_start",
             "controldesk_variable_write",
         }
     ),
     "first sentence": frozenset(
         {
-            "controldesk_app_window_manage",
             "controldesk_bus_filter_manage",
             "controldesk_bus_logger_admin_manage",
             "controldesk_bus_logger_manage",
@@ -70,15 +67,7 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_instrument_manage",
             "controldesk_layout_io_manage",
             "controldesk_layout_manage",
-            "controldesk_project_backup_manage",
-            "controldesk_project_experiment_io_manage",
-            "controldesk_project_experiment_manage",
-            "controldesk_project_manage",
-            "controldesk_project_root_manage",
             "controldesk_proposed_calibration_manage",
-            "controldesk_recorder_config_manage",
-            "controldesk_recorder_main_manage",
-            "controldesk_recorder_signal_manage",
             "controldesk_tool_window_manage",
         }
     ),

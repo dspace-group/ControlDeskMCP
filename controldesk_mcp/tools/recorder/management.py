@@ -68,21 +68,15 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_recorder_main_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts the main recorder to record sampled signals according to its configuration. "
-        "Use with_trigger=True if trigger-based start/stop "
-        "conditions are configured — recording will wait for the start trigger to fire. "
-        "Configure the recorder and output filename first. The ControlDesk UI's immediate recording "
-        "workflow can start measurement and online calibration according to platform configuration. "
-        "Whether this COM call behaves identically is unverified, so check measurement and calibration "
-        "state as well as recorder state after calling it. Call controldesk_measurement_start first "
-        "when you need explicit control over measurement timing. "
-        "Do not call if recording is already active. Repeated calls are not guaranteed safe; "
-        "query controldesk_recorder_query with action='get_state' before retrying. "
-        "The returned state is observed after starting and may be null if unavailable. "
-        "If metadata cannot be read, started remains true and warnings explain the uncertainty; do not retry blindly. "
-        "Dry-run: set dry_run=True to check recorder state without starting it. "
-        "Waiting for a trigger counts as already started. The dry-run does not verify whether "
-        "measurement or online calibration can start, or whether the recorder configuration is valid."
+        "Starts the main recorder, which records the signals in its signal list. Before calling: "
+        "configure it (controldesk_recorder_main_manage with action='configure') and add signals "
+        "(controldesk_recorder_signal_manage). with_trigger=true waits for the configured start trigger. "
+        "ControlDesk may start measurement and online calibration as well; call "
+        "controldesk_measurement_start first when you need control over measurement timing, and check "
+        "measurement, calibration and recorder state afterwards. Not idempotent: do not call while "
+        "recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' "
+        "before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true "
+        "checks the recorder state only."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -102,16 +96,12 @@ async def recorder_main_start(
     name="controldesk_recorder_main_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops the main recorder. "
-        "Call this BEFORE controldesk_measurement_stop to ensure all buffered data is written to disk. "
-        "Preconditions: recording must be active (controldesk_recorder_main_start was called). "
-        "The most recently recorded files may predate this stop; output_files is null when "
-        "attribution is unavailable. If post-stop metadata cannot be read, stopped remains true "
-        "and warnings explain the uncertainty; do not retry blindly. "
-        "Dry-run: set dry_run=True to check whether the recorder has started, "
-        "including whether it is waiting for a trigger, without stopping it. "
-        "Repeated calls are not guaranteed safe; query controldesk_recorder_query with action='get_state' "
-        "before retrying."
+        "Stops the main recorder and returns the files it wrote. Call it before "
+        "controldesk_measurement_stop so buffered data is written. output_files is null when the files "
+        "cannot be attributed to this recording; if metadata cannot be read, stopped stays true with "
+        "warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before "
+        "retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without"
+        " stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -131,14 +121,12 @@ async def recorder_main_stop(
     name="controldesk_recorder_main_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages recorder configuration and trigger (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'configure' — configure the recorder output filename, sequential naming, and "
-        "integration settings (requires base_filename; must be called before start); "
-        "'invoke_trigger' — bypass the start trigger and begin recording immediately "
-        "(recorder must be in WaitingForTrigger state). "
-        "Use controldesk_recorder_query for recorder state, controldesk_recorder_signal_manage for signal management, "
-        "and controldesk_recorder_config_manage for export/import operations."
+        "Configures the main recorder's output, or fires its start trigger by hand. Use "
+        "controldesk_recorder_query for state, controldesk_recorder_signal_manage for signals and "
+        "controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' —"
+        " output file name, sequential naming and integration settings (requires base_filename; before "
+        "starting); 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder "
+        "must be in WaitingForTrigger)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -186,9 +174,9 @@ async def recorder_main_manage(
     name="controldesk_recorder_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for main recorder state. "
-        "'get_state' — get current recorder state (Idling/WaitingForTrigger/Running) "
-        "and files from the most recent recording, not the configured output filename."
+        "Reads the main recorder state; changes nothing. 'get_state' returns Idling, WaitingForTrigger or"
+        " Running, and the files of the most recent recording (not the configured output file name). To "
+        "start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -206,15 +194,10 @@ async def recorder_query(params: RecorderQueryInput) -> RecorderMainGetStateResu
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages the recorder signal list. "
-        "Set 'action' to specify what to do: "
-        "'add_signal' — add a signal to the recorder signal list "
-        "(requires connection_path; recording must NOT be active); "
-        "'remove_signal' — remove a signal from the recorder signal list "
-        "(requires connection_path; recording must NOT be active); "
-        "'list_signals' — list all signals assigned to the recorder "
-        "(paginated; use offset/limit). "
-        "Use controldesk_recorder_main_manage with action='configure' to configure the recorder."
+        "Adds, removes or lists the signals the main recorder records. Actions: 'add_signal' (requires "
+        "connection_path); 'remove_signal' (requires connection_path); 'list_signals' — paginated. Adding"
+        " and removing need the recorder stopped (controldesk_recorder_query with action='get_state'). To"
+        " configure output, use controldesk_recorder_main_manage with action='configure'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -266,14 +249,10 @@ async def recorder_signal_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages recorder configuration file export and import. "
-        "Set 'action' to specify what to do: "
-        "'export' — export the recorder configuration (signal list, settings) to a file "
-        "(requires full_path; recorder must NOT be recording); "
-        "'import_signals' — import signal definitions from a previously exported configuration "
-        "file, replacing the current signal list "
-        "(requires full_path; recorder must NOT be recording). "
-        "Use controldesk_recorder_main_manage with action='configure' to configure the recorder for recording."
+        "Exports the recorder configuration to a file, or imports signals from such a file. Actions: "
+        "'export' — signal list and settings (requires full_path); 'import_signals' — replace the current"
+        " signal list with the one in the file (requires full_path). Both need the recorder stopped. To "
+        "set output options, use controldesk_recorder_main_manage with action='configure'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
