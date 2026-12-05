@@ -42,7 +42,8 @@ dev = [
 # python -m benchmark: context cost of tools/list. Token counts use GPT-2 BPE if
 # 'transformers' and a cached GPT-2 model are present, otherwise characters / 4.
 benchmark = ["click>=8.1", "tabulate>=0.9"]
-# Windows-only: install before running scripts/build/build-exe.ps1
+# Windows-only: build the executable with
+#   uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe
 packaging = [
     "pyinstaller>=6.0",
     "pywin32>=306; sys_platform == 'win32'",
