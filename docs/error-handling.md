@@ -14,19 +14,17 @@ flowchart TD
     A["MCP Tool Call<br/>(LLM Agent)"]
     L1["Layer 1 - Input Validation<br/>Pydantic schemas<br/>→ Error: INPUT_VALIDATION"]
     L2["Layer 2 - Precondition Guard<br/>Domain-state checks<br/>→ Error: PRECONDITION"]
-    L3["Layer 3 - Circuit Breaker<br/>Failure count tracking<br/>→ Error: CIRCUIT_OPEN"]
-    L4["Layer 4 - COM Guard 🔴<br/>STA executor + timeout<br/>HRESULT classifier<br/>→ CdError subclass"]
-    L5["Layer 5 - Error Envelope Builder<br/>CdError → ErrorEnvelope<br/>→ CallToolResult"]
+    L3["Layer 3 - COM Dispatch 🔴<br/>STA thread + timeout<br/>HRESULT classifier<br/>→ CdError subclass"]
+    L4["Layer 4 - Error Envelope Builder<br/>CdError → ErrorEnvelope<br/>→ CallToolResult"]
     B["MCP Response<br/>(isError: true +<br/>structured JSON)"]
 
     A --> L1
     L1 --> L2
     L2 --> L3
     L3 --> L4
-    L4 --> L5
-    L5 --> B
+    L4 --> B
 
-    style L4 fill:#ff6b6b
+    style L3 fill:#ff6b6b
     style A fill:#e8f4f8
     style B fill:#e8f4f8
 ```
@@ -43,10 +41,7 @@ flowchart TD
     PG{"[2] Check preconditions<br/>PreconditionGuard.check()"}
     PG_FAIL["❌ Fail<br/>return ErrorEnvelope<br/>PRECONDITION"]
 
-    CB{"[3] Circuit allowed?<br/>CircuitBreaker.call_allowed()"}
-    CB_FAIL["❌ Open<br/>return ErrorEnvelope<br/>CIRCUIT_OPEN"]
-
-    STA["[4] COM Guard<br/>STAExecutor.run<br/>com_call with timeout"]
+    STA["[3] COM dispatch<br/>com_bridge.dispatch<br/>STA thread with timeout"]
 
     ERR{"Error type?"}
     TIMEOUT["⏱️ TimeoutError<br/>→ CdTimeoutError"]
@@ -56,15 +51,13 @@ flowchart TD
     OTHER_ERR["Other HRESULT<br/>→ CdOperationError"]
     SUCCESS["✅ Success<br/>return result"]
 
-    ENV["[5] Envelope Builder<br/>CdError → ErrorEnvelope<br/>CallToolResult"]
+    ENV["[4] Envelope Builder<br/>CdError → ErrorEnvelope<br/>CallToolResult"]
 
     TH --> V
     V -->|fail| V_FAIL
     V -->|ok| PG
     PG -->|fail| PG_FAIL
-    PG -->|ok| CB
-    CB -->|open| CB_FAIL
-    CB -->|closed| STA
+    PG -->|ok| STA
     STA --> ERR
     ERR -->|timeout| TIMEOUT
     ERR -->|com_error| COM_ERR
@@ -80,7 +73,6 @@ flowchart TD
 
     V_FAIL --> END["MCP Error Response"]
     PG_FAIL --> END
-    CB_FAIL --> END
     ENV --> END
 ```
 
@@ -132,51 +124,19 @@ snapshots, not locks, and coverage is not yet complete.
 
 ---
 
-### Layer 3 — Circuit Breaker
+### Layer 3 — COM Dispatch
 
-**What:** Per-interface failure counter with three states. Prevents cascading COM calls to a broken ControlDesk instance.
-
-**Why:**
-- COM calls to a frozen ControlDesk still block the STA thread for the full timeout before failing. A circuit breaker makes subsequent calls fail instantly.
-- Per-interface scope — one broken interface does not affect others.
-- Enables graceful degradation during ControlDesk instability.
-
-**States:**
-
-```
-CLOSED    --[N failures in window]--> OPEN
-OPEN      --[cool-down expires]-----> HALF-OPEN
-HALF-OPEN --[probe succeeds]---------> CLOSED
-HALF-OPEN --[probe fails]-----------> OPEN
-```
-
-**Configuration (per interface):**
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `failure_threshold` | 3 | Consecutive failures to open the circuit |
-| `window_seconds` | 60 | Rolling window for counting failures |
-| `cooldown_seconds` | 30 | Time in OPEN state before probing |
-
-**Interfaces covered:** `controldesk_app_start_or_attach`, `controldesk_platform_connect`, `experiment_load_and_activate`.
-All other interfaces rely on COM Guard retry only.
-
-**Error code produced:** `CIRCUIT_OPEN`  
-**Recovery hint:** `"Wait 30 s and retry, or call controldesk_app_start_or_attach to reset the connection."`
-
----
-
-### Layer 4 — COM Guard
-
-**What:** Async context manager wrapping every COM call. Owns four responsibilities: STA thread dispatch, timeout enforcement, HRESULT classification, and `ILoLog` correlation write.
+**What:** `com_bridge.dispatch()` runs every COM call on the single STA thread
+with a timeout, and `error_handling/hresult.py` classifies COM errors. It does
+not retry: COM calls are not safe to repeat in general.
 
 **Why:**
 - ControlDesk COM objects are **STA-bound** — they must be called from the thread that created them. `asyncio` runs on a different thread; without an STA executor every COM call raises `RPC_E_WRONGTHREAD` (`0x8001010E`).
 - ControlDesk can open a modal dialog during any COM call and block the thread indefinitely. Without a timeout, the MCP tool call hangs forever with no error.
-- HRESULT values alone are ambiguous — `FACILITY_ITF` codes are per-interface. The guard adds interface name, method name, and `IErrorInfo` description.
+- HRESULT values alone are ambiguous — `FACILITY_ITF` codes are per-interface. The classifier adds the `IErrorInfo` description.
 - Writing to `Application.Log` via `ILoLog` creates a cross-system audit trail linked by `correlation_id`.
 
-#### 4.1 STA Threading
+#### 3.1 STA Threading
 
 ControlDesk's COM automation (`IDispatch`) runs on an **STA (Single-Threaded Apartment)** — meaning the COM object must be called from the exact OS thread that created it. The `asyncio` event loop runs on a different thread.
 
@@ -196,7 +156,7 @@ result = await asyncio.get_event_loop().run_in_executor(sta_executor, com_call)
 
 **If skipped:** `RPC_E_WRONGTHREAD` (`0x8001010E`) — appears as a misleading "wrong thread" error with no obvious cause.
 
-#### 4.2 Timeout and UI Blocking
+#### 3.2 Timeout and UI Blocking
 
 **Root cause (documented in ControlDeskMCD3Automation.pdf §8.5):**
 > *"ControlDesk's error messages are not transported to the automation system. The automation sequence is paused until the error message is confirmed by the user."*
@@ -218,7 +178,7 @@ explicit approval.
 - `RPC_E_CALL_REJECTED` (`0x80010001`) — STA message pump is busy (dialog open).
 - `asyncio.TimeoutError` on an otherwise healthy connection.
 
-#### 4.3 HRESULT Classification
+#### 3.3 HRESULT Classification
 
 **Key rule:** `DISP_E_EXCEPTION` (`0x80020009`) is the HRESULT ControlDesk uses for virtually all internal errors. The actual error text is in `IErrorInfo.Description` — `e.args[2][2]` — not the HRESULT code.
 
@@ -241,29 +201,15 @@ def _classify(e: pywintypes.com_error, iface, method, corr_id) -> CdError:
     return CdOperationError(desc, hresult=hr, ...)
 ```
 
-#### 4.4 Retry Logic
+#### 3.4 Retryable errors
 
-Applied for `retryable=True` errors only. Exponential backoff with jitter.
-
-```
-Attempt 1 -> fail (retryable)
-Wait: 500 ms +/- 200 ms jitter  ->  Attempt 2
-Wait: 1000 ms +/- 200 ms jitter ->  Attempt 3
-                                 ->  Raise final CdError
-```
-
-| Parameter | Value |
-|-----------|-------|
-| `max_attempts` | 3 |
-| `base_delay_ms` | 500 |
-| `jitter_ms` | +/- 200 |
-
+The server never retries a call itself; `retryable` tells the client.
 `retryable` means: repeating the same call unchanged, after a short wait, may
 succeed. Errors that need something to change first are not retryable: a lost
 connection (call `controldesk_app_start_or_attach`), a modal dialog (a person
 must close it), or invalid input.
 
-**Retryable errors:** `CdCircuitOpenError` (wait), `COM_SERVER_FAULT`,
+**Retryable errors:** `COM_SERVER_FAULT`,
 `BRIDGE_OUT_OF_MEMORY`.
 
 **Non-retryable:** `CdConnectionError`, `CdBlockedByUiError`, `CdTimeoutError`
@@ -271,7 +217,7 @@ by default, `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
 
 ---
 
-### Layer 5 — Error Envelope Builder
+### Layer 4 — Error Envelope Builder
 
 **What:** Converts a `CdError` into a Pydantic `ErrorEnvelope`. The MCP server registration adapter translates a returned envelope into the SDK's `ToolError`, which produces `isError: true` and JSON-serialized envelope text in the tool result.
 
@@ -341,7 +287,6 @@ CdError                          # base: retryable=False
 +-- CdPreconditionError          # retryable=False -- domain state not ready
 +-- CdOperationError             # retryable=False -- DISP_E_EXCEPTION / E_FAIL
 +-- CdVersionError               # retryable=False -- explicit release mismatch
-+-- CdCircuitOpenError           # retryable=True  -- circuit breaker OPEN
 ```
 
 The `retryable=True` defaults above apply as mapped. State-changing tools
@@ -378,7 +323,6 @@ numbers, and `null` for nullable fields remain valid. Integral floats such as
 | `CD_CALIBRATION_NOT_STARTED` | `PRECONDITION` | — | No | Call `controldesk_calibration_start` |
 | `DEVICE_NOT_ONLINE` | `PRECONDITION` | Any, with IErrorInfo "must be in online mode" | No | Start measurement (signals) or online calibration (parameters), then retry |
 | `CD_WRONG_BITNESS` | `PRECONDITION` | — | No | Use 64-bit Python |
-| `CIRCUIT_OPEN` | `CIRCUIT` | — | Yes | Wait cool-down; call `controldesk_app_start_or_attach` |
 | `COM_TIMEOUT` | `TIMEOUT` | — | No | The operation may still be running or may have changed state; inspect state before retrying |
 | `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | Yes | Dismiss the dialog and verify operation state before retrying |
 | `COM_DISCONNECTED` | `CONNECTION` | `0x80010108` | Yes | Call `controldesk_app_start_or_attach` |
@@ -455,10 +399,7 @@ or `action`. An unreadable type falls through to the COM call.
     OK  Platform is connected
     OK  Measurement not already running
 
-[3] Circuit Breaker
-    OK  IXaMeasurementConfiguration -> CLOSED (no recent failures)
-
-[4] COM Guard
+[3] COM Dispatch
     -> run_in_executor(sta_thread, app.MeasurementDataManagement.Start)
     -> asyncio.timeout(8.0 s)
     X   8 seconds elapse -- ControlDesk had an error dialog open
@@ -470,7 +411,7 @@ or `action`. An unreadable type falls through to the COM call.
        )
     -> writes ILoLog entry with correlation_id="f3a1b2c4-..."
 
-[5] Envelope Builder
+[4] Envelope Builder
     -> ErrorEnvelope(
            error_code="COM_TIMEOUT",
            category="TIMEOUT",
@@ -495,4 +436,4 @@ or `action`. An unreadable type falls through to the COM call.
 
 ---
 
-*See also: [architecture.md](architecture.md) for the five-layer server architecture and COM bridge internals.*
+*See also: [architecture.md](architecture.md) for the server architecture and COM bridge internals.*

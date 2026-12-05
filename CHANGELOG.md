@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- The unused COM guard (`guarded_dispatch`, `com_guard`) and circuit
+  breaker, with the `CIRCUIT_OPEN` error and `CIRCUIT` category that only
+  they could produce. No tool call went through them; the docs described
+  them as active.
 - `COM_RECONNECT_ATTEMPTS`, which changed nothing, and its entry in
   `controldesk://server/info`. An existing value is ignored. After
   ControlDesk closes, `controldesk_app_start_or_attach` connects again.

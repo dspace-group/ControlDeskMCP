@@ -32,7 +32,6 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
     category: Literal[
         "CONNECTION",
         "UI_BLOCKING",
-        "CIRCUIT",
         "PRECONDITION",
         "OPERATION",
         "VERSION_MISMATCH",

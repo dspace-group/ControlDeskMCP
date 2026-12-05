@@ -179,24 +179,3 @@ class BridgePreconditionError(BridgeError):
             recovery_hint=recovery_hint,
             hresult=hresult,
         )
-
-
-class BridgeCircuitOpenError(BridgeError):
-    """Circuit breaker is OPEN — the operation has exceeded the failure threshold."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        error_code: str = "CIRCUIT_OPEN",
-        retryable: bool = True,
-        recovery_hint: str = ("Wait 30 s and retry, or call controldesk_app_start_or_attach to reset the connection."),
-        hresult: int | None = None,
-    ) -> None:
-        super().__init__(
-            message,
-            error_code=error_code,
-            retryable=retryable,
-            recovery_hint=recovery_hint,
-            hresult=hresult,
-        )

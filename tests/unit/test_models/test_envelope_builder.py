@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 from controldesk_mcp.com_bridge.errors import (
-    BridgeCircuitOpenError,
     BridgeConnectionError,
     BridgeOperationError,
     BridgePreconditionError,
@@ -32,10 +31,6 @@ class TestBuildEnvelope:
     def test_blocked_by_ui_maps_to_ui_blocking_category(self) -> None:
         envelope = build_envelope(BridgeUiBlockedError("dialog"))
         assert envelope.category == "UI_BLOCKING"
-
-    def test_circuit_open_maps_to_circuit_category(self) -> None:
-        envelope = build_envelope(BridgeCircuitOpenError("open"))
-        assert envelope.category == "CIRCUIT"
 
     def test_precondition_maps_to_precondition_category(self) -> None:
         envelope = build_envelope(BridgePreconditionError("no experiment"))

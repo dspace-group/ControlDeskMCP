@@ -78,13 +78,11 @@ root/
 │   └── com_bridge/                    ✅ The sealed COM layer — all win32com lives here
 │       ├── __init__.py                ✅ Public API: dispatch(), shutdown()
 │       ├── sta_thread.py              ✅ STA thread + asyncio.Queue gateway (THE chokepoint)
-│       ├── connection.py              ✅ COM connection lifecycle: connect, reconnect, health
+│       ├── connection.py              ✅ COM connection lifecycle: connect, health, lost connection
 │       ├── detector.py                ✅ ControlDesk version/process detection
 │       ├── errors.py                  ✅ CdError subclass definitions
 │       ├── error_handling/            ✅ Error pipeline components
 │       │   ├── hresult.py             ✅ pywintypes.com_error → typed CdError subclass
-│       │   ├── guard.py               ✅ COM Guard: STA executor, timeout, retry
-│       │   ├── circuit_breaker.py     ✅ Per-interface circuit breaker (CLOSED/OPEN/HALF-OPEN)
 │       │   └── preconditions.py       ✅ Domain-state precondition checks
 │       └── domains/                   ✅ Per-domain COM wrappers (synchronous, STA-thread only)
 │           ├── __init__.py            ✅
@@ -397,13 +395,11 @@ The COM bridge is the **single gatekeeper**: one dedicated STA thread owns all C
 controldesk_mcp/com_bridge/
 ├── __init__.py             ← Public API: dispatch(), shutdown()
 ├── sta_thread.py           ← STA thread + asyncio.Queue gateway
-├── connection.py           ← COM lifecycle: connect, reconnect, health
+├── connection.py           ← COM lifecycle: connect, health, lost connection
 ├── detector.py             ← ControlDesk version/process detection
 ├── errors.py               ← CdError subclass definitions
 ├── error_handling/
 │   ├── hresult.py          ← pywintypes.com_error → typed CdError subclass
-│   ├── guard.py            ← COM Guard: STA executor, timeout, retry
-│   ├── circuit_breaker.py  ← Per-interface circuit breaker
 │   └── preconditions.py    ← Domain-state precondition checks
 └── domains/                ← Per-domain COM wrappers (11 files)
     ├── application_com.py, bus_logging_com.py, bus_monitor_com.py,
@@ -625,8 +621,6 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 | `controldesk_mcp/com_bridge/connection.py`                     | `COMConnection` class — holds root COM object; marked lost on `RPC_E_DISCONNECTED` and similar          |
 | `controldesk_mcp/com_bridge/errors.py`                         | `CdError` subclass definitions with `retryable` and `recovery_hint`                                         |
 | `controldesk_mcp/com_bridge/error_handling/hresult.py`         | `pywintypes.com_error` → typed `CdError` subclass                                                           |
-| `controldesk_mcp/com_bridge/error_handling/guard.py`           | COM Guard: STA executor, `asyncio.timeout`, retry                                                           |
-| `controldesk_mcp/com_bridge/error_handling/circuit_breaker.py` | Per-interface CLOSED/OPEN/HALF-OPEN circuit breaker                                                         |
 | `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version/process detection on the local machine                                                  |
 | `controldesk_mcp/server/observability.py`                      | Invocation records (keyed input hash, outcome, duration), W3C trace continuation, and the `mcp.server.operation.duration` metric (no-op unless the host installs an OpenTelemetry SDK meter provider) |
 | `controldesk_mcp/server/replay.py`                             | `replay_calls`: replays recorded tool calls in-process; only `readOnlyHint` tools or `dry_run=true` calls execute, all others are reported as skipped |

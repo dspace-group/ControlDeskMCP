@@ -24,7 +24,6 @@ Usage::
 from __future__ import annotations
 
 from controldesk_mcp.com_bridge.errors import (
-    BridgeCircuitOpenError,
     BridgeConnectionError,
     BridgeError,
     BridgeOperationError,
@@ -39,7 +38,6 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 _CATEGORY_MAP: dict[type[BridgeError], str] = {
     BridgeConnectionError: "CONNECTION",
     BridgeUiBlockedError: "UI_BLOCKING",
-    BridgeCircuitOpenError: "CIRCUIT",
     BridgePreconditionError: "PRECONDITION",
     BridgeTimeoutError: "TIMEOUT",
     BridgeVersionError: "VERSION_MISMATCH",
