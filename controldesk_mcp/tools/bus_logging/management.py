@@ -84,13 +84,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_bus_logger_create",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Creates a new bus logger on a specified physical bus access. "
-        + "The logger will capture all bus frames (CAN messages, LIN frames, "
-        + "FlexRay frames, or Ethernet packets) on that channel. "
-        + "After creation, configure the logger via controldesk_bus_logger_configure before starting. "
-        + "Logger names must be unique within a physical bus access. "
-        + "Dry-run: set dry_run=True to preview the create — the tool checks whether a "
-        + "logger with that name already exists without creating anything."
+        "Creates a bus logger on one physical bus access; it records every frame on that channel (CAN, "
+        "LIN, FlexRay or Ethernet) to a file. Next, set its file and options with "
+        "controldesk_bus_logger_configure, then start it with controldesk_bus_logger_manage. Names must "
+        "be unique per bus access. dry_run=true checks whether the name is taken without creating."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -110,14 +107,10 @@ async def bus_logger_create(
     name="controldesk_bus_logger_configure",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Configures all logger settings including output file path, logging duration, "
-        + "format options, and file rolling behavior. "
-        + "Must be called BEFORE controldesk_bus_logger_manage with action='start'. "
-        + "The logger will write frames to the specified output file "
-        + "in either ASC (ASCII) or BLF (Binary Log Format). "
-        + "Configuration options include file path and overwrite, duration, "
-        + "format options (time axis, bus statistics, continuous ring logging), "
-        + "and file rolling (automatic rollover by time or size)."
+        "Sets a bus logger's output: file path and overwrite, ASC or BLF format, duration, time axis, bus"
+        " statistics, ring logging and file rolling by time or size. Call it before "
+        "controldesk_bus_logger_manage with action='start'. Create the logger first with "
+        "controldesk_bus_logger_create."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -135,14 +128,10 @@ async def bus_logger_configure(
     name="controldesk_bus_logger_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages bus logger lifecycle operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'start' — activate and start logging (requires logger_name). "
-        "Do not call 'start' if the logger is already running. Repeated calls are not "
-        "guaranteed safe; query controldesk_bus_logger_query with action='get_state' before retrying. "
-        "'stop' — stop logging and deactivate, flushing buffered frames to disk (requires logger_name). "
-        "Use controldesk_bus_logger_query to query state or list loggers and controldesk_bus_logger_admin_manage "
-        "for admin operations (remove, clear_all, set_activated, rename)."
+        "Starts or stops a bus logger (requires logger_name). Actions: 'start' — activate and start "
+        "logging; 'stop' — stop, deactivate and flush buffered frames to disk. Not idempotent: do not "
+        "start a running logger; check controldesk_bus_logger_query with action='get_state' before "
+        "retrying. To remove, rename or change activation, use controldesk_bus_logger_admin_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -201,10 +190,9 @@ async def bus_logger_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus loggers. "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current state (Running/Stopped) and activation status (requires logger_name); "
-        "'list' — enumerate all loggers on a physical bus access with pagination. "
+        "Reads bus loggers; changes nothing. Actions: 'get_state' — Running or Stopped and whether it is "
+        "activated (requires logger_name); 'list' — loggers on a physical bus access, paginated. To start"
+        " or stop, use controldesk_bus_logger_manage."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -252,14 +240,11 @@ async def bus_logger_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages bus logger administrative operations. "
-        "Set 'action' to specify what to do: "
-        "'remove' — remove a specific logger (requires logger_name; stop first to avoid data loss); "
-        "'clear_all' — remove all loggers from a physical bus access (requires confirm=True; destructive); "
-        "'set_activated' — set or clear the Activated flag independently "
-        "(requires logger_name and activated); "
-        "'rename' — rename an existing logger (requires logger_name and new_name). "
-        "Use controldesk_bus_logger_manage for lifecycle operations (start, stop, get_state, list)."
+        "Removes, renames or changes the activation of bus loggers. To start or stop one, use "
+        "controldesk_bus_logger_manage. Actions: 'remove' (requires logger_name; stop it first to keep "
+        "its data); 'clear_all' — remove every logger on a physical bus access (requires confirm=true; "
+        "destructive); 'set_activated' — set or clear the Activated flag (requires logger_name, "
+        "activated); 'rename' (requires logger_name, new_name)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -358,11 +343,9 @@ async def bus_logger_admin_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Creates a new message filter on a specified physical bus access. "
-        + "Filters selectively pass or block frames "
-        + "based on message ID, mask, and direction rules. "
-        + "After creation, configure the filter via controldesk_bus_filter_configure before starting. "
-        + "Filter names must be unique within a physical bus access."
+        "Creates a message filter on one physical bus access; filters pass or block frames by message ID,"
+        " mask and direction. Next, set its rules with controldesk_bus_filter_configure, then start it "
+        "with controldesk_bus_filter_manage. Names must be unique per bus access."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),
@@ -379,10 +362,9 @@ async def bus_filter_create(params: BusFilterCreateInput) -> BusFilterCreateResu
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Configures filter rules including the filter direction (pass or block) "
-        + "and the message ID/mask criteria. "
-        + "Filters can include or exclude specific message IDs or ID ranges "
-        + "based on an acceptance mask."
+        "Sets a bus filter's rules: direction (pass or block) and the message IDs or ID ranges, matched "
+        "with an acceptance mask. Create the filter first with controldesk_bus_filter_create; start it "
+        "with controldesk_bus_filter_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),
@@ -401,14 +383,11 @@ async def bus_filter_configure(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages bus filter lifecycle operations. "
-        "Set 'action' to specify what to do: "
-        "'start' — activate and start filtering (requires filter_name); "
-        "'stop' — stop filtering and deactivate, restoring unfiltered traffic (requires filter_name); "
-        "'list' — enumerate all filters on a physical bus access with pagination; "
-        "'remove' — remove a specific filter permanently (requires filter_name). "
-        "Use controldesk_bus_filter_create to create a new filter and controldesk_bus_filter_configure to set "
-        "its rules."
+        "Starts, stops, lists or removes bus filters. Actions: 'start' — activate filtering (requires "
+        "filter_name); 'stop' — deactivate, so traffic is unfiltered again (requires filter_name); 'list'"
+        " — filters on a physical bus access, paginated; 'remove' — delete a filter (requires "
+        "filter_name). Create with controldesk_bus_filter_create and set rules with "
+        "controldesk_bus_filter_configure."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.FILTER_MANAGEMENT),

@@ -65,12 +65,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_bus_replay_create",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Creates a new bus replay on a specified physical bus access. "
-        + "The replay will transmit previously recorded bus frames (from a log file) onto the bus. "
-        + "After creation, configure the replay via controldesk_bus_replay_configure before starting. "
-        + "Replay names must be unique within a physical bus access. "
-        + "Dry-run: set dry_run=True to preview the create — the tool checks whether a "
-        + "replay with that name already exists without creating anything."
+        "Creates a bus replay on one physical bus access; it transmits frames from a recorded log file "
+        "onto the bus. Next, set the file and mode with controldesk_bus_replay_configure, then start it "
+        "with controldesk_bus_replay_manage. Names must be unique per bus access. dry_run=true checks "
+        "whether the name is taken without creating."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -90,11 +88,10 @@ async def bus_replay_create(
     name="controldesk_bus_replay_configure",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Configures all replay settings including source log file path, replay mode "
-        + "(Infinite/NumberOfPasses/Duration), and mode-specific parameters. "
-        + "Must be called BEFORE controldesk_bus_replay_manage with action='start'. "
-        + "The replay will read frames from the specified log file (ASC or BLF format) "
-        + "and transmit them onto the bus according to the selected mode."
+        "Sets a bus replay's source log file (ASC or BLF) and mode: Infinite, NumberOfPasses or Duration,"
+        " with the mode's parameters. Call it before controldesk_bus_replay_manage with action='start'; "
+        "the replay then transmits the file's frames onto the bus. Create it first with "
+        "controldesk_bus_replay_create."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -112,14 +109,11 @@ async def bus_replay_configure(
     name="controldesk_bus_replay_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages bus replay lifecycle operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'start' — activate and start replay (requires replay_name). "
-        "Do not call 'start' if the replay is already running. Repeated calls are not "
-        "guaranteed safe; query controldesk_bus_replay_query with action='get_state' before retrying. "
-        "'stop' — stop and deactivate replay, ceasing frame transmission (requires replay_name). "
-        "Use controldesk_bus_replay_query to query state or list replays and controldesk_bus_replay_admin_manage "
-        "for admin operations (remove, clear_all, set_activated, rename)."
+        "Starts or stops a bus replay, which transmits frames onto the bus (requires replay_name). "
+        "Actions: 'start' — activate and start transmitting; 'stop' — stop transmitting and deactivate. "
+        "Not idempotent: do not start a running replay; check controldesk_bus_replay_query with "
+        "action='get_state' before retrying. To remove, rename or change activation, use "
+        "controldesk_bus_replay_admin_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -172,10 +166,9 @@ async def bus_replay_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus replays. "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current state (Running/Stopped) and activation status (requires replay_name); "
-        "'list' — enumerate all replays on a physical bus access with pagination. "
+        "Reads bus replays; changes nothing. Actions: 'get_state' — Running or Stopped and whether it is "
+        "activated (requires replay_name); 'list' — replays on a physical bus access, paginated. To start"
+        " or stop, use controldesk_bus_replay_manage."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -228,13 +221,11 @@ async def bus_replay_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Performs administrative operations on bus replays. "
-        "Set 'action' to specify what to do: "
-        "'remove' — remove a specific replay (requires replay_name; stop first); "
-        "'clear_all' — remove all replays from a physical bus access (requires confirm=True; ⚠️ destructive); "
-        "'set_activated' — set or clear the Activated flag independently (requires replay_name and activated); "
-        "'rename' — rename an existing replay (requires replay_name and new_name). "
-        "For lifecycle operations (start, stop, get_state, list) use controldesk_bus_replay_manage."
+        "Removes, renames or changes the activation of bus replays. To start or stop one, use "
+        "controldesk_bus_replay_manage. Actions: 'remove' (requires replay_name; stop it first); "
+        "'clear_all' — remove every replay on a physical bus access (requires confirm=true; destructive);"
+        " 'set_activated' — set or clear the Activated flag (requires replay_name, activated); 'rename' "
+        "(requires replay_name, new_name)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),

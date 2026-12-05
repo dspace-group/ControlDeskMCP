@@ -78,21 +78,15 @@ from controldesk_mcp.services import ecu_diagnostics_service
     name="controldesk_ecu_diagnostics_setup",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Configures the ODX diagnostic database for a Diagnostic2 platform. "
-        "Set 'action' to specify what to do: "
-        "'add_odx_directory' — add all ODX files from a directory to "
-        "ActiveDiagnosticsDatabase (requires platform_name, directory_path; "
-        "optional db_name, optimize). Attempts to suppress blocking UI dialogs "
-        "by temporarily setting GeneralSettings.DisplayStatusInformation=False and "
-        "restoring its original value afterward; restore failures are reported. "
-        "The database name and optimization setting may also be updated. The number of files added is "
-        "not reported by ControlDesk; files_added is null and database_file_count is the observed total. "
-        "If import fails after it starts, "
-        "inspect the database and platform setting before retrying. "
-        "'list_odx_files' — list recorded source paths of database files (requires platform_name); "
-        "source paths may no longer exist. "
-        "Prerequisite: controldesk_platform_manage with action='add', platform_type='Diagnostic2' must have "
-        "been called first to create the platform."
+        "Loads an ODX diagnostic database into a Diagnostic2 platform from a directory, or lists its "
+        "files. Before calling: the platform exists (controldesk_platform_manage with action='add', "
+        "platform_type='Diagnostic2'). Actions: 'add_odx_directory' — add every ODX file in a directory "
+        "(requires platform_name, directory_path; db_name and optimize optional; may also update the "
+        "database name and optimization); 'list_odx_files' — recorded source paths, which may no longer "
+        "exist (requires platform_name). To suppress blocking dialogs it sets "
+        "DisplayStatusInformation=False for the import and restores it. files_added is null; "
+        "database_file_count is the observed total. If an import fails after starting, inspect the "
+        "database before retrying. Next: controldesk_ecu_diagnostics_link_setup."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
@@ -129,28 +123,15 @@ async def ecu_diagnostics_setup(
     name="controldesk_ecu_diagnostics_link_setup",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages vehicle selection, logical-link setup, and interface configuration "
-        "for a Diagnostic2 platform. "
-        "Set 'action' to specify what to do: "
-        "'list_vehicles' — enumerate all vehicles from VehicleSelection.Vehicles "
-        "(requires platform_name); "
-        "'select_vehicle' — select a vehicle by short name (requires platform_name, "
-        "vehicle_name); "
-        "'list_logical_links' — enumerate all logical links (requires platform_name); "
-        "'select_logical_link' — select a logical link by short name (requires "
-        "platform_name, link_name); "
-        "'configure_logical_link' — set protocol and physical connection on a link "
-        "(requires platform_name, link_name, protocol, physical_connection); "
-        "'list_interfaces' — list available vendors and interfaces for a link "
-        "(requires platform_name, link_name); "
-        "'select_interface' — select vendor/interface/channel (requires platform_name, "
-        "link_name, vendor_name, interface_name; optional channel_index). "
-        "Vehicle and link listings fail if a selection state cannot be determined. "
-        "Selecting or configuring a logical link requires the diagnostic platform to be disconnected. "
-        "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
-        "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
-        "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
-        "Prerequisite: an ODX database must be loaded via controldesk_ecu_diagnostics_setup first."
+        "Runs the whole diagnostics setup after the ODX database is loaded: vehicle, logical link, "
+        "protocol and interface, in one tool. For only the vehicle or only the link, "
+        "controldesk_ecu_diagnostics_vehicle_manage and controldesk_ecu_diagnostics_link_manage do the "
+        "same with fewer actions. All actions require platform_name: 'list_vehicles'; 'select_vehicle' "
+        "(vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); "
+        "'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); "
+        "'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; "
+        "channel_index optional). Selecting or configuring a link needs the platform disconnected. A "
+        "failed selection may still have changed state; inspect ControlDesk before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
@@ -277,13 +258,11 @@ async def ecu_diagnostics_link_setup(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages individual ODX database file operations. "
-        "Set 'action' to specify what to do: "
-        "'add_file' — add a single ODX file to ActiveDiagnosticsDatabase "
-        "(requires platform_name, file_path); "
-        "'list_files' — list recorded source paths of database files (requires platform_name); "
-        "source paths may no longer exist. "
-        "DIAG_ODX_FILE_OUTCOME_UNKNOWN means the database may have changed; inspect it before retrying. "
+        "Adds one ODX file to a Diagnostic2 platform's database, or lists the database files. To add a "
+        "whole directory, use controldesk_ecu_diagnostics_setup. Actions: 'add_file' (requires "
+        "platform_name, file_path); 'list_files' — recorded source paths, which may no longer exist "
+        "(requires platform_name). DIAG_ODX_FILE_OUTCOME_UNKNOWN means the database may have changed; "
+        "inspect it before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
@@ -320,15 +299,11 @@ async def ecu_diagnostics_db_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages vehicle selection on a Diagnostic2 platform. "
-        "Set 'action' to specify what to do: "
-        "'list_vehicles' — enumerate all vehicles from VehicleSelection.Vehicles "
-        "(requires platform_name); "
-        "'select_vehicle' — select a vehicle by short name (requires platform_name, "
-        "vehicle_name). "
-        "Vehicle listing fails if a selection state cannot be determined. "
-        "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN means selection or database state may have changed; "
-        "inspect ControlDesk before retrying. "
+        "Lists the vehicles of a Diagnostic2 platform's ODX database or selects one (requires "
+        "platform_name). Actions: 'list_vehicles'; 'select_vehicle' (requires vehicle_name, a short name "
+        "from the list). Listing fails if the current selection cannot be read. "
+        "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN means the selection or database may have changed; inspect"
+        " ControlDesk before retrying. Next: controldesk_ecu_diagnostics_link_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.VEHICLE_MANAGEMENT),
@@ -365,20 +340,14 @@ async def ecu_diagnostics_vehicle_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages logical-link selection and interface configuration on a Diagnostic2 platform. "
-        "Set 'action' to specify what to do: "
-        "'list_links' — enumerate all logical links (requires platform_name); "
-        "'select_link' — select a logical link by short name (requires platform_name, link_name); "
-        "'configure_link' — set protocol and physical connection (requires platform_name, "
-        "link_name, protocol, physical_connection); "
-        "'list_interfaces' — list vendors and interfaces for a link (requires platform_name, link_name); "
-        "'select_interface' — select vendor/interface/channel (requires platform_name, "
-        "link_name, vendor_name, interface_name; optional channel_index). "
-        "Link listing fails if a selection state cannot be determined. "
-        "Selecting or configuring a logical link requires the diagnostic platform to be disconnected. "
-        "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
-        "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
-        "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
+        "Lists, selects and configures the logical links of a Diagnostic2 platform and chooses their "
+        "interface (requires platform_name). Actions: 'list_links'; 'select_link' (link_name); "
+        "'configure_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet, not LIN, "
+        "FlexRay or DoIP); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, "
+        "interface_name; channel_index optional; sets "
+        "CreateVariableDescriptionForSelectedLogicalLinks=False). Selecting or configuring a link needs "
+        "the platform disconnected. A failed selection may still have changed state; inspect ControlDesk "
+        "before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),

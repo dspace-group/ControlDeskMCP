@@ -71,14 +71,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_bus_monitor_create",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Creates a new bus monitor on a specified physical bus access. "
-        + "The monitor will capture and display all bus frames (CAN messages, LIN frames, "
-        + "FlexRay frames, or Ethernet packets) on that channel in real-time "
-        + "within the BusNavigator instrument. "
-        + "After creation, configure the monitor via controldesk_bus_monitor_configure before starting. "
-        + "Monitor names must be unique within a physical bus access. "
-        + "Dry-run: set dry_run=True to preview the create — the tool checks whether a "
-        + "monitor with that name already exists without creating anything."
+        "Creates a bus monitor on one physical bus access; it shows every frame on that channel (CAN, "
+        "LIN, FlexRay or Ethernet) live in the BusNavigator. Next, set it up with "
+        "controldesk_bus_monitor_configure, then start it with controldesk_bus_monitor_manage. Names must"
+        " be unique per bus access. dry_run=true checks whether the name is taken without creating."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -98,13 +94,10 @@ async def bus_monitor_create(
     name="controldesk_bus_monitor_configure",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Configures monitor display and buffering behavior. "
-        + "Settings control how frames are captured, buffered, and refreshed "
-        + "in the BusNavigator UI. "
-        + "Must be called BEFORE controldesk_bus_monitor_manage with action='start'. "
-        + "Configuration options include update rate (ms), buffer size (frames), "
-        + "buffer mode (FixedBuffer or RingBuffer), "
-        + "and J1939 PGN resolving (CAN only)."
+        "Sets how a bus monitor captures and shows frames: update rate (ms), buffer size (frames), "
+        "FixedBuffer or RingBuffer, and J1939 PGN resolving (CAN only). Call it before "
+        "controldesk_bus_monitor_manage with action='start'. Create the monitor first with "
+        "controldesk_bus_monitor_create."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -122,16 +115,11 @@ async def bus_monitor_configure(
     name="controldesk_bus_monitor_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages bus monitor lifecycle operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'start' — activate and start monitoring (requires monitor_name). "
-        "Do not call 'start' if the monitor is already running. Repeated calls are not "
-        "guaranteed safe; query controldesk_bus_monitor_query with action='get_state' before retrying. "
-        "'stop' — stop monitoring, frames remain in buffer (requires monitor_name); "
-        "'remove' — remove a specific monitor (requires monitor_name; stop first); "
-        "'clear_all' — remove all monitors and their buffered data (requires confirm=True; destructive); "
-        "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-        "Use controldesk_bus_monitor_query to query state or list monitors."
+        "Starts, stops, removes or renames bus monitors. Actions: 'start' (requires monitor_name); 'stop'"
+        " — frames stay in the buffer (requires monitor_name); 'remove' (requires monitor_name; stop it "
+        "first); 'clear_all' — remove every monitor and its buffered data (requires confirm=true; "
+        "destructive); 'rename' (requires monitor_name, new_name). Not idempotent: do not start a running"
+        " monitor; check controldesk_bus_monitor_query with action='get_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -245,10 +233,9 @@ async def bus_monitor_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for bus monitors. "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current state (Running/Stopped) (requires monitor_name); "
-        "'list' — enumerate all monitors on a physical bus access with pagination. "
+        "Reads bus monitors; changes nothing. Actions: 'get_state' — Running or Stopped (requires "
+        "monitor_name); 'list' — monitors on a physical bus access, paginated. To start or stop, use "
+        "controldesk_bus_monitor_manage."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -295,12 +282,9 @@ async def bus_monitor_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Saves the current monitor buffer contents to a log file on disk. "
-        "This captures a snapshot of the frames currently in the monitor's buffer "
-        "at the time of the call. "
-        "The monitor does not need to be stopped to save data. "
-        "Optionally provide time_axis: 'ApplicationTime' or 'SyncTime'. "
-        "When time_axis is omitted, uses default save behavior."
+        "Saves a snapshot of a bus monitor's buffer to a log file on disk; the monitor can keep running. "
+        "time_axis is 'ApplicationTime' or 'SyncTime'; omit it for ControlDesk's default. To load a saved"
+        " file back into a monitor, use controldesk_bus_monitor_load_data."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -336,12 +320,10 @@ async def bus_monitor_save(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Loads a previously saved log file into the monitor buffer for offline viewing. "
-        + "This is the inverse of controldesk_bus_monitor_save — it reads an existing .asc, .csv, "
-        + ".mdf, .mf4, or .pcapng log file and fills the monitor buffer with its contents. "
-        + "After loading, the bus frames are visible in the BusNavigator instrument. "
-        + "The monitor does not need to be running to load data. "
-        + "Use log_file_section=0 for single-session log files; increment for multi-session files."
+        "Loads a saved log file into a bus monitor's buffer for offline viewing in the BusNavigator; the "
+        "monitor need not be running. Formats: .asc, .csv, .mdf, .mf4 or .pcapng. It replaces what the "
+        "buffer shows. log_file_section=0 for single-session files; higher values select later sessions. "
+        "To save a buffer, use controldesk_bus_monitor_save."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),

@@ -39,25 +39,8 @@ UNIT_WORD = re.compile(r"\b(ms|milliseconds?|seconds?|s)\b")
 KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
     "length": frozenset(
         {
-            "controldesk_ecu_diagnostics_link_manage",
-            "controldesk_ecu_diagnostics_link_setup",
-            "controldesk_ecu_diagnostics_setup",
             "controldesk_platform_manage",
             "controldesk_variable_write",
-        }
-    ),
-    "first sentence": frozenset(
-        {
-            "controldesk_bus_filter_manage",
-            "controldesk_bus_logger_admin_manage",
-            "controldesk_bus_logger_manage",
-            "controldesk_bus_monitor_manage",
-            "controldesk_bus_replay_admin_manage",
-            "controldesk_bus_replay_manage",
-            "controldesk_ecu_diagnostics_db_manage",
-            "controldesk_ecu_diagnostics_link_manage",
-            "controldesk_ecu_diagnostics_link_setup",
-            "controldesk_ecu_diagnostics_vehicle_manage",
         }
     ),
 }
