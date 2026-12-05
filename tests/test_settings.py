@@ -179,6 +179,15 @@ class TestSettingsFromEnvironment:
         s = Settings(variable_resolution_debug_telemetry=True)
         assert s.variable_resolution_debug_telemetry is True
 
+    @pytest.mark.parametrize("name", ["MCP_DEBUG", "COM_RECONNECT_ATTEMPTS", "TOOL_TTL_ENABLED", "TOOL_TTL_SECONDS"])
+    def test_retired_settings_are_ignored(self, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Settings removed in this release still start the server when left in a client config."""
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv(name, "true")
+        s = Settings()
+        assert not hasattr(s, name.lower())
+
 
 class TestToolSurfaceSettings:
     """CONTROLDESK_TOOLSETS and CONTROLDESK_READ_ONLY."""

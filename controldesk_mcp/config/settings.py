@@ -103,10 +103,6 @@ class Settings(BaseSettings):
         default="INFO",
         description="Python logging level for all server-side (stderr) output.",
     )
-    mcp_debug: bool = Field(
-        default=False,
-        description="When True, enables verbose protocol tracing. Equivalent to log_level=DEBUG for MCP internals.",
-    )
 
     # ── COM bridge ────────────────────────────────────────────────────────────
     # NOTE: ProgID is *internal* — never expose it here.

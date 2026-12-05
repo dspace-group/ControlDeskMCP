@@ -140,6 +140,8 @@ What changes for you when you update from 0.1.0:
 - **Breaking:** `COM_RECONNECT_ATTEMPTS`, which changed nothing, and its entry
   in `controldesk://server/info`. An existing value is ignored. After
   ControlDesk closes, `controldesk_app_start_or_attach` connects again.
+- `MCP_DEBUG`, which nothing read. Use `LOG_LEVEL=DEBUG` for detailed
+  logs; an existing `MCP_DEBUG` value is ignored.
 
 ### Fixed
 
