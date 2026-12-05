@@ -423,13 +423,11 @@ async def variable_list(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Activates data sets on all active variable descriptions that expose them. "
-        "Set 'action' to specify which page to activate: "
-        "'activate_working_page' — activate the working data set; for devices with separate "
-        "reference and working pages, select the working page before writing; "
-        "'activate_reference_page' — activate the reference data set for comparison. "
-        "Activation may affect multiple platforms. An active variable description and "
-        "available data sets are required."
+        "Activates the working or reference data set on every active variable description that has data "
+        "sets, which can affect several platforms. Actions: 'activate_working_page' — select it before "
+        "writing on devices with separate reference and working pages; 'activate_reference_page' — for "
+        "comparison. Before calling: a variable description with data sets is active. To switch ECU "
+        "calibration pages during online calibration, use controldesk_calibration_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PAGE_MANAGEMENT),

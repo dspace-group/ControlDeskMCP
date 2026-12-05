@@ -57,12 +57,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_layout_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates currently open layouts in the active ControlDesk experiment. "
-        "Returns name, file path, active state, and editing mode for each layout. "
-        "Use this as the first step to discover which layouts are open and their exact names. "
-        "Layout names returned are the exact strings to pass to controldesk_layout_manage and "
-        "controldesk_layout_io_manage. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called and an experiment must be open."
+        "Lists the layouts open in the active experiment with name, file path, active state and editing "
+        "mode. The names are the exact values for controldesk_layout_manage, controldesk_layout_query and"
+        " controldesk_layout_io_manage. Before calling: ControlDesk is attached and an experiment is "
+        "open."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -81,10 +79,8 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
     name="controldesk_layout_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for ControlDesk layouts. "
-        "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
-        "for an open layout (requires name). "
-        "Use controldesk_layout_list to discover currently open layout names."
+        "Reads one open layout's metadata: name, file_path, is_open, is_active and editing_mode (requires"
+        " name); changes nothing. To list open layouts and their names, use controldesk_layout_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -107,19 +103,13 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
     name="controldesk_layout_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). "
-        "Set 'action' to specify what to do: "
-        "'create' — create a new empty layout (requires name; replay risk: repeating "
-        "'create' with the same name is not guaranteed safe; check controldesk_layout_list before retrying); "
-        "'open' — open an existing layout and make it visible (requires name); "
-        "'save' — save a layout to its .cdl file (requires name); "
-        "'close' — close an open layout; save_before_close defaults to True (requires name); "
-        "'activate' — bring a layout to the foreground (requires name); "
-        "'configure' — set the editing mode of a layout "
-        "(requires name and editing_mode: Design, Runtime, Hybrid). "
-        "Use controldesk_layout_list for names and controldesk_layout_query for metadata. "
-        "Use controldesk_layout_io_manage for export/import operations. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called."
+        "Creates, opens, saves, closes, activates or sets the editing mode of a layout. Use "
+        "controldesk_layout_list for names, controldesk_layout_query for metadata and "
+        "controldesk_layout_io_manage to export or import. Actions (all require name): 'create' — new "
+        "empty layout; 'open' — open and show a layout; 'save' — save to its .cdl file; 'close' — close "
+        "it (save_before_close defaults to true); 'activate' — bring it to the foreground; 'configure' — "
+        "set editing_mode to Design, Runtime or Hybrid. Not idempotent: repeating 'create' with the same "
+        "name is not guaranteed safe, so check controldesk_layout_list before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -196,14 +186,12 @@ async def layout_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Performs layout file I/O operations. "
-        "Set 'action' to specify what to do: "
-        "'export' — export the currently active layout to a .lax file (requires export_path); "
-        "'import' — import a .lax layout file into the active experiment (requires import_path); "
-        "'import_connection_file' — import a .cdx signal connection file into the experiment "
-        "(requires connection_file_path); "
-        "'export_connection_file' — export signal connections from the active layout "
-        "to a .cdx file (requires connection_file_path). "
+        "Exports or imports layout files (.lax) and signal connection files (.cdx). Actions: 'export' — "
+        "the active layout to a .lax file (requires export_path); 'import' — a .lax file into the active "
+        "experiment (requires import_path); 'export_connection_file' — the active layout's signal "
+        "connections to a .cdx file (requires connection_file_path); 'import_connection_file' — a .cdx "
+        "file into the experiment (requires connection_file_path). To open or save layouts, use "
+        "controldesk_layout_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),

@@ -39,13 +39,9 @@ UNIT_WORD = re.compile(r"\b(ms|milliseconds?|seconds?|s)\b")
 KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
     "length": frozenset(
         {
-            "controldesk_calibration_start",
             "controldesk_ecu_diagnostics_link_manage",
             "controldesk_ecu_diagnostics_link_setup",
             "controldesk_ecu_diagnostics_setup",
-            "controldesk_instrument_list",
-            "controldesk_instrument_manage",
-            "controldesk_instrument_signal_manage",
             "controldesk_platform_manage",
             "controldesk_variable_write",
         }
@@ -58,17 +54,10 @@ KNOWN_VIOLATIONS: dict[str, frozenset[str]] = {
             "controldesk_bus_monitor_manage",
             "controldesk_bus_replay_admin_manage",
             "controldesk_bus_replay_manage",
-            "controldesk_calibration_manage",
-            "controldesk_calibration_page_manage",
             "controldesk_ecu_diagnostics_db_manage",
             "controldesk_ecu_diagnostics_link_manage",
             "controldesk_ecu_diagnostics_link_setup",
             "controldesk_ecu_diagnostics_vehicle_manage",
-            "controldesk_instrument_manage",
-            "controldesk_layout_io_manage",
-            "controldesk_layout_manage",
-            "controldesk_proposed_calibration_manage",
-            "controldesk_tool_window_manage",
         }
     ),
 }

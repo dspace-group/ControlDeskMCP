@@ -59,15 +59,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_tool_window_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates all tool windows (panels) available in the current ControlDesk instance. "
-        "Returns the exact caption (name), current dock state, and visibility "
-        "status for each window. "
-        "Use this as the first step to discover which panels are available and what names to "
-        "pass to other tool_window_* tools. "
-        "Available panels depend on ControlDesk license and installed features. "
-        "Window names returned are the exact strings to pass to controldesk_tool_window_show, "
-        "controldesk_tool_window_manage, and controldesk_tool_window_query. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called."
+        "Lists the tool windows (panels) of ControlDesk with caption, dock state and visibility. The "
+        "captions are the exact values for controldesk_tool_window_show, controldesk_tool_window_manage "
+        "and controldesk_tool_window_query. Which panels exist depends on the licence and installed "
+        "features. Before calling: ControlDesk is attached (controldesk_app_start_or_attach)."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -86,16 +81,11 @@ async def tool_window_list(params: ToolWindowListInput) -> ToolWindowListResult 
     name="controldesk_tool_window_show",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Shows and activates a specific named tool window (panel). "
-        "If previously closed, it reopens in its last docked position. "
-        "If already visible, brings it to foreground. "
-        "Window name must exactly match the Caption from controldesk_tool_window_list. "
-        "Common panels: 'Project', 'Variables', 'Measurement Data Pool', "
-        "'Measurement Configuration', 'Platforms/Devices', 'Interpreter', "
-        "'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. "
-        "Prerequisite: ControlDesk running; main window visible "
-        "(controldesk_app_window_manage with action='set_visible' with visible=True). "
-        "Use controldesk_tool_window_query with action='check_exists' first if panel availability is uncertain."
+        "Shows a panel and brings it to the front; a closed panel reopens where it was docked. "
+        "window_name must match a caption from controldesk_tool_window_list exactly, for example "
+        "'Variables', 'Messages', 'Platforms/Devices' or 'Measurement Data Pool'. Before calling: the "
+        "main window is visible (controldesk_app_window_manage with action='set_visible'). If unsure the "
+        "panel exists, use controldesk_tool_window_query with action='check_exists'."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -111,14 +101,11 @@ async def tool_window_show(params: ToolWindowShowInput) -> ToolWindowShowResult 
     name="controldesk_tool_window_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages tool window state and docking (mutating operations only). "
-        "Set 'action' to specify what to do: "
-        "'close' — close (hide) a panel; the underlying domain is not affected; "
-        "save_layout=True (default) preserves dock position for next show (requires window_name); "
-        "'set_dock_state' — change the docking mode of a panel "
-        "(requires window_name and dock_state; "
-        "dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). "
-        "Use controldesk_tool_window_query for get_state, check_exists, and get_geometry operations."
+        "Closes a panel or changes how it is docked. To show a panel, use controldesk_tool_window_show; "
+        "to read its state, controldesk_tool_window_query. Actions: 'close' — hide the panel; the feature"
+        " behind it is not affected, and save_layout=true (default) keeps its position for the next show "
+        "(requires window_name); 'set_dock_state' — Docked, DockedAsDocument, AutoHidden, Floating or "
+        "Closed (requires window_name, dock_state)."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -176,15 +163,11 @@ async def tool_window_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for tool windows. "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current dock state and visibility of a panel (requires window_name); "
-        "'check_exists' — check whether a named panel exists in this ControlDesk instance "
-        "(returns true/false; does NOT raise if absent; case-sensitive; requires window_name); "
-        "'get_geometry' — return position and size of a panel in pixels "
-        "(Left, Top, Width, Height from screen top-left; requires window_name; "
-        "coordinates are only meaningful for Floating windows). "
-        "Use controldesk_tool_window_list first to discover available window names."
+        "Reads one panel's dock state, visibility or geometry, or whether it exists; changes nothing. "
+        "Actions (all require window_name, case-sensitive): 'get_state' — dock state and visibility; "
+        "'check_exists' — true or false, never an error; 'get_geometry' — Left, Top, Width and Height in "
+        "pixels from the screen's top left, meaningful only for Floating panels. Find captions with "
+        "controldesk_tool_window_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),

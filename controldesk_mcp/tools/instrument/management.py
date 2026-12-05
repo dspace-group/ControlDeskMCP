@@ -57,19 +57,13 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_instrument_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates instruments on the active ControlDesk layout, or lists available "
-        "instrument types from the instrument library. "
-        "Default (list_types=False): returns name, type, position (x, y), size "
-        "(width, height), and main_variable for each instrument on the active layout. "
-        "A non-null main_variable_unavailable_reason means the path could not be determined; "
-        "a null main_variable alone does not prove the instrument is unconnected. "
-        "With list_types=True: returns all available instrument type strings, their "
-        "category (Controls, Data Displays, Calibration, Decorations, Utility), and "
-        "signal connection mode — useful before calling controldesk_instrument_manage with action='add'. "
-        "Instrument names returned are the exact strings to pass to controldesk_instrument_manage and "
-        "controldesk_instrument_signal_manage. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called; a layout must be active "
-        "(call controldesk_layout_manage with action='activate' first)."
+        "Lists the instruments on the active layout, or with list_types=true the instrument types that "
+        "can be added. Instruments: name, type, position, size and main_variable; a null main_variable "
+        "alone does not mean unconnected, main_variable_unavailable_reason says when it could not be "
+        "read. Types: type string, category and signal connection mode, for controldesk_instrument_manage"
+        " with action='add'. The names are the exact values for controldesk_instrument_manage and "
+        "controldesk_instrument_signal_manage. Before calling: a layout is active "
+        "(controldesk_layout_manage with action='activate')."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -93,13 +87,10 @@ async def instrument_list(
     name="controldesk_instrument_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for instruments on the active ControlDesk layout. "
-        "'get_info' — retrieve detailed metadata including signal connections "
-        "(requires instrument_name). "
-        "Unreadable connection collections produce an error rather than an incomplete list; "
-        "unresolved variable paths are marked '<unresolved>' with a reason. "
-        "XY Plotter signal queries are unsupported; inspect its curves in ControlDesk. "
-        "Use controldesk_instrument_list to discover available instrument names."
+        "Reads one instrument's details, including its signal connections (requires instrument_name); "
+        "changes nothing. Unresolved variable paths are marked '<unresolved>' with a reason; an "
+        "unreadable connection list is an error, not a partial list. XY Plotter connections are not "
+        "supported. Find names with controldesk_instrument_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -126,26 +117,15 @@ async def instrument_query(
     name="controldesk_instrument_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages instruments on the active ControlDesk layout (mutating operations only). "
-        "Set 'action' to specify what to do: "
-        "'add' — add a new instrument (requires instrument_type and instrument_name; "
-        "optional x, y, width, height; "
-        "use controldesk_instrument_list with list_types=True for valid type strings; "
-        "replay risk: repeating 'add' with the same instrument_name is not guaranteed safe; "
-        "check controldesk_instrument_list before retrying); "
-        "'remove' — remove an instrument from the layout (requires instrument_name); "
-        "'move' — reposition or resize an instrument "
-        "(requires instrument_name; optional x, y, width, height); "
-        "'configure' — set display properties such as caption, back_color, fore_color, "
-        "show_border (requires instrument_name; all properties are optional); "
-        "'arrange' — align, distribute, group or ungroup instruments "
-        "(requires instrument_names list and arrange_action: "
-        "align_top, align_bottom, align_left, align_right, "
-        "center_horizontally, center_vertically, "
-        "space_evenly_horizontal, space_evenly_vertical, group, ungroup). "
-        "Use controldesk_instrument_query to retrieve instrument metadata. "
-        "Use controldesk_instrument_signal_manage for signal connect/disconnect operations. "
-        "Prerequisite: a layout must be active (controldesk_layout_manage with action='activate')."
+        "Adds, removes, moves, styles or arranges instruments on the active layout. To connect signals "
+        "use controldesk_instrument_signal_manage; to read details, controldesk_instrument_query. "
+        "Actions: 'add' (requires instrument_type, instrument_name; x, y, width, height optional; valid "
+        "types from controldesk_instrument_list with list_types=true); 'remove' (requires "
+        "instrument_name); 'move' — position or size (requires instrument_name); 'configure' — caption, "
+        "colours, border (requires instrument_name); 'arrange' — align, distribute, group or ungroup "
+        "(requires instrument_names, arrange_action). Not idempotent: check controldesk_instrument_list "
+        "before repeating 'add'. Before calling: a layout is active (controldesk_layout_manage with "
+        "action='activate')."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
@@ -269,26 +249,15 @@ async def instrument_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Connects or disconnects variables/signals to/from instruments on the active layout. "
-        "Set 'action' to specify what to do: "
-        "'connect' — connect a variable to an instrument "
-        "(requires instrument_name and variable_path; "
-        "optional signal_color '#RRGGBB'; "
-        "connection mode is resolved automatically by instrument type: "
-        "simple instruments use MainVariable, Time/Index Plotters use YAxis/Signal, "
-        "variable Array uses Row, Table Editor uses SubInstrument); "
-        "'disconnect' — remove a signal connection "
-        "(requires instrument_name; "
-        "optional variable_path and axis_index — omit variable_path to clear all connections; "
-        "a targeted disconnect removes only an exact path match and reports disconnected=false if none exists). "
-        "For Time/Index Plotter connect, omit axis_index to add a new Y-axis or specify an existing "
-        "zero-based axis to add the signal there; out-of-range indexes fail before mutation. "
-        "For targeted disconnect, axis_index selects the Y-axis and defaults to 0 when omitted. "
-        "XY Plotter signal operations are unsupported; configure its X/Y curves in ControlDesk. "
-        "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
-        "connections before retrying because the outcome may be unknown. "
-        "Use controldesk_instrument_list to discover instrument names and types. "
-        "Use controldesk_variable_find or controldesk_variable_list to find valid variable_path values."
+        "Connects a variable to an instrument on the active layout, or disconnects signals from it. Find "
+        "instrument names with controldesk_instrument_list and variable paths with "
+        "controldesk_variable_find or controldesk_variable_list. Actions: 'connect' (requires "
+        "instrument_name, variable_path; signal_color '#RRGGBB' optional) — the connection mode follows "
+        "the instrument type; on a Time or Index Plotter, omit axis_index to add a Y axis or give an "
+        "existing zero-based axis. 'disconnect' (requires instrument_name) — omit variable_path to clear "
+        "every connection; a targeted disconnect removes only an exact path match on axis_index (default "
+        "0) and reports disconnected=false if none. XY Plotters are not supported. If an error follows an"
+        " attempted change, check the connections with controldesk_instrument_query before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_SIGNAL),

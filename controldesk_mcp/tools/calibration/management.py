@@ -77,19 +77,13 @@ from controldesk_mcp.services import calibration_service
     name="controldesk_calibration_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts online calibration on all platforms in the active experiment simultaneously. "
-        "Online calibration is the mode in which ControlDesk actively communicates with "
-        "connected ECUs and enables live reading and writing of calibration parameters on "
-        "the working page. "
-        "Check platform connection and calibration states before starting; use "
-        "controldesk_calibration_query with action='get_state' for the global state. If calibration is already started "
-        "globally and on every platform, the start is skipped and already_started=true is returned. "
-        "Otherwise a start is attempted for all platforms even if the global state is started; "
-        "do not retry automatically. "
-        "A start can affect all platforms, at least one platform, or none; inspect start_result "
-        "and warnings, and query platform states before retrying. "
-        "Dry-run reports the global and per-platform calibration states; it does not verify "
-        "platform readiness or guarantee a successful start."
+        "Starts online calibration on all platforms of the active experiment, so parameters on the "
+        "working page can be read and written live. Before calling: platforms are connected; check "
+        "controldesk_calibration_query with action='get_state'. If calibration is already started "
+        "globally and on every platform, nothing is done and already_started=true. Otherwise a start is "
+        "attempted on all platforms, which can succeed on all, some or none: read start_result and "
+        "warnings, and check platform states before any retry; do not retry automatically. dry_run=true "
+        "reports the global and per-platform states without starting."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -109,15 +103,12 @@ async def calibration_start(
     name="controldesk_calibration_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops online calibration on all platforms in the active experiment. "
-        "This can interrupt platform communication and may affect measurement or recording. "
-        "Finish and verify recordings and measurement, and resolve pending proposed changes first. "
-        "A stopped or unknown global calibration state prevents a stop call. "
-        "The result confirms only the observed global state, not every platform's state. "
-        "Query controldesk_calibration_query with action='get_state' and platform states before retrying an "
-        "unconfirmed operation. "
-        "Dry-run: set dry_run=True to preview the current state without stopping; platform states may be unavailable, "
-        "and the preview does not guarantee the result."
+        "Stops online calibration on all platforms, which can interrupt platform communication, "
+        "measurement and recording. Before calling: finish recordings and measurement and resolve pending"
+        " proposed calibration changes. A stopped or unknown state blocks the call. The result confirms "
+        "the global state only, not each platform's; check controldesk_calibration_query with "
+        "action='get_state' and platform states before retrying. dry_run=true previews the state without "
+        "stopping."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -137,16 +128,13 @@ async def calibration_stop(
     name="controldesk_calibration_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages calibration page operations (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'activate_reference_page' — switch all platforms to the ECU reference (flash) page "
-        "(read-only baseline; calibration must be running); "
-        "'activate_working_page' — switch all platforms back to the ECU working (RAM) page "
-        "to re-enable parameter writes (calibration must be running); "
-        "'refresh_parameters' — re-upload all ECU parameter values from the ECU to ControlDesk "
-        "(calibration must be running; does not write to ECU). "
-        "Use controldesk_calibration_query to query calibration state. "
-        "Use controldesk_calibration_start/stop to control online calibration."
+        "Switches all platforms between the reference and working calibration pages, or re-reads "
+        "parameter values from the ECUs. Online calibration must be running "
+        "(controldesk_calibration_query with action='get_state'). Actions: 'activate_reference_page' — "
+        "the ECU's flash baseline, read-only; 'activate_working_page' — the RAM page, where parameter "
+        "writes take effect; 'refresh_parameters' — upload all parameter values from the ECUs to "
+        "ControlDesk, without writing to them. To select data sets of variable descriptions instead, use "
+        "controldesk_variable_data_set_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -180,9 +168,9 @@ async def calibration_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for online calibration state. "
-        "'get_state' — query current online calibration state (Started/Stopped) and "
-        "proposed calibration state (Active/Inactive). "
+        "Reads the online calibration state (Started or Stopped) and the proposed calibration state "
+        "(Active or Inactive); changes nothing. 'get_state' is the only action. To start or stop, use "
+        "controldesk_calibration_start or controldesk_calibration_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -202,18 +190,14 @@ async def calibration_query(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages proposed calibration session lifecycle. "
-        "Set 'action' to specify what to do: "
-        "'start' — defer parameter downloads (online calibration must be running and "
-        "the working page should be active); starting an already active session is a no-op; "
-        "'apply' — write pending changes to the associated platforms; "
-        "'cancel' — discard pending changes, not changes already applied; "
-        "apply and cancel do not themselves stop proposed calibration. "
-        "'stop' — stop proposed calibration; this is NOT rollback. The ControlDesk UI "
-        "applies any pending changes before stopping, so treat COM stop as potentially "
-        "applying them. Cancel unwanted changes and verify before stopping. "
-        "Results include the observed proposed state, or null if it could not be verified. "
-        "Check state and parameter values before retrying an unconfirmed action."
+        "Starts, applies, cancels or stops a proposed calibration session, in which parameter changes are"
+        " held back until applied. Actions: 'start' — hold back downloads (online calibration running, "
+        "working page active; no-op if already active); 'apply' — write pending changes to the platforms;"
+        " 'cancel' — discard pending changes (not ones already applied); 'stop' — end the session. 'stop'"
+        " is NOT rollback: the ControlDesk UI applies any pending changes before stopping, so treat "
+        "'stop' as possibly applying them; cancel unwanted ones and verify first. 'apply' and 'cancel' do"
+        " not end the session. Results include the observed state or null; check state and values before "
+        "retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PROPOSED_CALIBRATION),
@@ -246,15 +230,11 @@ async def proposed_calibration_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages ECU calibration page copy operations (requires platform_name). "
-        "Set 'action' to specify what to do: "
-        "'copy_working_to_reference' — copy the working (RAM) page values to the reference "
-        "(flash) page, making current tuned values the new baseline "
-        "(calibration and measurement must be STOPPED); "
-        "'copy_reference_to_working' — copy the reference (flash) page values back to the "
-        "working (RAM) page, reverting all live edits to the factory baseline "
-        "(calibration and measurement must be STOPPED). "
-        "The platform must remain connected to the ECU for both operations."
+        "Copies all values between the working (RAM) and reference (flash) pages of one platform's ECU "
+        "(requires platform_name). Actions: 'copy_working_to_reference' — make the tuned values the new "
+        "baseline; 'copy_reference_to_working' — revert all live edits to the baseline. Before calling: "
+        "online calibration and measurement are stopped (controldesk_calibration_stop, "
+        "controldesk_measurement_stop), and the platform stays connected."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.PAGE_MANAGEMENT),
