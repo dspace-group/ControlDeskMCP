@@ -61,8 +61,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Only the `core` toolset is listed by default: 48 tools, about 126 KB of
-  `tools/list` (about 32k tokens), down from 93 tools and 214 KB. Set
+- Tool descriptions follow one template: a specific first sentence, the
+  sibling tool to use instead, preconditions, actions with their required
+  fields, and safety notes. Tools are named in full ("`controldesk_x` with
+  action='y'"), never in call syntax; annotation text and test anecdotes are
+  gone. `tests/unit/test_server/test_tool_contract.py` enforces this.
+- Prompts are listed and rendered only for enabled toolsets, and
+  `controldesk_toolset_enable` also announces prompt-list changes.
+- `prompts/get` errors (unknown prompt, disabled toolset, invalid argument)
+  are invalid-params errors that name the problem; before, clients on
+  protocol 2026-07-28 saw "Internal server error".
+
+- Only the `core` toolset is listed by default: 48 tools, about 120 KB of
+  `tools/list` (about 30k tokens), down from 93 tools and 214 KB. Set
   `CONTROLDESK_TOOLSETS=all` for every remaining tool.
 - Output schemas and `structuredContent` are off by default; set
   `MCP_OUTPUT_SCHEMAS=true` to turn them on. Tools still return the same JSON
@@ -88,13 +99,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tool arguments are validated in strict JSON mode against the published
   schema; wrongly typed values are rejected instead of coerced.
 - Negative zero-based bus, recording, and registry indexes are rejected.
-- Streamable HTTP is restricted to loopback addresses and remains
-  unauthenticated; use stdio for normal work.
 - Tool risk and retry hints are conservative. State-changing tools never
   report retryable errors, because a mutation may already have taken effect.
-- `*_discover` catalogues match the published tool schemas.
 
 ### Fixed
+
+- Prompts named tool parameters and actions that do not exist, so the
+  model's calls failed validation: `name=` and `file_path=` in the bus,
+  tool window and data logger prompts, `project_path` for
+  `controldesk_project_open`, recorder pause and resume, and calibration page
+  copies while calibration runs. Every prompt is now rendered in tests and
+  its tool calls checked against the tool schemas.
 
 - Error messages and recovery hints name tools by their full registered name
   (`controldesk_platform_query` instead of `platform_query(...)`), and the

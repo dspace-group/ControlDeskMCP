@@ -78,8 +78,12 @@ name stops the server at startup with the list of valid names.
 
 A tool outside the enabled toolsets is not listed. If a model calls it anyway,
 the call fails with `TOOLSET_DISABLED` and a hint that names the toolset and
-the setting. With only `core`, `tools/list` is about 126 KB (48 tools); with
-`all`, about 204 KB (79 tools).
+the setting. With only `core`, `tools/list` is about 120 KB (48 tools); with
+`all`, about 194 KB (79 tools).
+
+Prompts follow the same toolsets: the bus, calibration and diagnostics
+workflow prompts are listed only when their toolset is enabled, and
+requesting one otherwise fails with a message naming the toolset.
 
 The licence for each toolset is inferred from the ControlDesk product
 documentation and has not yet been checked against a licensed installation.
@@ -90,8 +94,8 @@ A client on MCP protocol 2026-07-28 that subscribes to tool-list changes
 (`subscriptions/listen` with `toolsListChanged`) also gets
 `controldesk_toolset_enable`. The model can call it with
 `{"params": {"toolsets": ["bus"]}}` when the user needs a licensed module; the
-server then lists that toolset's tools and notifies the client, which re-reads
-the tool list. A `TOOLSET_DISABLED` error names this tool in `next_tool` for
+server then lists that toolset's tools and prompts and notifies the client,
+which re-reads the tool and prompt lists. A `TOOLSET_DISABLED` error names this tool in `next_tool` for
 such clients. The change lasts until the server stops.
 
 Clients on earlier protocol versions, which includes current releases of
@@ -105,7 +109,7 @@ Set `CONTROLDESK_READ_ONLY=true` to let the model look but not change
 anything. The server then lists and runs only tools annotated read-only
 (queries, lists, reads); every tool that can change ControlDesk state is left
 out, and a call to one fails with `READ_ONLY_MODE`. With only `core`, the
-read-only tool list is about 26 KB (14 tools).
+read-only tool list is about 24 KB (14 tools).
 
 Unlike the risk annotations, which a client may or may not act on, read-only
 mode is enforced by the server.
