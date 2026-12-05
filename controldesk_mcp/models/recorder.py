@@ -7,23 +7,16 @@ Domain: ControlDesk Main Recorder Management (MF4 file output, signal
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError, action_field
-
-
-def _validate_abs_path(field_name: str, v: str) -> str:
-    """Reject relative paths and directory-traversal segments."""
-    p = Path(v)
-    if not p.is_absolute():
-        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
-    if ".." in p.parts:
-        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
-    return v
-
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    action_field,
+    validate_absolute_path,
+)
 
 # ── Enums ────────────────────────────────────────────────────────────────────
 
@@ -204,7 +197,7 @@ class RecorderMainExportInput(ToolInput):
     @field_validator("full_path")
     @classmethod
     def _validate_full_path(cls, v: str) -> str:
-        return _validate_abs_path("full_path", v)
+        return validate_absolute_path("full_path", v)
 
 
 class RecorderMainImportSignalsInput(ToolInput):
@@ -221,7 +214,7 @@ class RecorderMainImportSignalsInput(ToolInput):
     @field_validator("full_path")
     @classmethod
     def _validate_full_path(cls, v: str) -> str:
-        return _validate_abs_path("full_path", v)
+        return validate_absolute_path("full_path", v)
 
 
 # ── Result models (Category B — COM bridge returns raw dicts) ─────────────────
@@ -445,7 +438,7 @@ class RecorderConfigManageInput(ToolInput):
     def _validate_full_path(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return v
-        return _validate_abs_path("full_path", v)
+        return validate_absolute_path("full_path", v)
 
 
 # ── Discover result models ─────────────────────────────────────────────────────

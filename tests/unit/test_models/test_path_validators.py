@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
+from controldesk_mcp.models.base import ToolInputValidationError, is_safe_absolute_path, validate_absolute_path
 from controldesk_mcp.models.measurement import (
     MeasurementExportRecordingInput,
     MeasurementImportRecordingInput,
@@ -159,3 +160,39 @@ def test_recorder_import_signals_rejects_relative() -> None:
 def test_recorder_import_signals_rejects_traversal() -> None:
     with pytest.raises(ValidationError, match="\\.\\."):
         RecorderMainImportSignalsInput(full_path="C:\\Recordings\\..\\Windows\\rec.mf4r")
+
+
+# ── Shared helper: Windows semantics on every OS ──────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "C:\\Recordings\\rec.mf4",
+        "C:/Recordings/rec.mf4",
+        "\\\\server\\share\\rec.mf4",
+    ],
+)
+def test_is_safe_absolute_path_accepts_windows_absolute(value: str) -> None:
+    assert is_safe_absolute_path(value) is True
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rec.mf4",
+        "Recordings\\rec.mf4",
+        "/home/user/rec.mf4",
+        "\\Recordings\\rec.mf4",
+        "C:rec.mf4",
+        "C:\\Recordings\\..\\Windows\\rec.mf4",
+    ],
+)
+def test_is_safe_absolute_path_rejects_relative_and_traversal(value: str) -> None:
+    assert is_safe_absolute_path(value) is False
+
+
+def test_validate_absolute_path_messages_do_not_echo_value() -> None:
+    with pytest.raises(ToolInputValidationError, match="must be an absolute path") as exc:
+        validate_absolute_path("export_path", "secret\\rec.mf4")
+    assert "secret" not in str(exc.value)

@@ -35,11 +35,9 @@ All orchestration is delegated to controldesk_mcp.services.measurement_service.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from mcp.server.mcpserver import Context
 
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, is_safe_absolute_path
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
     DataLoggerConfigureInput,
@@ -567,8 +565,7 @@ async def recording_manage(
                 message="export_path is required when action='export_recording'.",
                 recovery_hint="Set export_path to the absolute destination file path.",
             )
-        p = Path(params.export_path)
-        if not p.is_absolute() or ".." in p.parts:
+        if not is_safe_absolute_path(params.export_path):
             return ErrorEnvelope(
                 error_code="INVALID_PARAM",
                 category="INPUT_VALIDATION",
@@ -590,8 +587,7 @@ async def recording_manage(
                 message="import_path is required when action='import_recording'.",
                 recovery_hint="Set import_path to the absolute path of the MF4 file to import.",
             )
-        p = Path(params.import_path)
-        if not p.is_absolute() or ".." in p.parts:
+        if not is_safe_absolute_path(params.import_path):
             return ErrorEnvelope(
                 error_code="INVALID_PARAM",
                 category="INPUT_VALIDATION",

@@ -9,23 +9,11 @@ Convention: one models module per domain under controldesk_mcp/models/<domain>.p
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, ToolInputValidationError
-
-
-def _validate_abs_path(field_name: str, v: str) -> str:
-    """Reject relative paths and directory-traversal segments."""
-    p = Path(v)
-    if not p.is_absolute():
-        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
-    if ".." in p.parts:
-        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
-    return v
-
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, validate_absolute_path
 
 # ── Input models ──────────────────────────────────────────────────────────────
 
@@ -110,7 +98,7 @@ class ProjectBackupInput(ToolInput):
     @field_validator("backup_path")
     @classmethod
     def _validate_backup_path(cls, v: str) -> str:
-        return _validate_abs_path("backup_path", v)
+        return validate_absolute_path("backup_path", v)
 
 
 class ProjectOpenFromBackupInput(ToolInput):
@@ -124,7 +112,7 @@ class ProjectOpenFromBackupInput(ToolInput):
     @field_validator("backup_path")
     @classmethod
     def _validate_backup_path(cls, v: str) -> str:
-        return _validate_abs_path("backup_path", v)
+        return validate_absolute_path("backup_path", v)
 
     project_name: str = Field(
         default="",
@@ -197,7 +185,7 @@ class ExperimentExportInput(ToolInput):
     @field_validator("export_path")
     @classmethod
     def _validate_export_path(cls, v: str) -> str:
-        return _validate_abs_path("export_path", v)
+        return validate_absolute_path("export_path", v)
 
 
 class ExperimentImportInput(ToolInput):
@@ -211,7 +199,7 @@ class ExperimentImportInput(ToolInput):
     @field_validator("import_path")
     @classmethod
     def _validate_import_path(cls, v: str) -> str:
-        return _validate_abs_path("import_path", v)
+        return validate_absolute_path("import_path", v)
 
     new_experiment_name: str = Field(
         default="",
