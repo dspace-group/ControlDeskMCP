@@ -8,7 +8,7 @@ Tools implemented (domain: project & experiment management):
     project_root_manage    — Register, activate, list, or remove project roots
     experiment_manage      — Manage experiments in the active project
 
-  Additional operations (optional catalog: project_discover):
+  Additional operations:
     GROUP: PROJECT_MANAGEMENT
       project_manage       — Core project lifecycle operations
                              (actions: create, save, close, remove, exists, get_info, configure, list)
@@ -18,16 +18,12 @@ Tools implemented (domain: project & experiment management):
       experiment_io_manage — Experiment I/O and copy operations
                              (actions: export, import, rename, save_as)
 
-  META / Discovery:
-    project_discover       — Returns a catalogue of project tools and their actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.project_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.project import (
@@ -61,7 +57,6 @@ from controldesk_mcp.models.project import (
     ProjectConfigureSettingsResult,
     ProjectCreateInput,
     ProjectCreateResult,
-    ProjectDiscoverResult,
     ProjectExistsInput,
     ProjectExistsResult,
     ProjectGetInfoResult,
@@ -86,7 +81,6 @@ from controldesk_mcp.models.project import (
     ProjectRootRemoveInput,
     ProjectRootRemoveResult,
     ProjectSaveResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -114,7 +108,6 @@ from controldesk_mcp.utils.pagination import paginate
         "(list of experiment names discovered from the project directory on disk). "
         "Use the 'limit' parameter to control how many projects are returned (default 10). "
         "No prerequisite — safe to call as soon as ControlDesk is running. "
-        "Project and experiment tools are available directly; use project_discover for an optional overview."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -140,7 +133,6 @@ async def project_list_recent(
         "Use project_list_recent to discover available project names beforehand. "
         "Prerequisite: at least one project root must be registered "
         "(use project_root_manage to add one if needed). "
-        "Project and experiment tools are available directly; use project_discover for an optional overview."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -166,7 +158,6 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
         "'activate' — set a registered root as the active working root (requires path); "
         "'list' — list all registered roots with path and project count; "
         "'remove' — unregister a root from ControlDesk, files remain on disk (requires path). "
-        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_ROOTS),
@@ -226,7 +217,6 @@ async def project_root_manage(
         "'configure' — unsupported; configure project settings manually in ControlDesk; "
         "'list' — list all projects across every registered root with pagination. "
         "For backup/restore operations use project_backup_manage. "
-        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -306,7 +296,6 @@ async def project_manage(
         "'restore' — restore a project from a backup zip archive and open it "
         "in the active root without autosaving the current project "
         "(requires backup_path; optional: project_name; overwrite must be False). "
-        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -358,7 +347,6 @@ async def project_backup_manage(
         "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
         "'get_info' — get metadata about the active experiment (name, platform count). "
         "For export/import/rename/save_as use project_experiment_io_manage. "
-        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
@@ -435,7 +423,6 @@ async def experiment_manage(
         "'rename' — rename the active experiment (requires new_name); "
         "'save_as' — save the active experiment as a new copy with a different name (requires new_name). "
         "For create/activate/list/remove/get_info use project_experiment_manage. "
-        "For an optional overview, call project_discover; all project tools are directly available."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
@@ -485,101 +472,3 @@ async def experiment_io_manage(
             recovery_hint="Set new_name to the name for the new experiment copy.",
         )
     return await project_service.experiment_save_as(ExperimentSaveAsInput(new_name=params.new_name))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional project and experiment tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 8 — project_discover ────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_project_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of project and experiment management tools. "
-        "Project root and experiment management tools are available directly. "
-        "Use this catalog when an overview of project lifecycle, backup, or experiment I/O is useful. "
-        "The catalogue lists each tool name, its purpose, all supported actions, "
-        "and the required parameters per action. "
-        "After calling this tool, use the listed tool names and actions directly."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
-)
-async def project_discover(ctx: Context) -> ProjectDiscoverResult | ErrorEnvelope:
-    return ProjectDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_project_root_manage",
-                purpose="Register, activate, list, or remove project root folders.",
-                actions=["add", "activate", "list", "remove"],
-                required_params_per_action={
-                    "add": ["path"],
-                    "activate": ["path"],
-                    "list": [],
-                    "remove": ["path"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_manage",
-                purpose=(
-                    "Core project lifecycle: create, save, close, remove, "
-                    "check existence, get metadata, configure settings, list."
-                ),
-                actions=[
-                    "create",
-                    "save",
-                    "close",
-                    "remove",
-                    "exists",
-                    "get_info",
-                    "configure",
-                    "list",
-                ],
-                required_params_per_action={
-                    "create": ["name"],
-                    "save": [],
-                    "close": [],
-                    "remove": ["name"],
-                    "exists": ["name"],
-                    "get_info": [],
-                    "configure": [],
-                    "list": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_backup_manage",
-                purpose="Backup the active project to a zip archive, or restore from one.",
-                actions=["backup", "restore"],
-                required_params_per_action={
-                    "backup": ["backup_path"],
-                    "restore": ["backup_path"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_experiment_manage",
-                purpose=("Core experiment lifecycle: create, activate, list, remove, get metadata."),
-                actions=["create", "activate", "list", "remove", "get_info"],
-                required_params_per_action={
-                    "create": ["name"],
-                    "activate": ["name"],
-                    "list": [],
-                    "remove": ["name"],
-                    "get_info": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_experiment_io_manage",
-                purpose=("Experiment I/O and copy: export to .DSA, import from .DSA, rename, save as copy."),
-                actions=["export", "import", "rename", "save_as"],
-                required_params_per_action={
-                    "export": ["export_path"],
-                    "import": ["import_path"],
-                    "rename": ["new_name"],
-                    "save_as": ["new_name"],
-                },
-            ),
-        ]
-    )

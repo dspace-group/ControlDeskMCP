@@ -8,7 +8,7 @@ Prompts registered:
 Variable tools used across these prompts:
     Core:       controldesk_variable_find, controldesk_variable_read,
                             controldesk_variable_write
-    Lazy tools: controldesk_variable_discover, controldesk_variable_list,
+    Other tools: controldesk_variable_list,
                             controldesk_variable_description_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
@@ -112,14 +112,13 @@ def discover_variables(
                 f"- Search pattern: {search_pattern or '(list all)'}\n"
                 f"- Group path: {group_path or '(not specified)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Optionally call `controldesk_variable_discover` for an overview of variable-list tools.\n"
-                f"2. {search_step}\n"
-                f"3. If name lookup is weak, continue with `controldesk_variable_list(action='list_all')` "
+                f"1. {search_step}\n"
+                f"2. If name lookup is weak, continue with `controldesk_variable_list(action='list_all')` "
                 f"fallback before requesting manual full paths.\n"
-                f"4. For any variable of interest, call `controldesk_variable_read` with the matching read_type.\n"
+                f"3. For any variable of interest, call `controldesk_variable_read` with the matching read_type.\n"
                 f"{group_step}\n"
-                f"5. For arrays, call `controldesk_variable_list` with action='list_array_elements'.\n"
-                f"6. Report: list of variables found, their types, and any group structure "
+                f"4. For arrays, call `controldesk_variable_list` with action='list_array_elements'.\n"
+                f"5. Report: list of variables found, their types, and any group structure "
                 f"   discovered."
             ),
         }
@@ -154,12 +153,11 @@ def manage_variable_descriptions(
                 f"- Description file: {description_file or '(not specified)'}\n"
                 f"- Platform: {platform_name or '(use active platform)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Optionally call `controldesk_variable_discover` for an overview of description-management tools.\n"
-                f"2. Call `controldesk_variable_description_manage` with action='list'{platform_arg}.\n"
-                f"3. If a description should be active, call `controldesk_variable_description_manage` "
+                f"1. Call `controldesk_variable_description_manage` with action='list'{platform_arg}.\n"
+                f"2. If a description should be active, call `controldesk_variable_description_manage` "
                 f"   with action='activate'{file_arg}{platform_arg}.\n"
-                f"4. To remove one, call `controldesk_variable_description_manage` with action='remove'.\n"
-                f"5. Report: loaded description files, activation state, and variable count."
+                f"3. To remove one, call `controldesk_variable_description_manage` with action='remove'.\n"
+                f"4. Report: loaded description files, activation state, and variable count."
             ),
         }
     ]

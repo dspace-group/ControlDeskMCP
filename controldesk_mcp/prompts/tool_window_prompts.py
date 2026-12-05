@@ -4,7 +4,7 @@ Prompts registered:
   manage_tool_windows — list, show, dock, and close ControlDesk tool windows
 
 Tool-window tools used: controldesk_tool_window_list, controldesk_tool_window_show,
-    controldesk_tool_window_manage, controldesk_tool_window_query, controldesk_tool_window_discover
+    controldesk_tool_window_manage, controldesk_tool_window_query
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -42,18 +42,16 @@ def manage_tool_windows(
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_tool_window_list` to see all registered tool windows and their "
                 f"   current visibility and dock state.\n"
-                f"2. Optionally call `controldesk_tool_window_discover` for an overview of "
-                f"query and management tools.\n"
-                f"3. To check whether a specific window exists: call "
+                f"2. To check whether a specific window exists: call "
                 f"   `controldesk_tool_window_query` with action='check_exists'{name_arg}.\n"
-                f"4. To show a window: call `controldesk_tool_window_show`{name_arg}. "
+                f"3. To show a window: call `controldesk_tool_window_show`{name_arg}. "
                 f"   This makes the window visible if it was hidden.\n"
-                f"5. To inspect state: call `controldesk_tool_window_query` with action='get_state'{name_arg}.\n"
-                f"6. To change docking: call `controldesk_tool_window_manage` with "
+                f"4. To inspect state: call `controldesk_tool_window_query` with action='get_state'{name_arg}.\n"
+                f"5. To change docking: call `controldesk_tool_window_manage` with "
                 f"   action='set_dock_state'{name_arg} and "
                 f"   the desired dock location (left, right, bottom, floating, etc.).\n"
-                f"7. To close a window: call `controldesk_tool_window_manage` with action='close'{name_arg}.\n"
-                f"8. Report: window name, final dock state, and visibility."
+                f"6. To close a window: call `controldesk_tool_window_manage` with action='close'{name_arg}.\n"
+                f"7. Report: window name, final dock state, and visibility."
             ),
         }
     ]

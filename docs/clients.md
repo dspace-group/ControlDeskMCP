@@ -78,8 +78,8 @@ name stops the server at startup with the list of valid names.
 
 A tool outside the enabled toolsets is not listed. If a model calls it anyway,
 the call fails with `TOOLSET_DISABLED` and a hint that names the toolset and
-the setting. With only `core`, `tools/list` is about 133 KB (57 tools); with
-`all`, about 214 KB (93 tools).
+the setting. With only `core`, `tools/list` is about 126 KB (48 tools); with
+`all`, about 204 KB (79 tools).
 
 The licence for each toolset is inferred from the ControlDesk product
 documentation and has not yet been checked against a licensed installation.
@@ -105,7 +105,7 @@ Set `CONTROLDESK_READ_ONLY=true` to let the model look but not change
 anything. The server then lists and runs only tools annotated read-only
 (queries, lists, reads); every tool that can change ControlDesk state is left
 out, and a call to one fails with `READ_ONLY_MODE`. With only `core`, the
-read-only tool list is about 31 KB (23 tools).
+read-only tool list is about 26 KB (14 tools).
 
 Unlike the risk annotations, which a client may or may not act on, read-only
 mode is enforced by the server.
@@ -153,15 +153,13 @@ change the target between checks. Some lifecycle paths were checked live on
 
 ### Selecting a subset of the 93 tools
 
-The server always registers all 93 tools and does not filter them. Large tool
-lists use client context and can reduce tool-selection accuracy, so enable
-only the domains a task needs in the client's tool picker or per-server tool
-settings, where the client supports it.
+The server lists the tools of the enabled [toolsets](#toolsets): 48 with
+`core`, 79 with `all`. Large tool lists use client context and can reduce
+tool-selection accuracy, so enable only the toolsets you have licensed and
+need; the client's tool picker can narrow the list further.
 
 - Names follow `controldesk_<domain>_<operation>`. For example, every
   measurement tool starts with `controldesk_measurement_`.
-- Each domain has a read-only `controldesk_<domain>_discover` tool that
-  describes its tools without connecting to ControlDesk.
 - The `controldesk://server/domains`, `controldesk://tools/{domain}`, and
   `controldesk://server/tool-groups` resources list domains and groups.
 - Keep `controldesk_app_*` and `controldesk_project_*` enabled for most
@@ -173,8 +171,7 @@ other clients can still call every registered tool.
 
 ### Calling tools without arguments
 
-`*_discover` tools take no arguments. Tools with an input model require a
-`params` object. If every field in that model is optional, `params` may be
+Tools with an input model require a `params` object. If every field in that model is optional, `params` may be
 omitted, so `{}` and `{"params": {}}` are equivalent. Omitted fields use
 their published defaults, including `dry_run=false`; send
 `{"params": {"dry_run": true}}` to preview where supported.
@@ -299,7 +296,7 @@ starts the MCP server automatically when a tool-enabled chat session begins.
 Connect to ControlDesk and list the available platforms.
 ```
 
-Copilot will call `controldesk_app_start_or_attach` then `controldesk_platform_discover` automatically.
+Copilot will call `controldesk_app_start_or_attach`, then `controldesk_platform_query` with `action='list'`.
 
 ### Restarting after a server code update
 
@@ -540,7 +537,7 @@ call — it is safe to read even before ControlDesk is launched.
 | --------------------- | ----------------------------------- | -------------------------------------------------------------- |
 | `controldesk://server/info` | _(none)_                     | Server version and transport configuration                     |
 | `controldesk_app_start_or_attach` | `{"controldesk_version": "2026-A"}` | `{"status": "attached", ...}` or `{"status": "launched", ...}` |
-| `controldesk_platform_discover`   | `{}`                                | JSON list of configured platforms                              |
+| `controldesk_platform_query`   | `{"params": {"action": "list"}}`    | JSON list of configured platforms                              |
 
 ### In VS Code Copilot Chat
 
@@ -578,7 +575,7 @@ sequenceDiagram
     Server-->>Client: {"status": "attached"}
 
     You->>Client: "Show available platforms"
-    Client->>Server: controldesk_platform_discover({})
+    Client->>Server: controldesk_platform_query({"params": {"action": "list"}})
     Server->>CD: COM: Platforms collection
     CD-->>Server: platform list
     Server-->>Client: [{"name": "...", "state": "..."}]

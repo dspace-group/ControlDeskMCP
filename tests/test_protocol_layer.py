@@ -97,7 +97,7 @@ async def test_unknown_tool_is_a_protocol_error(mode):
     [
         {"arguments": {}},
         {"name": 123, "arguments": {}},
-        {"name": "controldesk_app_discover", "arguments": "not-an-object"},
+        {"name": "controldesk_app_get_logs", "arguments": "not-an-object"},
     ],
 )
 async def test_malformed_tool_requests_are_protocol_errors(mode, params):
@@ -143,8 +143,8 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
                 await session.call_tool("unknown-sensitive-name", {"params": {"value": "sensitive"}})
             with pytest.raises(MCPError) as malformed:
                 await session.send_request(Request(method="tools/call", params={"arguments": {}}), CallToolResult)
-            valid = await session.call_tool("controldesk_app_discover", {})
-            invalid = await session.call_tool("controldesk_app_discover", {"unexpected": "sensitive-extra-value"})
+            valid = await session.call_tool("controldesk_app_get_logs", {})
+            invalid = await session.call_tool("controldesk_app_get_logs", {"unexpected": "sensitive-extra-value"})
             coerced = await session.call_tool(
                 "controldesk_measurement_query", {"params": {"action": "get_state", "limit": "5"}}
             )
@@ -1272,8 +1272,8 @@ async def test_all_outer_tool_schemas_forbid_unknown_arguments(mode):
 
     async with Client(mcp, mode=mode) as client:
         tools = (await client.list_tools()).tools
-        valid = await client.call_tool("controldesk_app_discover", {})
-        invalid = await client.call_tool("controldesk_app_discover", {"unexpected": True})
+        valid = await client.call_tool("controldesk_app_get_logs", {})
+        invalid = await client.call_tool("controldesk_app_get_logs", {"unexpected": True})
 
     assert tools
     assert all(tool.input_schema.get("additionalProperties") is False for tool in tools)

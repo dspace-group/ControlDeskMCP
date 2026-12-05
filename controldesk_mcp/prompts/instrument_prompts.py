@@ -4,8 +4,7 @@ Prompts registered:
   manage_instrument_workflow — list, add, configure, connect signals, and arrange instruments
 
 All instrument-domain tools are covered:
-    controldesk_instrument_list, controldesk_instrument_manage,
-    controldesk_instrument_discover, controldesk_instrument_signal_manage
+    controldesk_instrument_list, controldesk_instrument_manage, controldesk_instrument_signal_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -71,8 +70,7 @@ def manage_instrument_workflow(
                 f"   align_right, center_horizontally, center_vertically, "
                 f"   space_evenly_horizontal, space_evenly_vertical, group, ungroup.\n"
                 f"8. To connect a variable/signal to an instrument: "
-                f"   optionally call `controldesk_instrument_discover` for an overview; "
-                f"   then call `controldesk_instrument_signal_manage(action='connect', {instr_arg}, "
+                f"   call `controldesk_instrument_signal_manage(action='connect', {instr_arg}, "
                 f"   variable_path='XCP(5ms)://Engine_Speed', signal_color='#0000FF')`. "
                 f"   Connection mode is resolved automatically by instrument type:\n"
                 f"   - Simple controls (Knob, Slider, etc.): sets MainVariable directly.\n"

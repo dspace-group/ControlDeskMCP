@@ -8,14 +8,12 @@ Run without a live ControlDesk installation; no COM connection is made.
 
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 import sys
 
 import pytest
-from mcp import Client, ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp import Client
 
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
 
@@ -23,7 +21,6 @@ from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
 
 EXPECTED_TOOLS: frozenset[str] = frozenset(
     {
-        "controldesk_app_discover",
         "controldesk_app_get_logs",
         "controldesk_app_start_or_attach",
         "controldesk_app_stop",
@@ -36,10 +33,8 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_bus_logger_create",
         "controldesk_bus_logger_manage",
         "controldesk_bus_logger_query",
-        "controldesk_bus_logging_discover",
         "controldesk_bus_monitor_configure",
         "controldesk_bus_monitor_create",
-        "controldesk_bus_monitor_discover",
         "controldesk_bus_monitor_load_data",
         "controldesk_bus_monitor_manage",
         "controldesk_bus_monitor_query",
@@ -47,33 +42,27 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_bus_replay_admin_manage",
         "controldesk_bus_replay_configure",
         "controldesk_bus_replay_create",
-        "controldesk_bus_replay_discover",
         "controldesk_bus_replay_manage",
         "controldesk_bus_replay_query",
-        "controldesk_calibration_discover",
         "controldesk_calibration_manage",
         "controldesk_calibration_page_manage",
         "controldesk_calibration_query",
         "controldesk_calibration_start",
         "controldesk_calibration_stop",
         "controldesk_ecu_diagnostics_db_manage",
-        "controldesk_ecu_diagnostics_discover",
         "controldesk_ecu_diagnostics_link_manage",
         "controldesk_ecu_diagnostics_link_setup",
         "controldesk_ecu_diagnostics_setup",
         "controldesk_ecu_diagnostics_vehicle_manage",
-        "controldesk_instrument_discover",
         "controldesk_instrument_list",
         "controldesk_instrument_manage",
         "controldesk_instrument_query",
         "controldesk_instrument_signal_manage",
-        "controldesk_layout_discover",
         "controldesk_layout_io_manage",
         "controldesk_layout_list",
         "controldesk_layout_manage",
         "controldesk_layout_query",
         "controldesk_measurement_data_logger_manage",
-        "controldesk_measurement_discover",
         "controldesk_measurement_manage",
         "controldesk_measurement_query",
         "controldesk_measurement_raster_manage",
@@ -84,12 +73,10 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_platform_admin_manage",
         "controldesk_platform_connect",
         "controldesk_platform_disconnect",
-        "controldesk_platform_discover",
         "controldesk_platform_hardware_manage",
         "controldesk_platform_manage",
         "controldesk_platform_query",
         "controldesk_project_backup_manage",
-        "controldesk_project_discover",
         "controldesk_project_experiment_io_manage",
         "controldesk_project_experiment_manage",
         "controldesk_project_list_recent",
@@ -98,20 +85,17 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
         "controldesk_project_root_manage",
         "controldesk_proposed_calibration_manage",
         "controldesk_recorder_config_manage",
-        "controldesk_recorder_discover",
         "controldesk_recorder_main_manage",
         "controldesk_recorder_main_start",
         "controldesk_recorder_main_stop",
         "controldesk_recorder_query",
         "controldesk_recorder_signal_manage",
-        "controldesk_tool_window_discover",
         "controldesk_tool_window_list",
         "controldesk_tool_window_manage",
         "controldesk_tool_window_query",
         "controldesk_tool_window_show",
         "controldesk_variable_data_set_manage",
         "controldesk_variable_description_manage",
-        "controldesk_variable_discover",
         "controldesk_variable_find",
         "controldesk_variable_list",
         "controldesk_variable_read",
@@ -204,39 +188,10 @@ def startup_tool_names() -> set[str]:
 
 
 class TestToolSurface:
-    @pytest.mark.asyncio
-    async def test_state_queries_available_before_and_after_discovery(self) -> None:
-        params = StdioServerParameters(command=sys.executable, args=["-m", "controldesk_mcp.main"])
-        query_names = {"controldesk_measurement_query", "controldesk_recorder_query"}
-        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-            await session.initialize()
-            initial = await session.list_tools()
-            assert query_names <= {tool.name for tool in initial.tools}
-            for name in ("controldesk_measurement_discover", "controldesk_recorder_discover"):
-                result = await session.call_tool(name, {})
-                assert not result.is_error
-            after = await session.list_tools()
-            names = [tool.name for tool in after.tools]
-            assert all(names.count(name) == 1 for name in query_names)
-
-    @pytest.mark.asyncio
-    async def test_project_tools_available_before_and_after_discovery(self) -> None:
-        params = StdioServerParameters(command=sys.executable, args=["-m", "controldesk_mcp.main"])
-        project_names = {"controldesk_project_root_manage", "controldesk_project_experiment_manage"}
-        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-            await session.initialize()
-            initial = await session.list_tools()
-            assert project_names <= {tool.name for tool in initial.tools}
-            result = await session.call_tool("controldesk_project_discover", {})
-            assert not result.is_error
-            after = await session.list_tools()
-            names = [tool.name for tool in after.tools]
-            assert all(names.count(name) == 1 for name in project_names)
-
     def test_all_declared_tool_names_follow_the_canonical_grammar(self, registered_mcp) -> None:
         tool_names = {tool.name for tool in registered_mcp._tool_manager.list_tools()}
 
-        assert len(tool_names) == 94  # 93 listed with every toolset, plus controldesk_toolset_enable
+        assert len(tool_names) == 80  # 79 listed with every toolset, plus controldesk_toolset_enable
         assert all(re.fullmatch(r"controldesk_[a-z][a-z0-9_]*_[a-z][a-z0-9_]*", name) for name in tool_names)
 
     def test_idempotent_tool_has_explicit_output_schema(self, registered_mcp) -> None:
@@ -259,42 +214,6 @@ class TestToolSurface:
             if not prop.get("description")
         ]
         assert undocumented == []
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-    async def test_discover_catalogues_match_published_schemas(self, registered_mcp, mode: str) -> None:
-        def resolve(schema: dict, node: dict) -> dict:
-            if "$ref" in node:
-                return resolve(schema, schema["$defs"][node["$ref"].split("/")[-1]])
-            for key in ("anyOf", "allOf"):
-                for option in node.get(key, []):
-                    resolved = resolve(schema, option)
-                    if resolved.get("type") != "null":
-                        return resolved
-            return node
-
-        problems: list[str] = []
-        async with Client(registered_mcp, mode=mode) as client:
-            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            for name in sorted(n for n in tools if n.endswith("_discover")):
-                result = await client.call_tool(name, {})
-                catalogue = json.loads(result.content[0].text)
-                if catalogue.get("status") != "ok":
-                    problems.append(f"{name}: status={catalogue.get('status')!r}")
-                for entry in catalogue["tools"]:
-                    schema = tools[entry["tool_name"]].input_schema
-                    params = resolve(schema, schema["properties"]["params"])
-                    fields = params.get("properties", {})
-                    action = resolve(schema, fields["action"]) if "action" in fields else {}
-                    unknown_actions = set(entry["actions"]) - set(action.get("enum", []))
-                    if unknown_actions:
-                        problems.append(f"{name}: {entry['tool_name']} lists {sorted(unknown_actions)}")
-                    required = [p for ps in entry["required_params_per_action"].values() for p in ps]
-                    required += entry.get("required_params", [])
-                    unknown_params = set(required) - set(fields)
-                    if unknown_params:
-                        problems.append(f"{name}: {entry['tool_name']} requires {sorted(unknown_params)}")
-        assert problems == []
 
     def test_consolidated_calibration_behavior_lists_accepted_values(self) -> None:
         from controldesk_mcp.com_bridge.domains.platform_com import _ONLINE_CALIBRATION_BEHAVIOR
@@ -428,13 +347,6 @@ class TestToolSurface:
             for target in targets:
                 assert target in tools[source].description
                 assert f"controldesk_{target}" in tools
-
-        for name in (
-            "controldesk_measurement_raster_manage",
-            "controldesk_measurement_recording_manage",
-            "controldesk_measurement_data_logger_manage",
-        ):
-            assert "available directly" in tools[name].description
 
     def test_exact_tool_count(self, startup_tool_names: set[str]) -> None:
         tools = startup_tool_names

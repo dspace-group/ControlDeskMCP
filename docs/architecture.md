@@ -342,11 +342,11 @@ Known-tool input validation failures also use `isError: true` with an
 
 ### Stable Tool Surface
 
-All 93 tools are registered at server startup and remain available until
-shutdown. `tools/list` is sorted by tool name and does not change during a
-server process, so clients do not need to support `tools/list_changed` to
-discover an operation. Existing `*_discover` tools and domain catalog resources
-provide optional, domain-focused guidance; they do not activate or evict tools.
+All tools are registered at server startup. `tools/list` holds the tools of
+the enabled toolsets (`CONTROLDESK_TOOLSETS`), sorted by name, and does not
+change during a server process unless a client that follows tool-list
+changes calls `controldesk_toolset_enable`. Domain catalog resources describe
+the listed tools; they do not activate or evict tools.
 
 The legacy `MCPToolCategory` and `lazy_loading` decorator arguments remain
 accepted for source compatibility, but no longer affect registration. Tool

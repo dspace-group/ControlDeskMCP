@@ -29,7 +29,6 @@ from controldesk_mcp.models.platform import (
     PlatformConfigureTransportResult,
     PlatformConnectResult,
     PlatformDisconnectResult,
-    PlatformDiscoverResult,
     PlatformGetConnectionStateResult,
     PlatformGetInfoResult,
     PlatformGetRegisteredInfoResult,
@@ -737,33 +736,6 @@ class TestPlatformAdminManage:
 
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
-
-
-class TestPlatformDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        assert isinstance(result, PlatformDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 3
-
-    @pytest.mark.asyncio
-    async def test_hardware_manage_has_all_actions(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        hw_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_platform_hardware_manage")
-        actions = hw_tool["actions"]
-        assert "register_hardware" in actions
-        assert "clear_registered" in actions
-        assert "list_registered_hardware" in actions
-        assert "get_registered_info" in actions
-        assert "refresh_configuration" in actions
-        assert "refresh_interface_connections" in actions
 
 
 class TestPlatformInputModels:

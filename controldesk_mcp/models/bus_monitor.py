@@ -656,26 +656,3 @@ class BusMonitorRenameResult(DictModelMixin, BaseModel):
     old_name: str
     new_name: str
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the bus monitor domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-    required_params: list[str] = Field(
-        default_factory=list,
-        description="Required parameters for tools without an action field.",
-    )
-
-
-class BusMonitorDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from bus_monitor_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

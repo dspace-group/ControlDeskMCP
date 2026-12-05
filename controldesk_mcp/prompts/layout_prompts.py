@@ -4,7 +4,7 @@ Prompts registered:
   manage_layout_workflow — list, create/open, configure, and export/import layouts
 
 All layout-domain tools are covered:
-  controldesk_layout_list, controldesk_layout_manage, controldesk_layout_discover, controldesk_layout_io_manage
+  controldesk_layout_list, controldesk_layout_manage, controldesk_layout_io_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -56,9 +56,8 @@ def manage_layout_workflow(
                 f"7. To save a layout: call `controldesk_layout_manage` with `action='save', {name_arg}`.\n"
                 f"8. To close a layout: call `controldesk_layout_manage` with "
                 f"   `action='close', {name_arg}, save_before_close=True`.\n"
-                f"9. For export/import operations (layouts and connection files): "
-                f"   optionally call `controldesk_layout_discover` for an overview of `controldesk_layout_io_manage`, "
-                f"   then:\n"
+                f"9. For export/import operations (layouts and connection files), "
+                f"   use `controldesk_layout_io_manage`:\n"
                 f"   - Export active layout: `controldesk_layout_io_manage(action='export', "
                 f"     export_path='C:/exports/my_layout.lax')`\n"
                 f"   - Import layout: `controldesk_layout_io_manage(action='import', "

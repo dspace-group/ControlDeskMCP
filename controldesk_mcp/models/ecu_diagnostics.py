@@ -7,7 +7,7 @@ Domain: ControlDesk ECU Diagnostics (Diagnostic2 platform) — ODX database setu
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -117,19 +117,6 @@ class VendorInfo(DictModelMixin, BaseModel):
         default_factory=list,
         description="List of available interface names for this vendor.",
     )
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the discover catalogue."""
-
-    tool_name: str = Field(description="MCP tool name.")
-    purpose: str = Field(description="Brief description of what the tool does.")
-    actions: list[str] = Field(default_factory=list, description="Supported action values.")
-    required_params_per_action: dict[str, list[str]] = Field(
-        default_factory=dict,
-        description="Required parameters for each action.",
-    )
-    group: str = Field(default="", description="Tool group name.")
 
 
 # ── Optional list paging ───────────────────────────────────────────────────────
@@ -628,19 +615,3 @@ class DiagLinkManageInput(ToolInput):
     )
     offset: int = _offset_field("action='list_links'")
     limit: Optional[int] = _limit_field("action='list_links'")
-
-
-# ── Discover result ────────────────────────────────────────────────────────────
-
-
-class DiagDiscoverResult(DictModelMixin, BaseModel):
-    """Catalogue of tools returned by controldesk_ecu_diagnostics_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry] = Field(
-        description="List of available add-on tool entries.",
-    )
-    hint: str = Field(
-        default="",
-        description="Usage hint for the catalogue.",
-    )

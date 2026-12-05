@@ -18,7 +18,6 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
-    RecorderDiscoverResult,
     RecorderMainAddSignalResult,
     RecorderMainConfigureResult,
     RecorderMainExportResult,
@@ -515,68 +514,6 @@ class TestRecorderConfigManage:
             )
 
         assert isinstance(result, ErrorEnvelope)
-
-
-class TestRecorderDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        assert isinstance(result, RecorderDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 3
-
-    @pytest.mark.asyncio
-    async def test_discover_has_query_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_query" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_signal_manage_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_signal_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_config_manage_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_config_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_signal_manage_actions(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        signal_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_recorder_signal_manage")
-        assert "add_signal" in signal_tool["actions"]
-        assert "remove_signal" in signal_tool["actions"]
-        assert "list_signals" in signal_tool["actions"]
-
-    @pytest.mark.asyncio
-    async def test_discover_config_manage_actions(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        config_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_recorder_config_manage")
-        assert "export" in config_tool["actions"]
-        assert "import_signals" in config_tool["actions"]
-        assert config_tool["required_params_per_action"]["export"] == ["full_path"]
-        assert config_tool["required_params_per_action"]["import_signals"] == ["full_path"]
 
 
 class TestRecorderInputModels:

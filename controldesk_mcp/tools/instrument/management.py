@@ -7,9 +7,8 @@ Tools implemented (domain: instrument management):
     instrument_query   — Read-only query: get_info for a named instrument
     instrument_manage  — Mutating instrument operations: add, remove, move,
                          configure, arrange
-    instrument_discover — Returns an optional catalogue of instrument tools and actions
 
-  Additional operations (optional catalog: instrument_discover):
+  Additional operations:
     GROUP: INSTRUMENT_SIGNAL
       instrument_signal_manage — Connect or disconnect variables/signals to/from instruments
 
@@ -22,8 +21,6 @@ All orchestration is delegated to controldesk_mcp.services.instrument_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.instrument import (
     InstrumentAddResult,
@@ -31,7 +28,6 @@ from controldesk_mcp.models.instrument import (
     InstrumentConfigureResult,
     InstrumentConnectSignalResult,
     InstrumentDisconnectSignalResult,
-    InstrumentDiscoverResult,
     InstrumentGetInfoResult,
     InstrumentListInput,
     InstrumentListResult,
@@ -43,7 +39,6 @@ from controldesk_mcp.models.instrument import (
     InstrumentSignalManageAction,
     InstrumentSignalManageInput,
     InstrumentTypeListResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -258,7 +253,7 @@ async def instrument_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see instrument_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: INSTRUMENT_SIGNAL ──────────────────────────────────────────────────
@@ -289,8 +284,7 @@ async def instrument_manage(
         "If ControlDesk returns an error after a signal mutation was attempted, inspect the instrument's "
         "connections before retrying because the outcome may be unknown. "
         "Use instrument_list to discover instrument names and types. "
-        "Use variable_find or variable_discover to find valid variable_path values. "
-        "Use instrument_discover for an optional overview; this tool is available directly."
+        "Use controldesk_variable_find or controldesk_variable_list to find valid variable_path values."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_SIGNAL),
@@ -306,7 +300,7 @@ async def instrument_signal_manage(
                 message="variable_path is required for action='connect'.",
                 recovery_hint=(
                     "Set variable_path to the fully qualified variable path. "
-                    "Use variable_find or variable_discover to discover available paths."
+                    "Use controldesk_variable_find or controldesk_variable_list to find available paths."
                 ),
             )
         return await instrument_service.instrument_connect_signal(
@@ -321,44 +315,4 @@ async def instrument_signal_manage(
         instrument_name=params.instrument_name,
         variable_path=params.variable_path,
         axis_index=params.axis_index if params.axis_index is not None else 0,
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 3 — instrument_discover ──────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_instrument_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available instrument operations "
-        "for an overview. Call this tool when you need to "
-        "connect or disconnect signals to instruments. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.INSTRUMENT, ToolGroup.INSTRUMENT_MANAGEMENT),
-)
-async def instrument_discover(ctx: Context) -> InstrumentDiscoverResult:
-    return InstrumentDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_instrument_signal_manage",
-                purpose=(
-                    "Connect or disconnect variables/signals to/from instruments "
-                    "on the active layout. Uses Y-axis/signal logic for Time/Index Plotters, "
-                    "rows for variable Array, sub-instruments for Table Editor, and MainVariable "
-                    "for simple controls. XY Plotter signal operations are unsupported."
-                ),
-                actions=["connect", "disconnect"],
-                required_params_per_action={
-                    "connect": ["instrument_name", "variable_path"],
-                    "disconnect": ["instrument_name"],
-                },
-            ),
-        ]
     )

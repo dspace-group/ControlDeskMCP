@@ -9,7 +9,7 @@ Convention: one models module per domain under controldesk_mcp/models/<domain>.p
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional, Union
+from typing import Optional, Union
 
 from pydantic import BaseModel, Field
 
@@ -796,22 +796,3 @@ class VariableDescriptionManageInput(ToolInput):
     )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
-
-
-# ── Discover result models ─────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the variable domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class VariableDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from variable_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

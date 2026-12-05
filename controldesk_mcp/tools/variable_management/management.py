@@ -7,7 +7,7 @@ Tools implemented (domain: variable management):
     variable_read   — Read a variable (scalar/curve/map/array_element/string)
     variable_write  — Write a variable (scalar/array_element/string/curve/map)
 
-  Additional operations (optional catalog: variable_discover):
+  Additional operations:
     GROUP: DISCOVERY
       variable_list              — List ops: list_all, list_array_elements, list_group_variables
     GROUP: PAGE_MANAGEMENT
@@ -15,16 +15,12 @@ Tools implemented (domain: variable management):
     GROUP: VARIABLE_DESCRIPTIONS
       variable_description_manage — Description ops: list, activate, remove
 
-  META / Discovery:
-    variable_discover — Returns an optional catalogue of variable management tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.variable_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -33,7 +29,6 @@ from controldesk_mcp.models.variable import (
     DataSetActivateWorkingPageResult,
     DataSetManageAction,
     DataSetManageInput,
-    ToolActionEntry,
     VariableDescriptionActivateInput,
     VariableDescriptionActivateResult,
     VariableDescriptionListInput,
@@ -42,7 +37,6 @@ from controldesk_mcp.models.variable import (
     VariableDescriptionManageInput,
     VariableDescriptionRemoveInput,
     VariableDescriptionRemoveResult,
-    VariableDiscoverResult,
     VariableFindInput,
     VariableFindResult,
     VariableListAction,
@@ -108,8 +102,7 @@ from controldesk_mcp.utils.pagination import paginate
         "An active variable description is required; online calibration is not required "
         "to find or inspect variables. Parameter value access may use mirrored memory "
         "unless the target platform is connected and online calibration is started. "
-        "To list all variables or browse groups in the variable description, use variable_list "
-        "directly; variable_discover provides an optional catalog overview."
+        "To list all variables or browse groups in the variable description, use controldesk_variable_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
@@ -372,7 +365,7 @@ async def variable_write(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see variable_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: DISCOVERY ──────────────────────────────────────────────────────────
@@ -552,61 +545,4 @@ async def variable_description_manage(
             platform_name=params.platform_name,
             variable_description_name=params.variable_description_name,
         )
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 7 — variable_discover ────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_variable_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available variable management operations "
-        "for an overview. Call this tool when you need to: "
-        "list all variables or signals in the active variable description, "
-        "browse variable groups, list variable descriptions, activate a variable description, "
-        "or manage data set pages. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.DISCOVERY),
-)
-async def variable_discover(ctx: Context) -> VariableDiscoverResult:
-    return VariableDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_variable_list",
-                purpose=("List all variables by type, list array elements, or list variables within a group."),
-                actions=["list_all", "list_array_elements", "list_group_variables"],
-                required_params_per_action={
-                    "list_all": [],
-                    "list_array_elements": ["variable_name"],
-                    "list_group_variables": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_variable_data_set_manage",
-                purpose=("Activate working (RAM) or reference (flash) memory page for calibration sessions."),
-                actions=["activate_working_page", "activate_reference_page"],
-                required_params_per_action={
-                    "activate_working_page": [],
-                    "activate_reference_page": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_variable_description_manage",
-                purpose=("List, activate, or remove variable descriptions (A2L calibration databases) for a platform."),
-                actions=["list", "activate", "remove"],
-                required_params_per_action={
-                    "list": ["platform_name"],
-                    "activate": ["platform_name", "variable_description_name"],
-                    "remove": ["platform_name", "variable_description_name"],
-                },
-            ),
-        ]
     )

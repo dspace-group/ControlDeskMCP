@@ -28,7 +28,6 @@ from controldesk_mcp.models.platform import (
     PlatformConnectResult,
     PlatformDisconnectInput,
     PlatformDisconnectResult,
-    PlatformDiscoverResult,
     PlatformGetConnectionStateResult,
     PlatformGetInfoResult,
     PlatformGetRegisteredInfoResult,
@@ -940,71 +939,6 @@ class TestPlatformHardwareManage:
         assert isinstance(result, PlatformRefreshInterfaceConnectionsResult)
         assert result["refreshed"] is True
         assert result["force_driver_reset"] is True
-
-
-# ── platform_discover ─────────────────────────────────────────────────────────
-
-
-class TestPlatformDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        assert isinstance(result, PlatformDiscoverResult)
-        assert result["status"] == "ok"
-
-    @pytest.mark.asyncio
-    async def test_discover_has_two_tools(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        assert len(result["tools"]) == 3
-
-    @pytest.mark.asyncio
-    async def test_discover_has_admin_manage_tool(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_platform_admin_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_admin_manage_actions(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        admin_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_platform_admin_manage")
-        assert "remove" in admin_tool["actions"]
-        assert "rename" in admin_tool["actions"]
-        assert "set_enabled" in admin_tool["actions"]
-
-    @pytest.mark.asyncio
-    async def test_discover_has_hardware_manage_tool(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_platform_hardware_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_hardware_manage_actions(self) -> None:
-        from controldesk_mcp.tools.platform.management import platform_discover
-
-        result = await platform_discover(AsyncMock())
-
-        hw_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_platform_hardware_manage")
-        assert "register_hardware" in hw_tool["actions"]
-        assert "clear_registered" in hw_tool["actions"]
-        assert "list_registered_hardware" in hw_tool["actions"]
-        assert "get_registered_info" in hw_tool["actions"]
-        assert "refresh_configuration" in hw_tool["actions"]
-        assert "refresh_interface_connections" in hw_tool["actions"]
 
 
 # ── Input model tests ─────────────────────────────────────────────────────────

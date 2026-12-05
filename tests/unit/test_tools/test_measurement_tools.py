@@ -29,7 +29,6 @@ from controldesk_mcp.models.measurement import (
     MeasurementBookmarkRemoveResult,
     MeasurementConfigureBufferResult,
     MeasurementConfigureSettingsResult,
-    MeasurementDiscoverResult,
     MeasurementExportRecordingResult,
     MeasurementGetConfigurationResult,
     MeasurementGetStateResult,
@@ -1051,27 +1050,6 @@ class TestDataLoggerManage:
 
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
-
-
-# ── Tool 8: measurement_discover ──────────────────────────────────────────────
-
-
-class TestMeasurementDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.measurement.management import measurement_discover
-
-        result = await measurement_discover(AsyncMock())
-
-        assert isinstance(result, MeasurementDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 5
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_measurement_query" in tool_names
-        assert "controldesk_measurement_raster_manage" in tool_names
-        assert "controldesk_measurement_trigger_manage" in tool_names
-        assert "controldesk_measurement_recording_manage" in tool_names
-        assert "controldesk_measurement_data_logger_manage" in tool_names
 
 
 # ── Input model instantiation ─────────────────────────────────────────────────

@@ -1044,20 +1044,3 @@ class PlatformAdminManageInput(ToolInput):
         description="Required for action='set_enabled'. True to enable; False to disable.",
         examples=[True, False],
     )
-
-
-# ── Discovery models ──────────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    tool_name: str
-    purpose: str
-    actions: list[str] = []
-    required_params_per_action: dict[str, list[str]] = {}
-
-
-class PlatformDiscoverResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry] = []

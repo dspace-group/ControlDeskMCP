@@ -7,7 +7,7 @@ Domain: ControlDesk Main Recorder Management (MF4 file output, signal
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -439,22 +439,3 @@ class RecorderConfigManageInput(ToolInput):
         if v is None:
             return v
         return validate_absolute_path("full_path", v)
-
-
-# ── Discover result models ─────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the recorder domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class RecorderDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from recorder_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

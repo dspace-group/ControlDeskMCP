@@ -7,7 +7,7 @@ Domain: ControlDesk Measurement (signal management, lifecycle, trigger rules,
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -1008,22 +1008,3 @@ class DataLoggerManageInput(ToolInput):
     )
     limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
     offset: int = Field(default=0, ge=0, description="Pagination offset.")
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the measurement domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class MeasurementDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from measurement_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

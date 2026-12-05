@@ -7,14 +7,12 @@ Tools implemented (domain: recorder):
     recorder_main_stop   — Stop main recorder and finalize output file
     recorder_main_manage — Combined operations: configure, get_state, invoke_trigger
 
-  Additional operations (optional catalog: recorder_discover):
+  Additional operations:
     GROUP: SIGNAL_MANAGEMENT
       recorder_signal_manage — Signal list operations: add_signal, remove_signal, list_signals
     GROUP: CONFIG_MANAGEMENT
       recorder_config_manage — Export/import recorder config: export, import_signals
 
-  META / Discovery:
-    recorder_discover — Returns an optional catalogue of recorder tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.recorder_service.
@@ -22,14 +20,11 @@ All orchestration is delegated to controldesk_mcp.services.recorder_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
-    RecorderDiscoverResult,
     RecorderMainAddSignalInput,
     RecorderMainAddSignalResult,
     RecorderMainConfigureInput,
@@ -55,7 +50,6 @@ from controldesk_mcp.models.recorder import (
     RecorderQueryInput,
     RecorderSignalManageAction,
     RecorderSignalManageInput,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -260,7 +254,7 @@ async def recorder_signal_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see recorder_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CONFIG_MANAGEMENT ──────────────────────────────────────────────────
@@ -304,59 +298,3 @@ async def recorder_config_manage(
         )
     # import_signals
     return await recorder_service.import_signals_from_file(RecorderMainImportSignalsInput(full_path=params.full_path))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 6 — recorder_discover ───────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_recorder_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of recorder query and additional operations. "
-        "Call this tool first when you need to "
-        "manage recorder signals or export/import recorder configurations. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
-)
-async def recorder_discover(ctx: Context) -> RecorderDiscoverResult:
-    return RecorderDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_recorder_query",
-                purpose="Read-only query for current recorder state (Idling/WaitingForTrigger/Running).",
-                actions=["get_state"],
-                required_params_per_action={"get_state": []},
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_recorder_signal_manage",
-                purpose=(
-                    "Add or remove signals from the recorder signal list, or list all currently assigned signals."
-                ),
-                actions=["add_signal", "remove_signal", "list_signals"],
-                required_params_per_action={
-                    "add_signal": ["connection_path"],
-                    "remove_signal": ["connection_path"],
-                    "list_signals": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_recorder_config_manage",
-                purpose=(
-                    "Export recorder configuration to file or import signals "
-                    "from a previously exported configuration file."
-                ),
-                actions=["export", "import_signals"],
-                required_params_per_action={
-                    "export": ["full_path"],
-                    "import_signals": ["full_path"],
-                },
-            ),
-        ]
-    )

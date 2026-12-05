@@ -284,22 +284,3 @@ class ToolWindowQueryInput(ToolInput):
         ),
         examples=ToolWindowGetStateInput.model_fields["window_name"].examples,
     )
-
-
-# ── Discover result models ─────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the tool window domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class ToolWindowDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from tool_window_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

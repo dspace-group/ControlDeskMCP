@@ -7,7 +7,7 @@ Tools implemented (domain: bus logging):
     bus_logger_configure     — Configure logger settings (file, duration, format, rolling)
     bus_logger_manage        — Lifecycle operations: start, stop, get_state, list
 
-  Additional operations (optional catalog: bus_logging_discover):
+  Additional operations:
     GROUP: LOGGER_ADMIN
       bus_logger_admin_manage — Admin operations: remove, clear_all, set_activated, rename
     GROUP: FILTER_MANAGEMENT
@@ -15,16 +15,12 @@ Tools implemented (domain: bus logging):
       bus_filter_configure   — Configure filter rules
       bus_filter_manage      — Lifecycle operations: start, stop, list, remove
 
-  META / Discovery:
-    bus_logging_discover     — Returns an optional catalogue of bus logging tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_logging_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_logging import (
@@ -69,8 +65,6 @@ from controldesk_mcp.models.bus_logging import (
     BusLoggerStartResult,
     BusLoggerStopInput,
     BusLoggerStopResult,
-    BusLoggingDiscoverResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -195,7 +189,7 @@ async def bus_logger_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see bus_logging_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LOGGER_QUERY ────────────────────────────────────────────────────────────
@@ -211,7 +205,6 @@ async def bus_logger_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires logger_name); "
         "'list' — enumerate all loggers on a physical bus access with pagination. "
-        "Use bus_logging_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -480,76 +473,4 @@ async def bus_filter_manage(
             system_index=params.system_index,
             bus_type=params.bus_type,
         )
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 8 — bus_logging_discover ────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_bus_logging_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available bus logging operations "
-        "for an overview. Call this tool when you need to manage "
-        "bus logger admin operations (remove, clear_all, set_activated, rename) "
-        "or bus message filters. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
-)
-async def bus_logging_discover(ctx: Context) -> BusLoggingDiscoverResult:
-    return BusLoggingDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_bus_logger_query",
-                purpose="Read-only queries: get logger state (Running/Stopped) or list all loggers on a bus access.",
-                actions=["get_state", "list"],
-                required_params_per_action={
-                    "get_state": ["logger_name", "system_index", "bus_type"],
-                    "list": ["system_index", "bus_type"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_logger_admin_manage",
-                purpose=("Perform administrative operations on bus loggers: remove, clear_all, set_activated, rename."),
-                actions=["remove", "clear_all", "set_activated", "rename"],
-                required_params_per_action={
-                    "remove": ["logger_name"],
-                    "clear_all": ["confirm"],
-                    "set_activated": ["logger_name", "activated"],
-                    "rename": ["logger_name", "new_name"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_filter_create",
-                purpose="Create a new message filter on a physical bus access.",
-                actions=[],
-                required_params_per_action={},
-                required_params=["filter_name", "system_index", "bus_type"],
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_filter_configure",
-                purpose="Configure filter rules (pass/block mode and message ID/mask criteria).",
-                actions=[],
-                required_params_per_action={},
-                required_params=["filter_name", "system_index", "bus_type"],
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_filter_manage",
-                purpose="Manage bus filter lifecycle: start, stop, list, or remove filters.",
-                actions=["start", "stop", "list", "remove"],
-                required_params_per_action={
-                    "start": ["filter_name"],
-                    "stop": ["filter_name"],
-                    "list": [],
-                    "remove": ["filter_name"],
-                },
-            ),
-        ]
     )

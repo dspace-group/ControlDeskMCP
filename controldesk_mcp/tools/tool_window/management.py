@@ -7,12 +7,10 @@ Tools implemented (domain: tool window management):
     tool_window_show   — Show (and activate) a named tool window
     tool_window_manage — Combined panel operations: close, get_state, set_dock_state
 
-  Additional operations (optional catalog: tool_window_discover):
+  Additional operations:
     GROUP: WINDOW_QUERY
       tool_window_query — Diagnostic queries: check_exists, get_geometry
 
-  META / Discovery:
-    tool_window_discover — Returns an optional catalogue of tool window tools and actions
 
 COM entry point: app.MainWindow.Windows (IXaWindows collection)
 Prerequisite: controldesk_app_start_or_attach must have been called; main window must be visible
@@ -23,16 +21,12 @@ All orchestration is delegated to controldesk_mcp.services.tool_window_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tool_window import (
-    ToolActionEntry,
     ToolWindowCheckExistsInput,
     ToolWindowCheckExistsResult,
     ToolWindowCloseInput,
     ToolWindowCloseResult,
-    ToolWindowDiscoverResult,
     ToolWindowGetGeometryInput,
     ToolWindowGetGeometryResult,
     ToolWindowGetStateInput,
@@ -169,7 +163,7 @@ async def tool_window_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see tool_window_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: WINDOW_QUERY ───────────────────────────────────────────────────────
@@ -215,42 +209,3 @@ async def tool_window_query(
 
     # get_geometry
     return await tool_window_service.get_window_geometry(ToolWindowGetGeometryInput(window_name=params.window_name))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — tool_window_discover ─────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_tool_window_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available tool window operations "
-        "for an overview. Call this tool when you need to "
-        "check whether a panel exists or inspect its geometry. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
-)
-async def tool_window_discover(ctx: Context) -> ToolWindowDiscoverResult:
-    return ToolWindowDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_tool_window_query",
-                purpose=(
-                    "Read-only queries: get current dock state and visibility, "
-                    "check whether a panel exists, or get its screen position and dimensions."
-                ),
-                actions=["get_state", "check_exists", "get_geometry"],
-                required_params_per_action={
-                    "get_state": ["window_name"],
-                    "check_exists": ["window_name"],
-                    "get_geometry": ["window_name"],
-                },
-            ),
-        ]
-    )

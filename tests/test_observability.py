@@ -355,11 +355,11 @@ async def test_production_server_emits_invocation_records(mode, invocation_log):
     from controldesk_mcp.server.app import mcp
 
     async with Client(mcp, mode=mode) as client:
-        result = await client.call_tool("controldesk_app_discover", {})
+        result = await client.call_tool("controldesk_app_get_logs", {})
 
     assert not result.is_error
     (record,) = _records(invocation_log)
-    assert record["properties"]["ToolName"] == "controldesk_app_discover"
+    assert record["properties"]["ToolName"] == "controldesk_app_get_logs"
     assert record["properties"]["OutcomeCode"] == "OK"
 
 
@@ -396,14 +396,14 @@ async def test_stdio_keeps_invocation_logs_off_the_protocol_stream():
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr:
         async with stdio_client(server, errlog=stderr) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
-            result = await session.call_tool("controldesk_app_discover", {})
+            result = await session.call_tool("controldesk_app_get_logs", {})
         stderr.seek(0)
         records = [json.loads(line) for line in stderr]
 
     assert not result.is_error
     invocation = [record for record in records if record.get("eventId", {}).get("name") == "ToolInvocationCompleted"]
     assert len(invocation) == 1
-    assert invocation[0]["properties"]["ToolName"] == "controldesk_app_discover"
+    assert invocation[0]["properties"]["ToolName"] == "controldesk_app_get_logs"
     assert invocation[0]["properties"]["OutcomeCode"] == "OK"
 
 

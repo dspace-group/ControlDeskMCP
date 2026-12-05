@@ -9,7 +9,7 @@ Tools implemented (domain: measurement):
                           configure_buffer, configure_settings,
                           signal_add, signal_remove, list_signals
 
-  Additional operations (optional catalog: measurement_discover):
+  Additional operations:
     GROUP: RASTERS
       measurement_raster_manage — Raster operations: raster_add, raster_list, raster_remove
 
@@ -26,16 +26,12 @@ Tools implemented (domain: measurement):
       data_logger_manage — Data logger lifecycle: create, configure,
                            start, stop, list, remove
 
-  META / Discovery:
-    measurement_discover — Returns an optional catalogue of additional measurement tools
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.measurement_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.base import DryRunPreviewResult, is_safe_absolute_path
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -64,7 +60,6 @@ from controldesk_mcp.models.measurement import (
     MeasurementConfigureBufferResult,
     MeasurementConfigureSettingsInput,
     MeasurementConfigureSettingsResult,
-    MeasurementDiscoverResult,
     MeasurementExportRecordingInput,
     MeasurementExportRecordingResult,
     MeasurementGetConfigurationInput,
@@ -99,7 +94,6 @@ from controldesk_mcp.models.measurement import (
     MeasurementStopResult,
     RecordingManageAction,
     RecordingManageInput,
-    ToolActionEntry,
     TriggerConditionTimeLimitInput,
     TriggerConditionTimeLimitResult,
     TriggerConditionTriggerBasedInput,
@@ -198,8 +192,7 @@ async def measurement_stop(
         "error, so check measurement_query(action='list_signals') first). The returned is_connected "
         "means the signal is used by an instrument on a layout, not that its platform is connected; "
         "'signal_remove' — remove a signal (requires connection_path). "
-        "Use measurement_query for state, configuration, and signals. measurement_discover "
-        "provides an optional catalog of rasters, triggers, recordings, bookmarks, and data loggers."
+        "Use controldesk_measurement_query for state, configuration, and signals."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -323,7 +316,6 @@ async def measurement_query(
         "'raster_list' — list all configured rasters; "
         "'raster_remove' — remove a raster "
         "(requires platform_name, raster_name; measurement must NOT be running). "
-        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
@@ -525,7 +517,6 @@ async def trigger_manage(
         "measurement must be running); "
         "'bookmark_list' — list bookmarks from a recording (requires recording_index); "
         "'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). "
-        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
@@ -668,7 +659,6 @@ async def recording_manage(
         "'stop' — stop writing and finalize the output file (requires logger_name); "
         "'list' — list all data loggers with state and file configuration; "
         "'remove' — remove a logger registration (requires logger_name; stop first). "
-        "measurement_discover provides an optional catalog; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_LOGGING),
@@ -750,107 +740,3 @@ async def data_logger_manage(
             recovery_hint="Set logger_name to the name of the logger to remove.",
         )
     return await measurement_service.remove_data_logger(DataLoggerRemoveInput(logger_name=params.logger_name))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 8 — measurement_discover ─────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_measurement_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of measurement query and additional operations. "
-        "Call this tool first when you need to manage "
-        "trigger rules, recording files, bookmarks, or data loggers. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
-)
-async def measurement_discover(ctx: Context) -> MeasurementDiscoverResult:
-    return MeasurementDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_measurement_query",
-                purpose="Read-only queries: get measurement state, get configuration, or list configured signals.",
-                actions=["get_state", "get_configuration", "list_signals"],
-                required_params_per_action={
-                    "get_state": [],
-                    "get_configuration": [],
-                    "list_signals": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_measurement_raster_manage",
-                purpose=(
-                    "Manage measurement rasters (sampling intervals): "
-                    "add, list, or remove rasters for platform signal acquisition."
-                ),
-                actions=["raster_add", "raster_list", "raster_remove"],
-                required_params_per_action={
-                    "raster_add": ["platform_name", "raster_interval_ms"],
-                    "raster_list": [],
-                    "raster_remove": ["platform_name", "raster_name"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_measurement_trigger_manage",
-                purpose=(
-                    "Manage trigger rules and recorder start/stop conditions: "
-                    "create/remove rules, configure time-limit or trigger-based conditions."
-                ),
-                actions=[
-                    "rule_create",
-                    "rule_remove",
-                    "condition_time_limit",
-                    "condition_trigger_based",
-                ],
-                required_params_per_action={
-                    "rule_create": ["rule_name", "expression", "signal_mappings"],
-                    "rule_remove": ["rule_name"],
-                    "condition_time_limit": ["enabled", "time_limit_seconds"],
-                    "condition_trigger_based": ["enabled", "condition_type", "rule_name"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_measurement_recording_manage",
-                purpose=(
-                    "Manage recordings in the data pool and measurement bookmarks: "
-                    "list/export/import recordings, add/list/remove bookmarks."
-                ),
-                actions=[
-                    "list_recordings",
-                    "export_recording",
-                    "import_recording",
-                    "bookmark_add",
-                    "bookmark_list",
-                    "bookmark_remove",
-                ],
-                required_params_per_action={
-                    "list_recordings": [],
-                    "export_recording": ["recording_index", "export_path"],
-                    "import_recording": ["import_path"],
-                    "bookmark_add": ["title"],
-                    "bookmark_list": ["recording_index"],
-                    "bookmark_remove": ["recording_index", "bookmark_index"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_measurement_data_logger_manage",
-                purpose=("Manage data logger lifecycle: create, configure, start, stop, list, or remove data loggers."),
-                actions=["create", "configure", "start", "stop", "list", "remove"],
-                required_params_per_action={
-                    "create": ["logger_name"],
-                    "configure": ["logger_name", "output_file_path"],
-                    "start": ["logger_name"],
-                    "stop": ["logger_name"],
-                    "list": [],
-                    "remove": ["logger_name"],
-                },
-            ),
-        ]
-    )

@@ -9,7 +9,7 @@ Prompts registered:
 Measurement tools used across these prompts:
     Core:        controldesk_measurement_start, controldesk_measurement_stop,
                              controldesk_measurement_manage, controldesk_measurement_query
-    Lazy tools:  controldesk_measurement_discover, controldesk_measurement_raster_manage,
+    Other tools:  controldesk_measurement_raster_manage,
                              controldesk_measurement_recording_manage, controldesk_measurement_trigger_manage,
                              controldesk_measurement_data_logger_manage
 
@@ -58,18 +58,16 @@ def run_measurement_workflow(
                 f"1. Call `controldesk_measurement_query` with action='get_state' — if already running, call "
                 f"   `controldesk_measurement_stop` first.\n"
                 f"2. Call `controldesk_measurement_query` with action='get_configuration'.\n"
-                f"3. Optionally call `controldesk_measurement_discover` for an overview of "
-                f"raster and recording tools.\n"
-                f"4. Call `controldesk_measurement_raster_manage` with action='raster_list'. "
+                f"3. Call `controldesk_measurement_raster_manage` with action='raster_list'. "
                 f"   If `{raster_name}` is missing, use action='raster_add' with "
                 f"   raster_interval_ms={sample_time_ms}.\n"
-                f"5. {signal_step}\n"
-                f"6. Call `controldesk_measurement_manage` to configure signals and settings{export_hint}.\n"
-                f"7. Call `controldesk_measurement_start` to begin recording.\n"
-                f"8. After the desired duration, call `controldesk_measurement_stop`.\n"
-                f"9. Call `controldesk_measurement_recording_manage` with "
+                f"4. {signal_step}\n"
+                f"5. Call `controldesk_measurement_manage` to configure signals and settings{export_hint}.\n"
+                f"6. Call `controldesk_measurement_start` to begin recording.\n"
+                f"7. After the desired duration, call `controldesk_measurement_stop`.\n"
+                f"8. Call `controldesk_measurement_recording_manage` with "
                 f"action='list_recordings' to confirm the file.\n"
-                f"10. Report: raster used, signals captured, recording path, and duration."
+                f"9. Report: raster used, signals captured, recording path, and duration."
             ),
         }
     ]
@@ -103,12 +101,11 @@ def add_measurement_bookmark(
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_measurement_query` with action='get_state' to confirm a recording is running. "
                 f"   If not running, start one first (see `run_measurement_workflow` prompt).\n"
-                f"2. Optionally call `controldesk_measurement_discover` for an overview of recording tools.\n"
-                f"3. Call `controldesk_measurement_recording_manage` with "
+                f"2. Call `controldesk_measurement_recording_manage` with "
                 f"action='bookmark_add'{label_arg} to insert the bookmark "
                 f"   at the current timestamp.\n"
-                f"4. Use action='bookmark_list' to confirm the bookmark; use action='bookmark_remove' to remove one.\n"
-                f"5. Report: bookmark label, timestamp, and total bookmark count."
+                f"3. Use action='bookmark_list' to confirm the bookmark; use action='bookmark_remove' to remove one.\n"
+                f"4. Report: bookmark label, timestamp, and total bookmark count."
             ),
         }
     ]
@@ -144,15 +141,14 @@ def manage_data_loggers(
                 f"- Logger name: {logger_name or '(auto-generated)'}\n"
                 f"- Output file: {output_file or '(auto-generated)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Optionally call `controldesk_measurement_discover` for an overview of data logger tools.\n"
-                f"2. Call `controldesk_measurement_data_logger_manage` with action='list' to see existing loggers.\n"
-                f"3. Call `controldesk_measurement_data_logger_manage` with action='create'{name_arg}.\n"
-                f"4. Call `controldesk_measurement_data_logger_manage` with action='configure'{file_arg}.\n"
-                f"5. Call `controldesk_measurement_start` to start the measurement (required before "
+                f"1. Call `controldesk_measurement_data_logger_manage` with action='list' to see existing loggers.\n"
+                f"2. Call `controldesk_measurement_data_logger_manage` with action='create'{name_arg}.\n"
+                f"3. Call `controldesk_measurement_data_logger_manage` with action='configure'{file_arg}.\n"
+                f"4. Call `controldesk_measurement_start` to start the measurement (required before "
                 f"   data loggers can record).\n"
-                f"6. Use action='start' to begin writing and action='stop' to flush and close the file.\n"
-                f"7. When no longer needed, use action='remove'.\n"
-                f"8. Report: logger name, output file path, capture duration."
+                f"5. Use action='start' to begin writing and action='stop' to flush and close the file.\n"
+                f"6. When no longer needed, use action='remove'.\n"
+                f"7. Report: logger name, output file path, capture duration."
             ),
         }
     ]
@@ -185,9 +181,8 @@ def configure_measurement_triggers(
                 f"- Trigger signal: {signal_path or '(to be selected)'}\n\n"
                 f"**Trigger types available:**\n\n"
                 f"**Time-limit trigger** (stops recording after a fixed duration):\n"
-                f"1. Optionally call `controldesk_measurement_discover` for an overview of trigger tools.\n"
-                f"2. Call `controldesk_measurement_trigger_manage` with action='rule_create' to create a rule.\n"
-                f"3. Call `controldesk_measurement_trigger_manage` with "
+                f"1. Call `controldesk_measurement_trigger_manage` with action='rule_create' to create a rule.\n"
+                f"2. Call `controldesk_measurement_trigger_manage` with "
                 f"action='condition_time_limit' to configure the duration "
                 f"   (e.g., stop_after_seconds=60).\n\n"
                 f"**Signal-based trigger** (starts or stops on a variable threshold):\n"

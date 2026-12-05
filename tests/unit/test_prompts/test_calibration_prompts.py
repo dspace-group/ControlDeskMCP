@@ -117,7 +117,7 @@ class TestManageCalibrationDataSets:
     def test_includes_calibration_reference_page(self) -> None:
         from controldesk_mcp.prompts.calibration_prompts import manage_calibration_data_sets
 
-        assert "controldesk_variable_discover" in _text(manage_calibration_data_sets())
+        assert "controldesk_variable_data_set_manage" in _text(manage_calibration_data_sets())
 
     def test_platform_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.calibration_prompts import manage_calibration_data_sets

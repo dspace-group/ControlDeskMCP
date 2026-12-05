@@ -17,7 +17,6 @@ from controldesk_mcp.models.instrument import (
     InstrumentArrangeResult,
     InstrumentConnectSignalResult,
     InstrumentDisconnectSignalResult,
-    InstrumentDiscoverResult,
     InstrumentInfo,
     InstrumentListInput,
     InstrumentListResult,
@@ -281,21 +280,3 @@ class TestInstrumentSignalManage:
 
         assert isinstance(result, InstrumentDisconnectSignalResult)
         assert result["disconnected"] is True
-
-
-# ── instrument_discover ───────────────────────────────────────────────────────
-
-
-class TestInstrumentDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from unittest.mock import MagicMock
-
-        ctx = MagicMock()
-        from controldesk_mcp.tools.instrument.management import instrument_discover
-
-        result = await instrument_discover(ctx)
-
-        assert isinstance(result, InstrumentDiscoverResult)
-        assert len(result["tools"]) == 1
-        assert result["tools"][0]["tool_name"] == "controldesk_instrument_signal_manage"

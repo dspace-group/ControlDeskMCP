@@ -375,22 +375,3 @@ class AppGetLogsResult(DictModelMixin, BaseModel):
     has_more: bool = Field(default=False, description="Whether more log files follow this page.")
     next_offset: int | None = Field(default=None, description="Offset for the next page; null on the last page.")
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the application domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class AppDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from app_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

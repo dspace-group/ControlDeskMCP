@@ -7,14 +7,12 @@ Tools implemented (domain: application lifecycle):
     stop_controldesk            — Gracefully shut down ControlDesk
         app_get_logs        — Return available ControlDesk application log file paths
 
-  Additional operations (optional catalog: app_discover):
+  Additional operations:
     GROUP: WINDOW_MANAGEMENT
       app_window_manage — Window visibility, state, position, and fullscreen operations
                           (actions: set_visible, get_visibility, set_state, get_state,
                                     set_position, set_fullscreen)
 
-  META / Discovery:
-    app_discover        — Returns an optional catalogue of application tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.application_service.
@@ -22,10 +20,7 @@ All orchestration is delegated to controldesk_mcp.services.application_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.application import (
-    AppDiscoverResult,
     AppGetLogsInput,
     AppGetLogsResult,
     AppGetWindowStateResult,
@@ -45,7 +40,6 @@ from controldesk_mcp.models.application import (
     AppVersionConfirmationRequired,
     AppWindowManageAction,
     AppWindowManageInput,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -170,7 +164,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see app_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 4 — app_window_manage ───────────────────────────────────────────────
@@ -283,49 +277,3 @@ async def app_window_manage(
     if "error_code" in data_dict:
         return ErrorEnvelope(**{k: v for k, v in data_dict.items() if k != "markdown"})
     return AppSetFullscreenResult(**data_dict)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — app_discover ────────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_app_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available application management operations "
-        "for an overview. Call this tool when you need to manage "
-        "the ControlDesk window (visibility, state, position, or full-screen). "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
-)
-async def app_discover(ctx: Context) -> AppDiscoverResult:
-    return AppDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_app_window_manage",
-                purpose="Manage ControlDesk main window: visibility, state, position, fullscreen.",
-                actions=[
-                    "set_visible",
-                    "get_visibility",
-                    "set_state",
-                    "get_state",
-                    "set_position",
-                    "set_fullscreen",
-                ],
-                required_params_per_action={
-                    "set_visible": ["visible"],
-                    "get_visibility": [],
-                    "set_state": ["window_state"],
-                    "get_state": [],
-                    "set_position": ["left", "top", "width", "height"],
-                    "set_fullscreen": ["enabled"],
-                },
-            ),
-        ]
-    )

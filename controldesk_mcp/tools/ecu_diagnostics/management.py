@@ -10,9 +10,8 @@ Tools implemented (domain: ecu_diagnostics):
                                              list_logical_links, select_logical_link,
                                              configure_logical_link, list_interfaces,
                                              select_interface
-    controldesk_ecu_diagnostics_discover   — Returns an optional catalogue of diagnostic tools
 
-  Additional operations (optional catalog: controldesk_ecu_diagnostics_discover):
+  Additional operations:
     GROUP: DATABASE_MANAGEMENT
       controldesk_ecu_diagnostics_db_manage      — add_file, list_files
 
@@ -30,8 +29,6 @@ All orchestration is delegated to controldesk_mcp.services.ecu_diagnostics_servi
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.ecu_diagnostics import (
     DiagAddOdxDirectoryInput,
     DiagAddOdxDirectoryResult,
@@ -41,7 +38,6 @@ from controldesk_mcp.models.ecu_diagnostics import (
     DiagConfigureLogicalLinkResult,
     DiagDbManageAction,
     DiagDbManageInput,
-    DiagDiscoverResult,
     DiagLinkManageAction,
     DiagLinkManageInput,
     DiagLinkSetupAction,
@@ -64,7 +60,6 @@ from controldesk_mcp.models.ecu_diagnostics import (
     DiagSetupInput,
     DiagVehicleManageAction,
     DiagVehicleManageInput,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -270,7 +265,7 @@ async def ecu_diagnostics_link_setup(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see ecu_diagnostics_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: DATABASE_MANAGEMENT ────────────────────────────────────────────────
@@ -289,7 +284,6 @@ async def ecu_diagnostics_link_setup(
         "'list_files' — list recorded source paths of database files (requires platform_name); "
         "source paths may no longer exist. "
         "DIAG_ODX_FILE_OUTCOME_UNKNOWN means the database may have changed; inspect it before retrying. "
-        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
@@ -335,7 +329,6 @@ async def ecu_diagnostics_db_manage(
         "Vehicle listing fails if a selection state cannot be determined. "
         "DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN means selection or database state may have changed; "
         "inspect ControlDesk before retrying. "
-        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.VEHICLE_MANAGEMENT),
@@ -386,7 +379,6 @@ async def ecu_diagnostics_vehicle_manage(
         "Configuration supports CAN, K_Line and Ethernet; LIN, FlexRay and DoIP are rejected. "
         "Interface selection sets CreateVariableDescriptionForSelectedLogicalLinks=False. "
         "Selection or configuration failures may have changed state; inspect ControlDesk before retrying. "
-        "Use ecu_diagnostics_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
@@ -469,91 +461,4 @@ async def ecu_diagnostics_link_manage(
             interface_name=params.interface_name,
             channel_index=params.channel_index,
         )
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 3 — controldesk_ecu_diagnostics_discover ────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_ecu_diagnostics_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available ECU Diagnostics operations "
-        "for an overview. Call this tool when you need to "
-        "manage ODX database files individually, manage vehicle selection, or "
-        "manage logical-link and interface settings via dedicated tools. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
-)
-async def ecu_diagnostics_discover(ctx: Context) -> DiagDiscoverResult:
-    return DiagDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_ecu_diagnostics_db_manage",
-                purpose=("Add individual ODX files to or list files in the active diagnostics database."),
-                actions=["add_file", "list_files"],
-                required_params_per_action={
-                    "add_file": ["platform_name", "file_path"],
-                    "list_files": ["platform_name"],
-                },
-                group="database_management",
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_ecu_diagnostics_vehicle_manage",
-                purpose="List all vehicles or select a vehicle for the diagnostics session.",
-                actions=["list_vehicles", "select_vehicle"],
-                required_params_per_action={
-                    "list_vehicles": ["platform_name"],
-                    "select_vehicle": ["platform_name", "vehicle_name"],
-                },
-                group="vehicle_management",
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_ecu_diagnostics_link_manage",
-                purpose=(
-                    "Manage logical links: list, select, configure protocol/connection, "
-                    "list vendors/interfaces, select interface channel."
-                ),
-                actions=[
-                    "list_links",
-                    "select_link",
-                    "configure_link",
-                    "list_interfaces",
-                    "select_interface",
-                ],
-                required_params_per_action={
-                    "list_links": ["platform_name"],
-                    "select_link": ["platform_name", "link_name"],
-                    "configure_link": [
-                        "platform_name",
-                        "link_name",
-                        "protocol",
-                        "physical_connection",
-                    ],
-                    "list_interfaces": ["platform_name", "link_name"],
-                    "select_interface": [
-                        "platform_name",
-                        "link_name",
-                        "vendor_name",
-                        "interface_name",
-                    ],
-                },
-                group="link_management",
-            ),
-        ],
-        hint=(
-            "Call these tools after running ecu_diagnostics_discover to set up the "
-            "Diagnostic2 platform before connecting. Typical order: "
-            "ecu_diagnostics_setup (add_odx_directory) → "
-            "ecu_diagnostics_link_setup (list_vehicles → select_vehicle → "
-            "list_logical_links → configure_logical_link → list_interfaces → "
-            "select_interface) → platform_connect."
-        ),
     )

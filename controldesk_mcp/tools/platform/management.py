@@ -7,7 +7,7 @@ Tools implemented (domain: platform management):
     platform_disconnect — Release the ECU communication link
     platform_manage     — All platform configuration/query operations (14 actions)
 
-  Additional operations (optional catalog: platform_discover):
+  Additional operations:
     GROUP: ADMIN
       platform_admin_manage — Admin operations: remove, rename, set_enabled
 
@@ -17,16 +17,12 @@ Tools implemented (domain: platform management):
                                   get_registered_info, refresh_configuration,
                                   refresh_interface_connections
 
-  META / Discovery:
-    platform_discover — Returns an optional catalogue of platform tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.platform_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.platform import (
@@ -51,7 +47,6 @@ from controldesk_mcp.models.platform import (
     PlatformConnectResult,
     PlatformDisconnectInput,
     PlatformDisconnectResult,
-    PlatformDiscoverResult,
     PlatformGetConnectionStateInput,
     PlatformGetConnectionStateResult,
     PlatformGetInfoInput,
@@ -85,7 +80,6 @@ from controldesk_mcp.models.platform import (
     PlatformSetApiVersionResult,
     PlatformSetEnabledInput,
     PlatformSetEnabledResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -335,7 +329,7 @@ async def platform_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see platform_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: PLATFORM_QUERY ───────────────────────────────────────────────────────────
@@ -355,7 +349,6 @@ async def platform_manage(
         "'list_interfaces' — list CAN vendors and channels (requires platform_name); "
         "'list_types' — catalog of all supported platform type names; "
         "'list_hardware_types' — catalog of hardware types and registration requirements. "
-        "Use platform_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
@@ -579,86 +572,4 @@ async def platform_hardware_manage(
     # refresh_interface_connections
     return await platform_service.refresh_interface_connections(
         PlatformRefreshInterfaceConnectionsInput(force_driver_reset=params.force_driver_reset)
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — platform_discover ────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_platform_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available platform operations "
-        "for an overview. Call this tool when you need to perform "
-        "admin operations on platforms (remove, rename, set_enabled) or hardware registry "
-        "operations (register, clear, refresh). "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
-)
-async def platform_discover(ctx: Context) -> PlatformDiscoverResult:
-    return PlatformDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_platform_query",
-                purpose=(
-                    "Read-only queries: list platforms, get info, get connection state, "
-                    "list interfaces, list types, list hardware types."
-                ),
-                actions=[
-                    "list",
-                    "get_info",
-                    "get_connection_state",
-                    "list_interfaces",
-                    "list_types",
-                    "list_hardware_types",
-                ],
-                required_params_per_action={
-                    "list": [],
-                    "get_info": ["platform_name"],
-                    "get_connection_state": ["platform_name"],
-                    "list_interfaces": ["platform_name"],
-                    "list_types": [],
-                    "list_hardware_types": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_platform_admin_manage",
-                purpose=("Perform administrative operations on platforms: remove, rename, set_enabled."),
-                actions=["remove", "rename", "set_enabled"],
-                required_params_per_action={
-                    "remove": ["platform_name"],
-                    "rename": ["platform_name", "new_name"],
-                    "set_enabled": ["platform_name", "enabled"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_platform_hardware_manage",
-                purpose=(
-                    "Manage hardware platform registry: register, clear, list, inspect, and refresh hardware platforms."
-                ),
-                actions=[
-                    "register_hardware",
-                    "clear_registered",
-                    "list_registered_hardware",
-                    "get_registered_info",
-                    "refresh_configuration",
-                    "refresh_interface_connections",
-                ],
-                required_params_per_action={
-                    "register_hardware": ["platform_type", "ip_address"],
-                    "clear_registered": ["confirm"],
-                    "list_registered_hardware": [],
-                    "get_registered_info": ["index"],
-                    "refresh_configuration": [],
-                    "refresh_interface_connections": [],
-                },
-            ),
-        ]
     )

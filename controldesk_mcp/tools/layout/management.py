@@ -6,9 +6,8 @@ Tools implemented (domain: layout management):
     layout_list    — Enumerate currently open layouts in the active experiment
     layout_manage  — Combined lifecycle operations: create, open, save, close, activate,
                      get_info, configure
-    layout_discover — Returns an optional catalogue of layout tools and actions
 
-  Additional operations (optional catalog: layout_discover):
+  Additional operations:
     GROUP: LAYOUT_IO
       layout_io_manage — Export/import layouts and connection files
 
@@ -20,15 +19,12 @@ All orchestration is delegated to controldesk_mcp.services.layout_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.layout import (
     LayoutActivateResult,
     LayoutCloseResult,
     LayoutConfigureResult,
     LayoutCreateResult,
-    LayoutDiscoverResult,
     LayoutExportConnectionFileResult,
     LayoutExportResult,
     LayoutGetInfoResult,
@@ -43,7 +39,6 @@ from controldesk_mcp.models.layout import (
     LayoutOpenResult,
     LayoutQueryInput,
     LayoutSaveResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -189,7 +184,7 @@ async def layout_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see layout_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LAYOUT_IO ──────────────────────────────────────────────────────────
@@ -209,7 +204,6 @@ async def layout_manage(
         "(requires connection_file_path); "
         "'export_connection_file' — export signal connections from the active layout "
         "to a .cdx file (requires connection_file_path). "
-        "Use layout_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
@@ -264,40 +258,3 @@ async def layout_io_manage(
             recovery_hint="Provide the full file path for the .cdx export file.",
         )
     return await layout_service.layout_export_connection_file(params.connection_file_path)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 3 — layout_discover ──────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_layout_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available layout operations "
-        "for an overview. Call this tool when you need to "
-        "export or import layouts or connection files. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
-)
-async def layout_discover(ctx: Context) -> LayoutDiscoverResult:
-    return LayoutDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_layout_io_manage",
-                purpose=("Export/import layouts (.lax) and signal connection files (.cdx) for the active experiment."),
-                actions=["export", "import", "import_connection_file", "export_connection_file"],
-                required_params_per_action={
-                    "export": ["export_path"],
-                    "import": ["import_path"],
-                    "import_connection_file": ["connection_file_path"],
-                    "export_connection_file": ["connection_file_path"],
-                },
-            ),
-        ]
-    )

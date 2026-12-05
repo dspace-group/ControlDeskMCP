@@ -282,22 +282,3 @@ class CalibrationPageManageInput(ToolInput):
         description="Name of the platform for the page copy operation.",
         examples=["XCP", "XCPonEth"],
     )
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the calibration domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class CalibrationDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from calibration_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

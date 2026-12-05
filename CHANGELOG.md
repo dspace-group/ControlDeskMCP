@@ -52,11 +52,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output schemas for measurement tools, and audience and priority
   annotations on resources.
 
+### Removed
+
+- The 14 `controldesk_<domain>_discover` catalogue tools. They repeated what
+  `tools/list` already says and dated from lazy loading; three still said
+  "Call this tool first". Use the tool list, the catalogue resources, or
+  `controldesk_toolset_enable`.
+
 ### Changed
 
-- Only the `core` toolset is listed by default: 57 tools, about 133 KB of
-  `tools/list` (about 33k tokens), down from 93 tools and 214 KB. Set
-  `CONTROLDESK_TOOLSETS=all` for the previous tool list.
+- Only the `core` toolset is listed by default: 48 tools, about 126 KB of
+  `tools/list` (about 32k tokens), down from 93 tools and 214 KB. Set
+  `CONTROLDESK_TOOLSETS=all` for every remaining tool.
 - Output schemas and `structuredContent` are off by default; set
   `MCP_OUTPUT_SCHEMAS=true` to turn them on. Tools still return the same JSON
   text. The default `tools/list` is now about 210 KB (about 54k tokens), down

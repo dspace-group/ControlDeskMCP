@@ -655,22 +655,3 @@ class BusReplaySetActivatedResult(DictModelMixin, BaseModel):
     state: str
     previous_activated: bool
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class BusReplayToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the bus replay domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class BusReplayDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from bus_replay_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[BusReplayToolActionEntry]

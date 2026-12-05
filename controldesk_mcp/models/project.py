@@ -773,22 +773,3 @@ class ExperimentIoManageInput(ToolInput):
         description="New experiment name. Required for: rename, save_as.",
         examples=["Experiment_Renamed", "Experiment1_Copy"],
     )
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the project domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class ProjectDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from project_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

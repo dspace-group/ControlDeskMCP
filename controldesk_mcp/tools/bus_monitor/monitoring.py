@@ -8,21 +8,17 @@ Tools implemented (domain: bus monitor):
     bus_monitor_manage    — Lifecycle operations: start, stop, get_state, list, remove,
                             clear_all, rename
 
-  Additional operations (optional catalog: bus_monitor_discover):
+  Additional operations:
     GROUP: MONITOR_MANAGEMENT
       bus_monitor_save      — Save monitor buffer to a log file (with optional time axis)
       bus_monitor_load_data — Load a log file into the monitor buffer
 
-  META / Discovery:
-    bus_monitor_discover  — Returns an optional catalogue of bus monitor tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_monitor_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_monitor import (
@@ -33,7 +29,6 @@ from controldesk_mcp.models.bus_monitor import (
     BusMonitorConfigureResult,
     BusMonitorCreateInput,
     BusMonitorCreateResult,
-    BusMonitorDiscoverResult,
     BusMonitorGetStateInput,
     BusMonitorGetStateResult,
     BusMonitorListInput,
@@ -57,7 +52,6 @@ from controldesk_mcp.models.bus_monitor import (
     BusMonitorStartResult,
     BusMonitorStopInput,
     BusMonitorStopResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -236,9 +230,9 @@ async def bus_monitor_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see bus_monitor_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see bus_monitor_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: MONITOR_MANAGEMENT ─────────────────────────────────────────────────
@@ -255,7 +249,6 @@ async def bus_monitor_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) (requires monitor_name); "
         "'list' — enumerate all monitors on a physical bus access with pagination. "
-        "Use bus_monitor_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
@@ -357,55 +350,3 @@ async def bus_monitor_load_data(
     params: BusMonitorLoadDataInput,
 ) -> BusMonitorLoadDataResult | ErrorEnvelope:
     return await bus_monitor_service.load_monitor_data(params)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 6 — bus_monitor_discover ────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_bus_monitor_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available bus monitor operations "
-        "for an overview. Call this tool when you need to save "
-        "monitor buffer data to a file or load a log file into a monitor. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
-)
-async def bus_monitor_discover(ctx: Context) -> BusMonitorDiscoverResult:
-    return BusMonitorDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_bus_monitor_query",
-                purpose="Read-only queries: get monitor state (Running/Stopped) or list all monitors on a bus access.",
-                actions=["get_state", "list"],
-                required_params_per_action={
-                    "get_state": ["monitor_name", "system_index", "bus_type"],
-                    "list": ["system_index", "bus_type"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_monitor_save",
-                purpose=(
-                    "Save the current monitor buffer contents to a log file on disk. "
-                    "Optionally specify a time axis (ApplicationTime or SyncTime)."
-                ),
-                actions=[],
-                required_params_per_action={},
-                required_params=["monitor_name", "system_index", "bus_type", "output_file_path"],
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_bus_monitor_load_data",
-                purpose="Load a previously saved log file into the monitor buffer for offline viewing.",
-                actions=[],
-                required_params_per_action={},
-                required_params=["monitor_name", "system_index", "bus_type", "log_file_path"],
-            ),
-        ]
-    )

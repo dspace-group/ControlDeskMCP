@@ -8,7 +8,7 @@ Tools implemented (domain: online calibration):
     calibration_manage — Mutating page operations: activate_reference_page,
                          activate_working_page, refresh_parameters
 
-  Additional operations (optional catalog: calibration_discover):
+  Additional operations:
     GROUP: CALIBRATION_QUERY
       calibration_query   — Read-only state query: get_state
 
@@ -19,16 +19,12 @@ Tools implemented (domain: online calibration):
       calibration_page_manage — Page copy operations: copy_working_to_reference,
                                 copy_reference_to_working
 
-  META / Discovery:
-    calibration_discover — Returns an optional catalogue of calibration tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.calibration_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.calibration import (
@@ -40,7 +36,6 @@ from controldesk_mcp.models.calibration import (
     CalibrationCopyReferencePageToWorkingResult,
     CalibrationCopyWorkingPageToReferenceInput,
     CalibrationCopyWorkingPageToReferenceResult,
-    CalibrationDiscoverResult,
     CalibrationGetStateInput,
     CalibrationGetStateResult,
     CalibrationManageAction,
@@ -64,7 +59,6 @@ from controldesk_mcp.models.calibration import (
     ProposedCalibrationStartResult,
     ProposedCalibrationStopInput,
     ProposedCalibrationStopResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -173,7 +167,7 @@ async def calibration_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# Additional tools; see calibration_discover for an optional catalog.
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CALIBRATION_QUERY ───────────────────────────────────────────────────────
@@ -188,7 +182,6 @@ async def calibration_manage(
         "Read-only queries for online calibration state (readOnlyHint=true). "
         "'get_state' — query current online calibration state (Started/Stopped) and "
         "proposed calibration state (Active/Inactive). "
-        "Use calibration_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
@@ -282,60 +275,4 @@ async def calibration_page_manage(
     # copy_reference_to_working
     return await calibration_service.copy_reference_page_to_working(
         CalibrationCopyReferencePageToWorkingInput(platform_name=params.platform_name)
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 6 — calibration_discover ────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_calibration_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available calibration operations "
-        "for an overview. Call this tool when you need to manage "
-        "proposed calibration sessions or perform ECU page copy operations. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.CALIBRATION, ToolGroup.ONLINE_CALIBRATION),
-)
-async def calibration_discover(ctx: Context) -> CalibrationDiscoverResult:
-    return CalibrationDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_calibration_query",
-                purpose="Read-only query for current calibration state (Started/Stopped) and proposed session state.",
-                actions=["get_state"],
-                required_params_per_action={"get_state": []},
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_proposed_calibration_manage",
-                purpose=(
-                    "Manage proposed calibration session lifecycle: start, stop, apply, or cancel a proposed session."
-                ),
-                actions=["start", "stop", "apply", "cancel"],
-                required_params_per_action={
-                    "start": [],
-                    "stop": [],
-                    "apply": [],
-                    "cancel": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_calibration_page_manage",
-                purpose=(
-                    "Copy ECU calibration pages: working-to-reference or reference-to-working (requires platform_name)."
-                ),
-                actions=["copy_working_to_reference", "copy_reference_to_working"],
-                required_params_per_action={
-                    "copy_working_to_reference": ["platform_name"],
-                    "copy_reference_to_working": ["platform_name"],
-                },
-            ),
-        ]
     )

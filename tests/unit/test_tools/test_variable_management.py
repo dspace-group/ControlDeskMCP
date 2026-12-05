@@ -25,7 +25,6 @@ from controldesk_mcp.models.variable import (
     VariableDescriptionManageAction,
     VariableDescriptionManageInput,
     VariableDescriptionRemoveResult,
-    VariableDiscoverResult,
     VariableFindInput,
     VariableFindResult,
     VariableListAction,
@@ -972,80 +971,6 @@ class TestVariableDescriptionManage:
             )
 
         assert isinstance(result, ErrorEnvelope)
-
-
-# ── TestVariableDiscover ──────────────────────────────────────────────────────
-
-
-class TestVariableDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        assert isinstance(result, VariableDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 3
-
-    @pytest.mark.asyncio
-    async def test_discover_has_variable_list_tool(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_variable_list" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_data_set_manage_tool(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_variable_data_set_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_variable_description_manage_tool(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_variable_description_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_variable_list_actions(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        variable_list_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_variable_list")
-        assert "list_all" in variable_list_tool["actions"]
-        assert "list_array_elements" in variable_list_tool["actions"]
-        assert "list_group_variables" in variable_list_tool["actions"]
-
-    @pytest.mark.asyncio
-    async def test_data_set_manage_actions(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        ds_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_variable_data_set_manage")
-        assert "activate_working_page" in ds_tool["actions"]
-        assert "activate_reference_page" in ds_tool["actions"]
-
-    @pytest.mark.asyncio
-    async def test_variable_description_manage_actions(self) -> None:
-        from controldesk_mcp.tools.variable_management.management import variable_discover
-
-        result = await variable_discover(AsyncMock())
-
-        vd_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_variable_description_manage")
-        assert "list" in vd_tool["actions"]
-        assert "activate" in vd_tool["actions"]
-        assert "remove" in vd_tool["actions"]
 
 
 # ── TestVariableInputModels ───────────────────────────────────────────────────

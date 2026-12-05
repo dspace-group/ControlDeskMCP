@@ -8,7 +8,7 @@ Convention: every tool domain owns its own models module under controldesk_mcp/m
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -392,22 +392,3 @@ class InstrumentDisconnectSignalResult(DictModelMixin, BaseModel):
     instrument_name: str
     variable_path: Optional[str] = None
     timestamp_utc: str
-
-
-# ── Discovery model ───────────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Describes a single tool with its supported actions and required parameters."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class InstrumentDiscoverResult(DictModelMixin, BaseModel):
-    """Result of instrument_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

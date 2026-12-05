@@ -862,26 +862,3 @@ class BusFilterRemoveResult(DictModelMixin, BaseModel):
     removed: bool
     filter_name: str
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the bus logging domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-    required_params: list[str] = Field(
-        default_factory=list,
-        description="Required parameters for tools without an action field.",
-    )
-
-
-class BusLoggingDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from bus_logging_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

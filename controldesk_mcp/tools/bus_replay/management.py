@@ -7,19 +7,15 @@ Tools implemented (domain: bus replay):
     bus_replay_configure — Configure replay settings (file, mode, duration)
     bus_replay_manage    — Lifecycle operations: start, stop, get_state, list
 
-  Additional operations (optional catalog: bus_replay_discover):
+  Additional operations:
     bus_replay_admin_manage — Admin operations: remove, clear_all, set_activated, rename
 
-  META / Discovery:
-    bus_replay_discover  — Returns an optional catalogue of bus replay tools and actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.bus_replay_service.
 """
 
 from __future__ import annotations
-
-from mcp.server.mcpserver import Context
 
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.bus_replay import (
@@ -32,7 +28,6 @@ from controldesk_mcp.models.bus_replay import (
     BusReplayConfigureResult,
     BusReplayCreateInput,
     BusReplayCreateResult,
-    BusReplayDiscoverResult,
     BusReplayGetStateInput,
     BusReplayGetStateResult,
     BusReplayListInput,
@@ -51,7 +46,6 @@ from controldesk_mcp.models.bus_replay import (
     BusReplayStartResult,
     BusReplayStopInput,
     BusReplayStopResult,
-    BusReplayToolActionEntry,
 )
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
@@ -182,7 +176,6 @@ async def bus_replay_manage(
         "Set 'action' to specify what to do: "
         "'get_state' — query current state (Running/Stopped) and activation status (requires replay_name); "
         "'list' — enumerate all replays on a physical bus access with pagination. "
-        "Use bus_replay_discover for an optional overview; this tool is available directly."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
@@ -224,7 +217,7 @@ async def bus_replay_query(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON tools — lazy-loaded, access via bus_replay_discover
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 4 — bus_replay_admin_manage ───────────────────────────────────────────
@@ -332,50 +325,4 @@ async def bus_replay_admin_manage(
             bus_platform_index=params.bus_platform_index,
             physical_bus_access_index=params.physical_bus_access_index,
         )
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Optional tool catalog
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — bus_replay_discover ───────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_bus_replay_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available bus replay operations "
-        "for an overview. Call this tool when you need to perform "
-        "admin operations on bus replays (remove, clear_all, set_activated, rename). "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
-)
-async def bus_replay_discover(ctx: Context) -> BusReplayDiscoverResult:
-    return BusReplayDiscoverResult(
-        tools=[
-            BusReplayToolActionEntry(
-                tool_name="controldesk_bus_replay_query",
-                purpose="Read-only queries: get replay state (Running/Stopped) or list all replays on a bus access.",
-                actions=["get_state", "list"],
-                required_params_per_action={
-                    "get_state": ["replay_name", "system_index", "bus_type"],
-                    "list": ["system_index", "bus_type"],
-                },
-            ),
-            BusReplayToolActionEntry(
-                tool_name="controldesk_bus_replay_admin_manage",
-                purpose=("Perform administrative operations on bus replays: remove, clear_all, set_activated, rename."),
-                actions=["remove", "clear_all", "set_activated", "rename"],
-                required_params_per_action={
-                    "remove": ["replay_name"],
-                    "clear_all": ["confirm"],
-                    "set_activated": ["replay_name", "activated"],
-                    "rename": ["replay_name", "new_name"],
-                },
-            ),
-        ]
     )
