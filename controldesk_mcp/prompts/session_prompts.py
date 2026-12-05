@@ -31,14 +31,15 @@ def start_automation_session(
     """Generate a session setup workflow prompt."""
     version_clause = f" (version `{controldesk_version}`)" if controldesk_version else ""
     version_arg = f", controldesk_version='{controldesk_version}'" if controldesk_version else ""
-    project_arg = f", project_path='{project_path}'" if project_path else ""
     platform_arg = f", platform_name='{platform_name}'" if platform_name else ""
+    project_line = f"Project path: {project_path}\n" if project_path else ""
 
     return [
         {
             "role": "user",
             "content": (
-                f"Set up a ControlDesk automation session{version_clause}.\n\n"
+                f"Set up a ControlDesk automation session{version_clause}.\n"
+                f"{project_line}\n"
                 f"**Required steps — execute in order:**\n\n"
                 f"1. Read the resource `controldesk://server/info` to confirm the server is "
                 f"reachable and report its version.\n"
@@ -46,8 +47,9 @@ def start_automation_session(
                 f"   Report whether a new instance was started or an existing one was attached.\n"
                 f"3. Read the resource `controldesk://server/connection-status` to confirm the "
                 f"   bridge state.\n"
-                f"4. If a project path was provided: call `controldesk_project_open`{project_arg} and confirm "
-                f"   the project opened successfully.\n"
+                f"4. If a project path was provided: call `controldesk_project_open` with name set to the "
+                f"   project's name from that path (activate its project root first with "
+                f"   `controldesk_project_root_manage` if needed) and confirm the project opened.\n"
                 f"5. If a platform was specified: call `controldesk_platform_connect`{platform_arg}, then "
                 f"   call `controldesk_platform_query` with action='get_connection_state' to verify.\n"
                 f"6. Summarise the session state: ControlDesk version, open project, platform "

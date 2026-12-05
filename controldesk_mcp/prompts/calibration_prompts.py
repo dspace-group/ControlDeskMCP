@@ -44,15 +44,18 @@ def run_calibration_workflow(
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_platform_query` with action='get_connection_state'"
                 f"{platform_arg}. If not connected, call `controldesk_platform_connect`{platform_arg} first.\n"
-                f"2. Call `controldesk_calibration_start`{platform_arg} to enable online calibration mode.\n"
-                f"3. Call `controldesk_calibration_page_manage` with action='copy_reference_to_working'"
-                f"{platform_arg} when a reference-page copy is required.\n"
-                f"4. Use `controldesk_variable_write` with the matching write_type to adjust parameters.\n"
-                f"5. Verify changes using `controldesk_variable_read` with the matching read_type.\n"
-                f"6. To persist changes, call `controldesk_calibration_page_manage` with "
-                f"   action='copy_working_to_reference'{platform_arg}.\n"
-                f"7. Call `controldesk_calibration_stop`{platform_arg} to end the calibration session.\n"
-                f"8. Report: parameters modified, final values, and calibration state."
+                f"2. To start from the baseline, call `controldesk_calibration_page_manage` with "
+                f"   action='copy_reference_to_working'{platform_arg} now: page copies need online calibration "
+                f"   and measurement stopped.\n"
+                f"3. Call `controldesk_calibration_start` to start online calibration on all platforms.\n"
+                f"4. Call `controldesk_calibration_manage` with action='activate_working_page' so writes take "
+                f"   effect.\n"
+                f"5. Use `controldesk_variable_write` with the matching action to adjust parameters.\n"
+                f"6. Verify changes using `controldesk_variable_read` with the matching read_type.\n"
+                f"7. Call `controldesk_calibration_stop` to end online calibration.\n"
+                f"8. To persist changes, call `controldesk_calibration_page_manage` with "
+                f"   action='copy_working_to_reference'{platform_arg} while the platform stays connected.\n"
+                f"9. Report: parameters modified, final values, and calibration state."
             ),
         }
     ]
@@ -121,7 +124,6 @@ def manage_calibration_data_sets(
     platform_name: str = "",
 ) -> list[dict]:
     """Generate a calibration data-set management workflow prompt."""
-    platform_arg = f", platform_name='{platform_name}'" if platform_name else ""
 
     return [
         {
@@ -134,7 +136,8 @@ def manage_calibration_data_sets(
                 f"- **Working page**: RAM copy — editable, changes are temporary.\n"
                 f"- **Reference page**: Flash/ROM baseline — persisted values.\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_calibration_start`{platform_arg} if calibration is not active.\n"
+                f"1. Call `controldesk_calibration_start` if online calibration is not running "
+                f"   (`controldesk_calibration_query` with action='get_state').\n"
                 f"2. To activate the editable working page, call `controldesk_variable_data_set_manage` "
                 f"with action='activate_working_page'.\n"
                 f"3. Make the required parameter changes via `controldesk_variable_write`.\n"

@@ -30,7 +30,7 @@ def manage_tool_windows(
     window_name: str = "",
 ) -> list[dict]:
     """Generate a tool window management workflow prompt."""
-    name_arg = f", name='{window_name}'" if window_name else ""
+    name_arg = f", window_name='{window_name}'" if window_name else ""
 
     return [
         {
@@ -49,7 +49,7 @@ def manage_tool_windows(
                 f"4. To inspect state: call `controldesk_tool_window_query` with action='get_state'{name_arg}.\n"
                 f"5. To change docking: call `controldesk_tool_window_manage` with "
                 f"   action='set_dock_state'{name_arg} and "
-                f"   the desired dock location (left, right, bottom, floating, etc.).\n"
+                f"   dock_state Docked, DockedAsDocument, AutoHidden or Floating.\n"
                 f"6. To close a window: call `controldesk_tool_window_manage` with action='close'{name_arg}.\n"
                 f"7. Report: window name, final dock state, and visibility."
             ),

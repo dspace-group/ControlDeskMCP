@@ -21,8 +21,7 @@ from controldesk_mcp.server.app import mcp
     name="run_recorder_main_workflow",
     description=(
         "End-to-end workflow for using the ControlDesk main recorder: "
-        "configure the recorder, add signals to record, start, pause/resume, "
-        "and stop recording. "
+        "configure the recorder, add signals to record, start and stop recording. "
         "The main recorder is the primary data-capture component for signal recording "
         "in ControlDesk. "
         "Accepts optional signal path and output file."
@@ -33,8 +32,8 @@ def run_recorder_main_workflow(
     output_file: str = "",
 ) -> list[dict]:
     """Generate a main recorder workflow prompt."""
-    signal_arg = f", signal_path='{signal_path}'" if signal_path else ""
-    file_arg = f", output_file='{output_file}'" if output_file else ""
+    signal_arg = f", connection_path='{signal_path}'" if signal_path else ""
+    file_arg = f", base_filename='{output_file}'" if output_file else ""
 
     return [
         {
@@ -43,26 +42,23 @@ def run_recorder_main_workflow(
                 f"Configure and run the ControlDesk main recorder.\n\n"
                 f"**Parameters:**\n"
                 f"- Signal: {signal_path or '(to be selected)'}\n"
-                f"- Output file: {output_file or '(auto-generated)'}\n\n"
+                f"- Output file name: {output_file or '(to be chosen)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_recorder_query` with action='get_state' to check the current recorder state. "
                 f"   If already recording, call `controldesk_recorder_main_stop` first.\n"
-                f"2. Call `controldesk_recorder_config_manage` with action='configure'{file_arg} "
-                f"   to set the output file, "
-                f"   trigger mode, and recording options.\n"
-                f"3. Call `controldesk_recorder_signal_manage` with action='list' to see configured "
+                f"2. Call `controldesk_recorder_main_manage` with action='configure'{file_arg} "
+                f"   to set the output file name and recording options.\n"
+                f"3. Call `controldesk_recorder_signal_manage` with action='list_signals' to see the signals "
                 f"   configured for recording.\n"
                 f"4. Add the required signals:\n"
-                f"   - Call `controldesk_recorder_signal_manage` with action='add'{signal_arg} for each signal to "
-                f"     capture.\n"
-                f"   - To remove unwanted signals, use action='remove'.\n"
+                f"   - Call `controldesk_recorder_signal_manage` with action='add_signal'{signal_arg} for each "
+                f"     signal to capture.\n"
+                f"   - To remove unwanted signals, use action='remove_signal'.\n"
                 f"5. Call `controldesk_recorder_main_start` to begin recording.\n"
-                f"6. During recording, call `controldesk_recorder_main_manage` with "
-                f"   action='pause' or action='resume'.\n"
-                f"7. When done, call `controldesk_recorder_main_stop` to finish the recording and "
+                f"6. When done, call `controldesk_recorder_main_stop` to finish the recording and "
                 f"   flush data to the output file.\n"
-                f"8. Call `controldesk_recorder_query` with action='get_state' to confirm it stopped.\n"
-                f"9. Report: signals recorded, output file path, and recording duration."
+                f"7. Call `controldesk_recorder_query` with action='get_state' to confirm it stopped.\n"
+                f"8. Report: signals recorded, output files, and recording duration."
             ),
         }
     ]

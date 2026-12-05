@@ -43,7 +43,7 @@ def run_measurement_workflow(
         if signals
         else "   Call `controldesk_measurement_query` with action='list_signals' first to browse signals."
     )
-    export_hint = f" with recording_name='{recording_name}'" if recording_name else ""
+    recording_hint = f" named '{recording_name}'" if recording_name else ""
 
     return [
         {
@@ -62,11 +62,12 @@ def run_measurement_workflow(
                 f"   If `{raster_name}` is missing, use action='raster_add' with "
                 f"   raster_interval_ms={sample_time_ms}.\n"
                 f"4. {signal_step}\n"
-                f"5. Call `controldesk_measurement_manage` to configure signals and settings{export_hint}.\n"
+                f"5. Call `controldesk_measurement_manage` with action='signal_add' and connection_path for each "
+                f"   signal, and with action='configure_settings' for the data pool path and auto-save.\n"
                 f"6. Call `controldesk_measurement_start` to begin recording.\n"
                 f"7. After the desired duration, call `controldesk_measurement_stop`.\n"
                 f"8. Call `controldesk_measurement_recording_manage` with "
-                f"action='list_recordings' to confirm the file.\n"
+                f"action='list_recordings' to confirm the recording{recording_hint}.\n"
                 f"9. Report: raster used, signals captured, recording path, and duration."
             ),
         }
@@ -129,7 +130,7 @@ def manage_data_loggers(
     output_file: str = "",
 ) -> list[dict]:
     """Generate a data logger management workflow prompt."""
-    name_arg = f", name='{logger_name}'" if logger_name else ""
+    name_arg = f", logger_name='{logger_name}'" if logger_name else ""
     file_arg = f", output_file_path='{output_file}'" if output_file else ""
 
     return [
@@ -138,16 +139,17 @@ def manage_data_loggers(
             "content": (
                 f"Create and run a ControlDesk data logger.\n\n"
                 f"**Parameters:**\n"
-                f"- Logger name: {logger_name or '(auto-generated)'}\n"
-                f"- Output file: {output_file or '(auto-generated)'}\n\n"
+                f"- Logger name: {logger_name or '(to be chosen)'}\n"
+                f"- Output file: {output_file or '(to be chosen)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_measurement_data_logger_manage` with action='list' to see existing loggers.\n"
                 f"2. Call `controldesk_measurement_data_logger_manage` with action='create'{name_arg}.\n"
-                f"3. Call `controldesk_measurement_data_logger_manage` with action='configure'{file_arg}.\n"
+                f"3. Call `controldesk_measurement_data_logger_manage` with action='configure'{name_arg}{file_arg}.\n"
                 f"4. Call `controldesk_measurement_start` to start the measurement (required before "
                 f"   data loggers can record).\n"
-                f"5. Use action='start' to begin writing and action='stop' to flush and close the file.\n"
-                f"6. When no longer needed, use action='remove'.\n"
+                f"5. Use action='start'{name_arg} to begin writing and action='stop'{name_arg} to flush and close "
+                f"   the file.\n"
+                f"6. When no longer needed, use action='remove'{name_arg}.\n"
                 f"7. Report: logger name, output file path, capture duration."
             ),
         }

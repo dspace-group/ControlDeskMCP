@@ -41,12 +41,12 @@ def manage_project_workflow(
     platform_name: str = "",
 ) -> list[dict]:
     """Generate a project management workflow prompt."""
-    path_arg = f", project_path='{project_path}'" if project_path else ""
     name_arg = f", name='{project_name}'" if project_name else ""
     platform_arg = f", platform_name='{platform_name}'" if platform_name else ""
 
     open_or_create = (
-        f"Call `controldesk_project_open`{path_arg} to open the existing project."
+        f"Call `controldesk_project_open` with name set to the project's name from '{project_path}' "
+        f"to open the existing project."
         if project_path
         else f"Call `controldesk_project_manage` with action='create'{name_arg} to create a new project."
     )
@@ -78,21 +78,19 @@ def manage_project_workflow(
                 "5. Call `controldesk_project_manage` with action='get_info' to confirm the project is loaded and "
                 "report "
                 f"   its name, path, and active experiment.\n"
-                f"6. Optionally call `controldesk_project_manage` with action='configure' to set project-level "
-                f"   options (save path, backup settings, etc.).\n"
-                "7. If a platform name was provided: call `controldesk_platform_manage` with "
+                "6. If a platform name was provided: call `controldesk_platform_manage` with "
                 f"action='add'{platform_arg} "
                 f"   to register the platform, then call `controldesk_platform_connect`{platform_arg}.\n"
-                f"8. Call `controldesk_project_experiment_manage` with action='list' to see existing experiments.\n"
-                "9. If no suitable experiment exists: call `controldesk_project_experiment_manage` with "
+                f"7. Call `controldesk_project_experiment_manage` with action='list' to see existing experiments.\n"
+                "8. If no suitable experiment exists: call `controldesk_project_experiment_manage` with "
                 "action='create' with an "
                 f"   appropriate name.\n"
-                "10. Call `controldesk_project_experiment_manage` with action='activate' to make the experiment "
+                "9. Call `controldesk_project_experiment_manage` with action='activate' to make the experiment "
                 "active.\n"
-                f"11. Call `controldesk_project_manage` with action='save' to persist the project configuration.\n"
-                "12. To back up the project: call `controldesk_project_backup_manage` with action='backup' to create "
+                f"10. Call `controldesk_project_manage` with action='save' to persist the project configuration.\n"
+                "11. To back up the project: call `controldesk_project_backup_manage` with action='backup' to create "
                 "an archive.\n"
-                f"13. Report: project name, active experiment, registered platforms, "
+                f"12. Report: project name, active experiment, registered platforms, "
                 f"    and save status."
             ),
         }
