@@ -46,8 +46,13 @@ For each phase:
    uv run --no-sync pytest tests -m 'not integration' -q --tb=short -o log_cli=false -p no:cacheprovider
    uv run --no-sync ruff check controldesk_mcp tests
    uv run --no-sync ruff format --check controldesk_mcp tests
+   uv run --no-sync python scripts/generate_customer_api_docs.py --check
    git diff --cached --check
    ```
+
+   The offline tests include the layer check, the tool-decorator validator,
+   the tool-description and prompt contracts, the `tools/list` size budget,
+   and the error-code docs check.
 
    Clear `CONTROLDESK_VERSION` only for the test process; a machine-level value
    makes the default-version settings test fail.
@@ -57,9 +62,21 @@ For each phase:
 
 ## MCP tool contracts
 
-- All tools are registered at startup. Changing a tool's name, description,
-  input model, or output model changes the public contract; cover it with MCP
-  wire tests in both supported protocol modes (`tests/test_protocol_layer.py`).
+- All tools are registered at startup; a tool's `MetaInfo` domain decides
+  its toolset (`controldesk_mcp/config/toolsets.py`), and only enabled
+  toolsets are listed. Changing a tool's name, description, input model, or
+  output model changes the public contract; cover it with MCP wire tests in
+  both supported protocol modes (`tests/test_protocol_layer.py`) and
+  regenerate `docs/customer-api` with
+  `python scripts/generate_customer_api_docs.py`.
+- Descriptions follow the template that
+  `tests/unit/test_server/test_tool_contract.py` enforces; name other tools
+  in full (`controldesk_x` with action='y'), never in call syntax. If a
+  description grows, the `tools/list` budget test may need a deliberate
+  update.
+- `read_only=True` annotations matter: read-only mode and the flat-argument
+  tolerance rely on them. Only tools that never change ControlDesk state may
+  carry it; `_query` and `_list` tools must.
 - Tool input models inherit the shared `ToolInput` configuration that forbids
   unknown fields.
 - Errors are `ErrorEnvelope` results with a machine-readable code and an
