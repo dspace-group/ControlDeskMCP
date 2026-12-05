@@ -203,11 +203,10 @@ result = await asyncio.get_event_loop().run_in_executor(sta_executor, com_call)
 
 Any modal dialog (error box, warning, confirmation) in ControlDesk **blocks the COM call on the STA thread**. From Python the call simply hangs — `com_error` is never raised.
 
-The bridge's `dispatch()` uses `asyncio.wait_for` and defaults to 8000 ms.
-Platform connect/disconnect and measurement/calibration start/stop instead use
-`COM_STATE_CHANGE_TIMEOUT_MS`, default 60000 ms; launch and hardware
-registration have separate settings. `COM_TIMEOUT_MS` is currently not wired
-to dispatch.
+The bridge's `dispatch()` uses `asyncio.wait_for` with `COM_TIMEOUT_MS`,
+default 8000 ms. Platform connect/disconnect and measurement/calibration
+start/stop instead use `COM_STATE_CHANGE_TIMEOUT_MS`, default 60000 ms; launch
+and hardware registration have separate settings.
 
 A timeout cancels queued work where possible, but cannot stop a COM call that
 has started. The timeout is non-retryable by default: wait for ControlDesk and

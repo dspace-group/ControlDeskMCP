@@ -17,11 +17,13 @@ from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
 def _reset_bridge():
     """Reset the module-level singletons before and after each test."""
     bridge._connection = None
+    bridge._default_timeout_ms = bridge.DEFAULT_TIMEOUT_MS
     import controldesk_mcp.com_bridge.sta_thread as _sta
 
     _sta._sta_thread = None
     yield
     bridge._connection = None
+    bridge._default_timeout_ms = bridge.DEFAULT_TIMEOUT_MS
     _sta._sta_thread = None
 
 
@@ -140,6 +142,28 @@ class TestDispatch:
 
             with pytest.raises(BridgeTimeoutError):
                 await dispatch(lambda: None, timeout_ms=1)
+
+    @pytest.mark.asyncio
+    async def test_dispatch_uses_default_set_by_startup(self) -> None:
+        future: concurrent.futures.Future[None] = concurrent.futures.Future()
+
+        with (
+            patch("controldesk_mcp.com_bridge.sta_thread.startup"),
+            patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread") as mock_get_sta,
+        ):
+            await startup(default_timeout_ms=1)
+            mock_get_sta.return_value.submit.return_value = future
+
+            with pytest.raises(BridgeTimeoutError, match="after 1 ms"):
+                await dispatch(lambda: None)
+
+    @pytest.mark.asyncio
+    async def test_startup_without_timeout_keeps_current_default(self) -> None:
+        with patch("controldesk_mcp.com_bridge.sta_thread.startup"):
+            await startup(default_timeout_ms=1234)
+            await startup()
+
+        assert bridge._default_timeout_ms == 1234
 
 
 class TestDomainsImport:

@@ -38,6 +38,11 @@ _log = get_logger(__name__)
 # Single COM connection instance — only accessed on the STA thread.
 _connection: ComConnection | None = None
 
+# Timeout for dispatch() calls that do not pass their own. The server sets it
+# from COM_TIMEOUT_MS at startup; the bridge itself never reads settings.
+DEFAULT_TIMEOUT_MS = 8000
+_default_timeout_ms = DEFAULT_TIMEOUT_MS
+
 
 def get_connection() -> ComConnection:
     """Return the active :class:`ComConnection`. Raises if bridge is not started."""
@@ -47,14 +52,20 @@ def get_connection() -> ComConnection:
     return _connection
 
 
-async def startup() -> None:
+async def startup(*, default_timeout_ms: int | None = None) -> None:
     """Start the STA thread only. Fast — completes in milliseconds.
 
     Called from the server lifespan so ``initialize`` responds immediately.
     COM connection is deferred: ``ensure_connected()`` establishes it on the
     first ``start_controldesk`` tool call.
+
+    Args:
+        default_timeout_ms: Timeout for ``dispatch()`` calls that pass none.
+            ``None`` keeps the current value.
     """
-    global _connection  # noqa: PLW0603
+    global _connection, _default_timeout_ms  # noqa: PLW0603
+    if default_timeout_ms is not None:
+        _default_timeout_ms = default_timeout_ms
     _sta.startup()
     _connection = ComConnection()  # DISCONNECTED state — no COM call yet
     _log.debug("STA thread ready; COM connection deferred until first tool call")
@@ -128,13 +139,14 @@ async def shutdown() -> None:
     _sta.shutdown()
 
 
-async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int = 8000) -> Any:
+async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = None) -> Any:
     """Submit *fn(*args)* to the STA thread and await the result.
 
     Args:
         fn: Callable to execute on the STA thread (typically a domain wrapper).
         *args: Arguments forwarded to *fn*.
-        timeout_ms: Wall-clock timeout in milliseconds.
+        timeout_ms: Wall-clock timeout in milliseconds. ``None`` uses the
+            default set by ``startup()`` (COM_TIMEOUT_MS, 8000 ms unless configured).
 
     Returns:
         The return value of *fn*.
@@ -144,6 +156,8 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int = 8000) -
         BridgeError subclass: Any classified COM failure from *fn*.
         RuntimeError: Bridge not started.
     """
+    if timeout_ms is None:
+        timeout_ms = _default_timeout_ms
     future: concurrent.futures.Future[Any] = _sta.get_sta_thread().submit(fn, *args)
     timeout_s = timeout_ms / 1000.0
     try:

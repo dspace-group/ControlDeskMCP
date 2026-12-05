@@ -629,7 +629,7 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 | `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version/process detection on the local machine                                                  |
 | `controldesk_mcp/server/observability.py`                      | Invocation records (keyed input hash, outcome, duration), W3C trace continuation, and the `mcp.server.operation.duration` metric (no-op unless the host installs an OpenTelemetry SDK meter provider) |
 | `controldesk_mcp/server/replay.py`                             | `replay_calls`: replays recorded tool calls in-process; only `readOnlyHint` tools or `dry_run=true` calls execute, all others are reported as skipped |
-| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_STATE_CHANGE_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`; `COM_TIMEOUT_MS` is currently not wired to dispatch |
+| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_TIMEOUT_MS`, `COM_STATE_CHANGE_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT` |
 | `AGENTS.md`                                                    | AI agent context: STA rules, ProgID, mock setup, test markers                                               |
 
 ---

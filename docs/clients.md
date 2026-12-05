@@ -680,9 +680,9 @@ List the calibration objects available on the main platform.
     ```json
     "env": { "COM_STATE_CHANGE_TIMEOUT_MS": "90000" }
     ```
-- Most other COM dispatches default to 8000 ms; launch and hardware registration
-  have separate timeouts. `COM_TIMEOUT_MS` is currently not wired to dispatch
-  and changing it does not change the default call timeout.
+- Most other COM calls use `COM_TIMEOUT_MS`, which defaults to 8000 ms and
+  accepts 500–120000 ms. Launch, state-change and hardware registration have
+  their own timeouts.
 
 ### VS Code shows the server as "stopped" immediately
 
@@ -733,7 +733,7 @@ Set these in the `env` block of any client config:
 | ------------------------ | --------------- | ------------------------------------------- |
 | `CONTROLDESK_VERSION`    | _(auto-detect)_ | ControlDesk version, e.g. `2026-A`          |
 | `LOG_LEVEL`              | `INFO`          | `DEBUG` / `INFO` / `WARNING` / `ERROR`      |
-| `COM_TIMEOUT_MS`         | `120000`        | Defined, but not currently used by dispatch |
+| `COM_TIMEOUT_MS`         | `8000`          | Default timeout for a single COM call       |
 | `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window |
 | `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
 | `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |

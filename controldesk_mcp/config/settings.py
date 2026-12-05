@@ -92,10 +92,11 @@ class Settings(BaseSettings):
         ),
     )
     com_timeout_ms: int = Field(
-        default=120_000,
+        default=8_000,
         ge=500,
         le=120_000,
-        description="Wall-clock timeout (ms) for any single COM method call. "
+        description="Default wall-clock timeout (ms) for a single COM call. "
+        "Launch, state-change and hardware calls use their own timeouts below. "
         "Calls that exceed this budget raise BridgeTimeoutError.",
     )
     com_launch_timeout_ms: int = Field(
