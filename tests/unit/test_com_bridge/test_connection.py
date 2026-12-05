@@ -29,8 +29,8 @@ def fake_win32_client():
 
 
 class TestComConnection:
-    def _make(self, max_retries: int = 3) -> ComConnection:
-        return ComConnection(max_retries=max_retries)
+    def _make(self) -> ComConnection:
+        return ComConnection()
 
     # ── connect ────────────────────────────────────────────────────────────────
 
@@ -99,36 +99,6 @@ class TestComConnection:
         assert conn.get_app() is app
         fake_win32_client.Dispatch.assert_called_once_with("ControlDeskNG.Application.2026-B")
 
-    def test_reconnect_after_attach_only_never_launches(self, fake_win32_client: _FakeWin32Client) -> None:
-        conn = self._make(max_retries=2)
-        fake_win32_client.GetActiveObject.side_effect = [
-            MagicMock(),
-            Exception(-2147221021, "Object unavailable"),
-            Exception(-2147221021, "Object unavailable"),
-        ]
-        conn.connect("2026-B", attach_only=True)
-
-        with pytest.raises(BridgeConnectionError):
-            conn.reconnect()
-
-        assert conn.state is ConnectionState.FAILED
-        fake_win32_client.Dispatch.assert_not_called()
-
-    def test_existing_connection_can_be_restricted_to_attach_only_reconnects(
-        self, fake_win32_client: _FakeWin32Client
-    ) -> None:
-        conn = self._make(max_retries=1)
-        conn._state = ConnectionState.CONNECTED
-        conn._app = MagicMock()
-        conn._prog_id = "ControlDeskNG.Application.2026-B"
-        fake_win32_client.GetActiveObject.side_effect = Exception(-2147221021, "Object unavailable")
-
-        conn.restrict_to_existing("2026-B")
-        with pytest.raises(BridgeConnectionError):
-            conn.reconnect()
-
-        fake_win32_client.Dispatch.assert_not_called()
-
     @pytest.mark.parametrize("prog_id", ["ControlDeskNG.Application.2026-A", "Unversioned.Application"])
     def test_restrict_to_existing_rejects_mismatched_or_unknown_version(self, prog_id: str) -> None:
         conn = self._make()
@@ -140,7 +110,6 @@ class TestComConnection:
             conn.restrict_to_existing("2026-B")
 
         assert caught.value.error_code == "APP_ATTACH_ONLY_VERSION_CONFLICT"
-        assert conn._attach_only is False
 
     # ── disconnect ─────────────────────────────────────────────────────────────
 
@@ -196,12 +165,9 @@ class TestComConnection:
         conn._prog_id = "ControlDeskNG.Application.2025-b"
         assert conn.get_connected_version() == "2025-B"
 
-    @pytest.mark.parametrize(
-        "state", [ConnectionState.DISCONNECTED, ConnectionState.RECONNECTING, ConnectionState.FAILED]
-    )
-    def test_get_connected_version_ignores_stale_prog_id(self, state: ConnectionState) -> None:
+    def test_get_connected_version_ignores_stale_prog_id(self) -> None:
         conn = self._make()
-        conn._state = state
+        conn._state = ConnectionState.DISCONNECTED
         conn._prog_id = "ControlDeskNG.Application.2026-A"
         assert conn.get_connected_version() == ""
 
@@ -223,25 +189,6 @@ class TestComConnection:
         conn._prog_id = "SomeOther.Application"
         assert conn.get_connected_version() == ""
 
-    # ── reconnect ─────────────────────────────────────────────────────────────
-
-    def test_reconnect_succeeds(self) -> None:
-        conn = self._make()
-        conn._prog_id = "CD.App"
-        conn._state = ConnectionState.CONNECTED
-        mock_app = MagicMock()
-        with patch.object(conn, "_dispatch", return_value=(mock_app, True)):
-            conn.reconnect()
-        assert conn.state is ConnectionState.CONNECTED
-
-    def test_reconnect_raises_after_max_retries(self) -> None:
-        conn = self._make(max_retries=2)
-        conn._prog_id = "CD.App"
-        with patch.object(conn, "_dispatch", side_effect=BridgeConnectionError("fail")):
-            with pytest.raises(BridgeConnectionError):
-                conn.reconnect()
-        assert conn.state is ConnectionState.FAILED
-
     # ── lost connection ───────────────────────────────────────────────────────
 
     def test_mark_lost_releases_app_and_disconnects(self) -> None:
@@ -252,11 +199,13 @@ class TestComConnection:
         assert conn.state is ConnectionState.DISCONNECTED
         assert conn._app is None
 
-    def test_mark_lost_leaves_other_states_alone(self) -> None:
+    def test_mark_lost_leaves_a_disconnected_connection_alone(self) -> None:
         conn = self._make()
-        conn._state = ConnectionState.FAILED
+        app = MagicMock()
+        conn._app = app
         conn.mark_lost()
-        assert conn.state is ConnectionState.FAILED
+        assert conn.state is ConnectionState.DISCONNECTED
+        assert conn._app is app
 
     def test_is_alive_true_when_probe_answers(self) -> None:
         conn = self._make()

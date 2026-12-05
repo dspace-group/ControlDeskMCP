@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- `COM_RECONNECT_ATTEMPTS`, which changed nothing, and its entry in
+  `controldesk://server/info`. An existing value is ignored. After
+  ControlDesk closes, `controldesk_app_start_or_attach` connects again.
 - The 14 `controldesk_<domain>_discover` catalogue tools. They repeated what
   `tools/list` already says and dated from lazy loading; three still said
   "Call this tool first". Use the tool list, the catalogue resources, or

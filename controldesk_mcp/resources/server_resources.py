@@ -51,7 +51,6 @@ def get_server_info() -> str:
             "com_timeout_ms": cfg.com_timeout_ms,
             "com_launch_timeout_ms": cfg.com_launch_timeout_ms,
             "com_state_change_timeout_ms": cfg.com_state_change_timeout_ms,
-            "com_reconnect_attempts": cfg.com_reconnect_attempts,
         }
     )
 

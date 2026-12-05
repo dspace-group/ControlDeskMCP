@@ -18,7 +18,6 @@ def _make_settings(**overrides):
     cfg.com_timeout_ms = overrides.get("com_timeout_ms", 8000)
     cfg.com_launch_timeout_ms = overrides.get("com_launch_timeout_ms", 30_000)
     cfg.com_state_change_timeout_ms = overrides.get("com_state_change_timeout_ms", 60_000)
-    cfg.com_reconnect_attempts = overrides.get("com_reconnect_attempts", 3)
     return cfg
 
 
@@ -45,7 +44,6 @@ class TestGetServerInfo:
         assert result["port"] == 9000
         assert result["com_timeout_ms"] == 8000
         assert result["com_state_change_timeout_ms"] == 60_000
-        assert result["com_reconnect_attempts"] == 3
 
     def test_empty_version_shows_auto_detect(self) -> None:
         cfg = _make_settings(controldesk_version="")

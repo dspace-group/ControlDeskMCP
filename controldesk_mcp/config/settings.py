@@ -151,12 +151,6 @@ class Settings(BaseSettings):
         "(register_hardware_platform). These operations probe network/USB hardware "
         "and typically take much longer than regular COM calls.",
     )
-    com_reconnect_attempts: int = Field(
-        default=3,
-        ge=1,
-        le=10,
-        description="Maximum number of reconnection attempts after RPC_E_DISCONNECTED before the circuit opens.",
-    )
 
     # ── Server identity ───────────────────────────────────────────────────────
 

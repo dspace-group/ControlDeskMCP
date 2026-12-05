@@ -707,7 +707,6 @@ Set these in the `env` block of any client config:
 | `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window |
 | `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
 | `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
-| `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
 | `MCP_OUTPUT_SCHEMAS`     | `false`         | Publish output schemas and `structuredContent` |
 | `CONTROLDESK_TOOLSETS`   | `core`          | Toolsets to list: `core`, `ecu`, `bus`, `diagnostics`, or `all`; see [Toolsets](#toolsets) |

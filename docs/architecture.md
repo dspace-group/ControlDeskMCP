@@ -474,8 +474,7 @@ CONNECTED → DISCONNECTED: a call fails with RPC_E_DISCONNECTED, RPC_S_SERVER_U
 
 The bridge does not retry the failed call: COM calls are not safe to repeat in
 general. The error tells the client to call `controldesk_app_start_or_attach`,
-which connects again. `ComConnection.reconnect()` (RECONNECTING → CONNECTED, or
-FAILED after `max_retries`) exists but is not used by the bridge.
+which connects again.
 
 When the connection is lost, **all cached COM object references must be released** before reconnecting:
 

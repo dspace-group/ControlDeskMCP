@@ -1,4 +1,4 @@
-"""COM connection lifecycle — connect, disconnect, health, reconnect.
+"""COM connection lifecycle — connect, disconnect, health.
 
 Must only be used from the STA thread.
 
@@ -9,9 +9,8 @@ Connection state machine:
          │                           │ HRESULT, or is_alive() is False
          └───────── mark_lost() ◄────┘
 
-    reconnect() (RECONNECTING → CONNECTED, or FAILED after max_retries)
-    is kept for callers that want automatic retries; the bridge itself
-    does not retry, because COM calls are not safe to repeat in general.
+    The bridge does not reconnect or retry on its own, because COM calls are
+    not safe to repeat in general; controldesk_app_start_or_attach connects again.
 """
 
 from __future__ import annotations
@@ -61,8 +60,6 @@ def is_connection_lost_error(exc: BaseException) -> bool:
 class ConnectionState(Enum):
     DISCONNECTED = auto()
     CONNECTED = auto()
-    RECONNECTING = auto()
-    FAILED = auto()
 
 
 class ComConnection:
@@ -71,12 +68,10 @@ class ComConnection:
     All methods must be called exclusively from the STA thread.
     """
 
-    def __init__(self, max_retries: int = 3) -> None:
-        self._max_retries = max_retries
+    def __init__(self) -> None:
         self._state = ConnectionState.DISCONNECTED
         self._app: Any = None
         self._prog_id: str = ""
-        self._attach_only = False
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
@@ -90,7 +85,6 @@ class ComConnection:
         prog_id = resolve_prog_id(controldesk_version)
         _log.info("Connecting to ControlDesk via '%s'", prog_id)
         self._prog_id = prog_id
-        self._attach_only = attach_only
         self._app, launched = self._dispatch(prog_id, attach_only)
         self._state = ConnectionState.CONNECTED
         action = "launched" if launched else "attached to running"
@@ -98,7 +92,7 @@ class ComConnection:
         return launched
 
     def restrict_to_existing(self, controldesk_version: str = "") -> None:
-        """Prevent future reconnects from launching after reusing a connection."""
+        """Check that the existing connection can serve an attach-only request for *controldesk_version*."""
         if self._state is not ConnectionState.CONNECTED:
             raise BridgeConnectionError("ControlDesk disconnected before attach-only mode could be applied.")
         connected_version = self.get_connected_version()
@@ -109,7 +103,6 @@ class ComConnection:
                 error_code="APP_ATTACH_ONLY_VERSION_CONFLICT",
                 recovery_hint="Reload only the MCP server to release its connection, then retry attach-only.",
             )
-        self._attach_only = True
 
     def disconnect(self) -> None:
         """Release the COM application object."""
@@ -139,24 +132,6 @@ class ComConnection:
             _log.info("ControlDesk liveness check failed (exception_type=%s)", type(exc).__name__)
             return False
         return True
-
-    def reconnect(self) -> None:
-        """Attempt to re-establish a lost connection."""
-        self._state = ConnectionState.RECONNECTING
-        last_exc: Exception | None = None
-        for attempt in range(1, self._max_retries + 1):
-            try:
-                _log.info("Reconnect attempt %d/%d", attempt, self._max_retries)
-                self._release()
-                self._app, _ = self._dispatch(self._prog_id, self._attach_only)
-                self._state = ConnectionState.CONNECTED
-                _log.info("Reconnected to ControlDesk")
-                return
-            except Exception as exc:  # noqa: BLE001
-                last_exc = exc
-        self._state = ConnectionState.FAILED
-        msg = f"Reconnection failed after {self._max_retries} attempts"
-        raise BridgeConnectionError(msg) from last_exc
 
     def get_app(self) -> Any:
         """Return the COM application object. Raises if not connected."""

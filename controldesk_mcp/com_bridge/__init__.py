@@ -94,7 +94,7 @@ async def ensure_connected(controldesk_version: str = "", *, attach_only: bool =
             future = _sta.get_sta_thread().submit(_connection.restrict_to_existing, controldesk_version)
             await asyncio.wrap_future(future)
         return False
-    # DISCONNECTED (deferred first connect) or RECONNECTING/FAILED.
+    # DISCONNECTED: first connect, or ControlDesk was closed since the last call.
     future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version, attach_only)
     launched: bool = await asyncio.wrap_future(future)
     return launched
