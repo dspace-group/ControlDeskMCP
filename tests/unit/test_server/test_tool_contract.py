@@ -213,3 +213,13 @@ def test_known_violations_name_real_tools_and_prompts() -> None:
     prompts = {prompt.name for prompt in asyncio.run(mcp.list_prompts())}
     known = {name for names in KNOWN_VIOLATIONS.values() for name in names}
     assert known <= _tool_names() | prompts
+
+
+def test_tool_name_suffixes_keep_the_promise_in_the_server_instructions() -> None:
+    """The instructions say `_query` and `_list` tools only read; their annotations must agree."""
+    for suffix in ("`_query`", "`_list`", "`_manage`", "`_admin_manage`", "`_configure`", "`_create`"):
+        assert suffix in (mcp.instructions or "")
+    readers = [tool for tool in mcp._tool_manager.list_tools() if tool.name.endswith(("_query", "_list"))]
+    assert readers
+    writers = [tool.name for tool in readers if not (tool.annotations and tool.annotations.read_only_hint)]
+    assert not writers, f"named as read-only but not annotated read-only: {writers}"

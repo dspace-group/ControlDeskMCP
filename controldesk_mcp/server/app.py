@@ -92,7 +92,12 @@ mcp = MCPServer(
         "Read the resource `controldesk://server/info` to confirm the server version. "
         "All tools return JSON strings. "
         "On failure, tools return an error envelope with `error_code`, "
-        "`retryable`, and `recovery_hint` fields."
+        "`retryable`, and `recovery_hint` fields. "
+        "Tool names say what a tool does: `_query` and `_list` tools only read; `_manage` tools take an "
+        "`action` and can change state; `_io_manage` exports and imports files; `_admin_manage` removes, "
+        "renames or activates; for bus loggers, monitors, replays and filters, `_create` and `_configure` "
+        "set one up before `_manage` starts it; `_start` and `_stop` tools are not idempotent, so read the "
+        "state before repeating one."
     ),
     lifespan=_lifespan,
     log_level=_cfg.log_level,
