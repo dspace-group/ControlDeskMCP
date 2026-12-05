@@ -4,7 +4,16 @@
 
 Published releases are built from the annotated release tag. The workflow
 rejects a release unless its tag, `pyproject.toml`, canonical runtime import
-path, and a versioned `CHANGELOG.md` section agree.
+path, and a versioned `CHANGELOG.md` section agree. After the build it also
+fails unless `ControlDeskMCP.exe --version` prints `controldesk-mcp <version>`
+and the executable's Windows file and product versions equal the tag.
+
+The release workflow does not run the test suite itself; release only a
+commit whose CI run (lint, offline tests on Python 3.11–3.13) is green.
+
+To see which version you have, run `ControlDeskMCP.exe --version`, or open the
+file's **Properties → Details** in Windows Explorer (product name, company,
+file version).
 
 Each release contains `ControlDeskMCP.exe` and its corresponding
 `ControlDeskMCP.exe.sha256` checksum. Verify a downloaded executable with:
@@ -32,7 +41,9 @@ consumers should verify the attestation and checksum before installation.
 ## Third-Party Dependencies and Notices
 
 The executable bundles this project's runtime dependencies. The release build
-resolves dependencies from `pyproject.toml`.
+resolves dependencies from `pyproject.toml` at build time; the repository has
+no lockfile, so only `mcp` (pinned exactly) is guaranteed to be the same
+version in two builds.
 
 Before changing a dependency or publishing a release, maintainers must review
 the dependency's license and notice obligations. Any dependency that requires
