@@ -28,10 +28,15 @@ Write-Host '--- MCP tool decorators ---' -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # ── Layer boundary enforcement ────────────────────────────────────────────────
-# Rule: controldesk_mcp/server/ and controldesk_mcp/tools/ must NEVER import com_bridge internals
-# directly. Only controldesk_mcp.com_bridge.dispatch is permitted.
+# Rules (tests/unit/test_layer_boundaries.py): server, tool, resource and prompt code does not
+# import com_bridge internals; only controldesk_mcp/server/server.py uses MCP SDK internals.
 Write-Host '--- Layering check ---' -ForegroundColor Cyan
 & .\scripts\check_layer_boundaries.ps1
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# ── Generated customer API docs ───────────────────────────────────────────────
+Write-Host '--- Customer API docs ---' -ForegroundColor Cyan
+& uv run python scripts/generate_customer_api_docs.py --check
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 # ── Tests ─────────────────────────────────────────────────────────────────────

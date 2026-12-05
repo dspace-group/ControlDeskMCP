@@ -52,6 +52,9 @@ jobs:
         shell: pwsh
         run: ./scripts/check_layer_boundaries.ps1
 
+      - name: Customer API docs are current
+        run: uv run python scripts/generate_customer_api_docs.py --check
+
   tests:
     name: Tests (py${{ matrix.python-version }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
