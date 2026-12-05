@@ -21,8 +21,8 @@ CI and requires an installed, running ControlDesk.
 2. Never launch, quit, save, discard, close, or switch projects, and never
    change window visibility, unless that exact step is approved.
 3. Tiers:
-   - **T0 — read-only:** queries, lists, finds, reads, discovery, and input
-     validation errors.
+   - **T0 — read-only:** queries, lists, finds, reads, catalogue resources,
+     and input validation errors.
    - **T1 — previews:** `dry_run=true` calls. They must not mutate; confirm
      with a follow-up read. For `variable_write`, omit target and value fields
      belonging to other actions: a source-level issue can otherwise make the
@@ -48,7 +48,9 @@ CI and requires an installed, running ControlDesk.
    actions has a dry run. Obtain separate approval for the exact call and
    coordinate with other users before invoking it. See `PlatformManagement`
    in the ControlDesk Automation API reference.
-7. Tools whose fields are all optional accept `{}` without `params`. For
+7. Read-only tools also accept their fields without `params`; tools that
+   change state do not, so always send `{"params": {...}}` to them.
+   Tools whose fields are all optional accept `{}` without `params`. For
    mutating tools, `{}` runs the real action with published defaults,
    including `dry_run=false`. `controldesk_app_stop` then saves all projects
    and quits; `controldesk_app_start_or_attach` may launch ControlDesk and
@@ -62,10 +64,22 @@ CI and requires an installed, running ControlDesk.
    project. Activating an experiment can mark a project as modified
    (BusNavigatorDemo does; VEOS does not).
 
+## Server configuration
+
+Bus, calibration and diagnostics tools are listed only with their toolset.
+Start the server under test with `CONTROLDESK_TOOLSETS=all` so every check
+below can run. For a run authorized only for T0, also set
+`CONTROLDESK_READ_ONLY=true`: the server then refuses every state-changing
+tool (`READ_ONLY_MODE`) as a second safety net; T1 previews are refused too.
+Checks that need a different configuration say so and use a fresh stdio
+client.
+
 ## Preflight (T0)
 
 1. Confirm which MCP server instance is under test and that it was reloaded
-   after the latest code change. If needed, compare one recently changed tool
+   after the latest code change: read `controldesk://server/info` and compare
+   `server_version` with `ControlDeskMCP.exe --version` (or the checkout's
+   `pyproject.toml`). If needed, compare one recently changed tool
    description with the source.
 2. Call `controldesk_app_start_or_attach` with `attach_only=true`,
    `make_visible=false`, and the selected `controldesk_version`. Expect
@@ -82,20 +96,24 @@ CI and requires an installed, running ControlDesk.
 
 | ID | Tier | Call | Expected |
 |---|---|---|---|
-| C-1 | T0 | Each `*_discover` tool once | `status=ok`; every listed tool and action exists in the current tool list |
+| C-1 | T0 | `tools/list`, `prompts/list` and `controldesk://server/tool-catalog` | With `all`: 79 tools and 27 prompts (`controldesk_toolset_enable` only for subscribed 2026-07-28 clients); the catalogue lists the same tools. No `*_discover` tools |
 | C-2 | T0 | `controldesk_layout_list`, `controldesk_instrument_list` (`limit=20`) | Paginated results; no COM object placeholders |
 | C-3 | T0 | `controldesk_app_get_logs` (`limit=5`), then again with `offset` set to the returned `next_offset` | Bounded pages with `total_available`, `has_more`, and `next_offset`; no file repeats across the two pages |
-| C-4 | T0 | `controldesk_app_discover` with an unknown outer argument; `controldesk_measurement_query` `get_state` with an invalid `limit` | `INVALID_ARGUMENT`, `retryable=false`, and the affected field; rejected values and mapping keys are omitted |
+| C-4 | T0 | `controldesk_app_get_logs` with an unknown field in `params`; `controldesk_measurement_query` `get_state` with an invalid `limit` | `INVALID_ARGUMENT`, `retryable=false`, and the affected field; rejected values and mapping keys are omitted |
 | C-5 | T1 | `controldesk_app_stop` with `dry_run=true` | Preview reports the unsaved state; ControlDesk keeps running |
 | C-6 | T1 | `controldesk_calibration_stop` / `controldesk_calibration_start` with `dry_run=true` | `would_execute` matches the baseline; the follow-up query is unchanged |
 | C-7 | T0 | Using a fresh stdio client, attach with `attach_only=true` / `make_visible=false` and call `controldesk_measurement_query` `get_state`, sending a valid synthetic W3C `traceparent` in each request's `_meta` | Both calls succeed; each emits one JSON stderr invocation record with the supplied trace ID, a distinct local span ID, the supplied parent span ID, duration, input hash, and `OK`; no raw inputs appear in those records and stdout remains valid MCP |
-| C-8 | T0 | Using a fresh stdio client, compare server identity with `controldesk://server/info`, then call an unknown tool | Versions match; the unknown tool yields JSON-RPC `-32602` without echoing its name |
+| C-8 | T0 | Using a fresh stdio client, compare server identity with `controldesk://server/info`, then call an unknown tool, then `measurement_query` (no prefix) | Versions match; both yield JSON-RPC `-32602` without echoing the requested name; the second suggests `controldesk_measurement_query` |
 | C-9 | T0 | Using a fresh stdio client, attach only and call `controldesk_layout_query` `get_info` with a synthetic nonexistent layout name and W3C trace metadata | Non-retryable `BRIDGE_LAYOUT_NOT_FOUND`; the layout diagnostic and invocation record share trace/span IDs, and stderr does not contain the synthetic name. Capture the full result and logs before closing the session; do not retry an error result |
 | C-10 | T0 | Using a fresh stdio client, attach only and call `controldesk_layout_query` `get_info` without a name | `isError=true`; the text is directly parseable JSON with `error_code=MISSING_PARAM` and `retryable=false`; one correlated invocation record reports `MISSING_PARAM` |
 | C-11 | T0 | `controldesk_app_stop` with the string `params.dry_run="true"` (never `"false"`: a regression would coerce it and quit ControlDesk), and `controldesk_variable_list` with the string `params.limit="5"` | Non-retryable `INVALID_ARGUMENT` naming the field; no preview or service result, and the rejected value is not echoed. Record whether the client itself sends stringified objects |
 | C-12 | T0 | `controldesk_tool_window_list` and `controldesk_calibration_query` with arguments `{}`, then `controldesk_tool_window_list` with `{"params": {}}` (read-only tools only; see ground rule 7) | Both forms succeed with equivalent results |
 | C-13 | T0 | `controldesk_bus_logger_query` `list` (CAN) with `system_index=-1`, then with `bus_platform_index=-1` | Non-retryable `INVALID_ARGUMENT` naming the field (`greater than or equal to 0`); no COM call |
 | C-14 | T0 | `controldesk_measurement_manage` `signal_add` with `offset`/`limit` but without `connection_path` | `offset`/`limit` are accepted and ignored; the result is `MISSING_PARAM` for `connection_path`, without mutation |
+| C-15 | T0 | `controldesk_measurement_query` with flat `{"action": "get_state"}`, then with `params` as the JSON string `"{\"action\": \"get_state\"}"`; then `controldesk_measurement_stop` with flat `{"dry_run": true}` | Both queries succeed like the published form. The stop call is rejected with `INVALID_ARGUMENT` whose hint shows the `params` object; measurement state unchanged |
+| C-16 | T0 | Fresh stdio client with default settings (no `CONTROLDESK_TOOLSETS`): `tools/list`, then `controldesk_bus_logger_query` `list` | 48 tools; the call returns `TOOLSET_DISABLED` naming `bus`, Bus Navigator and `CONTROLDESK_TOOLSETS`; no COM call |
+| C-17 | T0 | Fresh stdio client with `CONTROLDESK_READ_ONLY=true`: `tools/list`, then `controldesk_measurement_start` with `{"params": {"dry_run": true}}` | Only read-only tools listed (14 with `core`); the call returns `READ_ONLY_MODE`; measurement state unchanged |
+| C-18 | T0 | Start the server from a terminal with `CONTROLDESK_TOOLSETS=foo`, then with `MCP_TRANSPORT=streamable-http` | Each exits with code 2 and one line on stderr naming the setting; no traceback |
 
 ## BusNavigatorDemo
 
@@ -150,6 +168,21 @@ in `Tunable Parameters`. Use another model for positive curve/map reads.
 | M-2 | T0 | `variable_find` of a unique name present in two applications | `BRIDGE_VARIABLE_AMBIGUOUS` |
 | M-3 | T0 | `variable_list` `list_all` | Variables from all application sub-platforms |
 | M-4 | T2 | Initialization-only write on the parent platform | `VARIABLE_APPLICATION_STATE_UNKNOWN`; no setter call |
+
+## Windows verification of the review fixes
+
+These steps confirm commits that were verified only offline (open point O4).
+Run them once per supported ControlDesk version.
+
+| ID | Tier | Commit | Steps | Expected |
+|---|---|---|---|---|
+| W-1 | T0 | `cbebe23` | Fresh stdio client with `COM_TIMEOUT_MS=500`: read `controldesk://server/info`, then `controldesk_variable_list` `list_all` on a large variable description | `com_timeout_ms` is 500; a call longer than 0.5 s returns non-retryable `COM_TIMEOUT`. Later calls may wait until the timed-out call ends (open point O1); restart that server afterwards |
+| W-2 | T2 | `b17578c` | Attach with `attach_only=true`; ask the user to close ControlDesk; call `controldesk_measurement_query` `get_state`; ask the user to start ControlDesk again; call `controldesk_app_start_or_attach` with `attach_only=true`; repeat the query | The first query returns `COM_DISCONNECTED` or `COM_SERVER_UNAVAILABLE` with `retryable=false` and `next_tool=controldesk_app_start_or_attach`; the attach succeeds without restarting the MCP server; the second query succeeds |
+| W-3 | T0 | `6e946d6` | While attached: `controldesk_app_start_or_attach` with `attach_only=true` and the connected version, then with another installed version; while ControlDesk is closed (during W-2), `attach_only=true` | Same version: `attached`, no launch. Other version: `APP_ATTACH_ONLY_VERSION_CONFLICT`. Closed: `COM_ACTIVE_OBJECT_UNAVAILABLE`, nothing launched |
+| W-4 | T0 | `20ff58e` | Build the exe (`uv sync --extra packaging`, then `uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe`, as the release workflow does); run `ControlDeskMCP.exe --version`; open **Properties → Details** | `controldesk-mcp <version>` matching `pyproject.toml`; file and product version equal it; company dSPACE GmbH |
+| W-5 | T0 | `a45809f` | In VS Code, F5 "Debug ControlDesk MCP Server", click **Connect** in the Inspector, set a breakpoint in a tool and call it | The server starts over stdio under debugpy; the breakpoint is hit |
+| W-6 | T0 | `9f41dd3` | Put `CONTROLDESK_TOOLSETS=core,bus` in `%APPDATA%\ControlDeskMCP\.env`; start the server from another folder; then add a `.env` with `CONTROLDESK_TOOLSETS=core` in the start folder | First start lists the bus tools (67 tools); the start-folder `.env` wins (48 tools). Remove both files afterwards |
+| W-7 | T0 | `da0003c` | `./scripts/debug.ps1` | Starts over stdio with `LOG_LEVEL=DEBUG` and waits for input; no `-Transport` parameter |
 
 ## Report
 
