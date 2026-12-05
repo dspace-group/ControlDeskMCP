@@ -95,8 +95,8 @@ async def test_platform_lifecycle_safety_reaches_mcp(mode: str, case: str) -> No
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     if case == "already_connected":
         assert not result.is_error
-        assert result.structured_content is not None
-        assert result.structured_content["result"]["already_connected"] is True
+        assert result.content
+        assert json.loads(result.content[0].text)["already_connected"] is True
         platform.Connect.assert_not_called()
     else:
         assert result.is_error

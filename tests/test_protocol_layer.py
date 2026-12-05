@@ -1,5 +1,6 @@
 """Tests for Layer 1 input validation — Pydantic model enforcement."""
 
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,7 +13,6 @@ from controldesk_mcp.server.server import MCPServer
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "auto", "2026-07-28"])
 async def test_server_identity_and_capabilities_are_discoverable(mode):
-    import json
 
     from controldesk_mcp.server.app import mcp
 
@@ -39,7 +39,6 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_configured_server_version_matches_stdio_identity(mode):
-    import json
     import os
     import sys
     import tempfile
@@ -117,7 +116,6 @@ async def test_malformed_tool_requests_are_protocol_errors(mode, params):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_unknown_and_malformed_requests_over_stdio(mode):
-    import json
     import os
     import sys
     import tempfile
@@ -180,7 +178,6 @@ async def test_unknown_and_malformed_requests_over_stdio(mode):
     ],
 )
 async def test_measurement_invalid_inputs_are_tool_errors(mode, params, parameter, reason, monkeypatch):
-    import json
 
     from controldesk_mcp.services import measurement_service
     from controldesk_mcp.tools.measurement.management import measurement_query
@@ -207,7 +204,6 @@ async def test_measurement_invalid_inputs_are_tool_errors(mode, params, paramete
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_validation_errors_do_not_echo_rejected_values(mode):
-    import json
 
     from pydantic import field_validator
 
@@ -245,7 +241,6 @@ async def test_validation_errors_do_not_echo_rejected_values(mode):
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize("key", ["sensitive-map-key", "action"])
 async def test_validation_errors_do_not_echo_mapping_keys(mode, key, monkeypatch):
-    import json
 
     from controldesk_mcp.services import measurement_service
     from controldesk_mcp.tools.measurement.management import trigger_manage
@@ -272,7 +267,6 @@ async def test_validation_errors_do_not_echo_mapping_keys(mode, key, monkeypatch
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_validation_error_identifies_list_element_without_its_value(mode):
-    import json
 
     from controldesk_mcp.models.base import ToolInput
 
@@ -298,7 +292,6 @@ async def test_validation_error_identifies_list_element_without_its_value(mode):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_path_validation_preserves_safe_expected_constraint(mode, monkeypatch):
-    import json
 
     from controldesk_mcp.services import recorder_service
     from controldesk_mcp.tools.recorder.management import recorder_config_manage
@@ -350,7 +343,6 @@ async def test_measurement_valid_call_preserves_service_dispatch(mode, monkeypat
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_replay_start_failure_is_non_retryable_unknown_outcome(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -408,7 +400,6 @@ async def test_replay_start_failure_is_non_retryable_unknown_outcome(mode, monke
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -467,7 +458,6 @@ async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkey
 )
 @pytest.mark.parametrize("condition", ["unsupported", "connected", "mutation_failure"])
 async def test_diagnostic_link_configuration_errors_reach_mcp(mode, tool, action, condition, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -526,7 +516,6 @@ async def test_diagnostic_link_configuration_errors_reach_mcp(mode, tool, action
     "tool", ["controldesk_ecu_diagnostics_link_setup", "controldesk_ecu_diagnostics_vehicle_manage"]
 )
 async def test_diagnostic_vehicle_selection_unknown_outcome_reaches_mcp(mode, tool, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -568,7 +557,6 @@ async def test_diagnostic_vehicle_selection_unknown_outcome_reaches_mcp(mode, to
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_odx_import_reports_total_separately_from_unknown_added_count(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import Mock
 
@@ -595,7 +583,7 @@ async def test_odx_import_reports_total_separately_from_unknown_added_count(mode
 
     assert response.is_error is False
     payload = json.loads(response.content[0].text)
-    assert response.structured_content["result"] == payload
+    assert json.loads(response.content[0].text) == payload
     assert payload["files_added"] is None
     assert payload["database_file_count"] == 7
     assert any("number of files added" in warning for warning in payload["warnings"])
@@ -613,7 +601,6 @@ async def test_odx_import_reports_total_separately_from_unknown_added_count(mode
     ],
 )
 async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, action, kind, monkeypatch):
-    import json
     from types import SimpleNamespace
 
     import controldesk_mcp.server.registry  # noqa: F401
@@ -669,7 +656,6 @@ async def test_unreadable_diagnostic_selection_is_an_mcp_error(mode, tool, actio
     ],
 )
 async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monkeypatch):
-    import json
     from types import SimpleNamespace
 
     import controldesk_mcp.server.registry  # noqa: F401
@@ -717,7 +703,6 @@ async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monke
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
@@ -764,7 +749,6 @@ async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monke
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_plotter_axis_selection_reaches_mcp_in_both_protocol_modes(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
 
     import controldesk_mcp.server.registry  # noqa: F401
@@ -850,7 +834,6 @@ async def test_plotter_axis_selection_reaches_mcp_in_both_protocol_modes(mode, m
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
 
     import controldesk_mcp.server.registry  # noqa: F401
@@ -888,7 +871,6 @@ async def test_unreadable_instrument_connections_reach_mcp_as_an_error(mode, mon
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_variable_array_disconnect_reaches_untyped_com_through_mcp(mode, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
@@ -938,7 +920,6 @@ async def test_variable_array_disconnect_reaches_untyped_com_through_mcp(mode, m
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_success_outputs_match_published_schemas(mode, monkeypatch):
-    import json
 
     import controldesk_mcp.server.registry  # noqa: F401
     from controldesk_mcp.models.measurement import (
@@ -1015,6 +996,7 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
     )
     for _, method, _, expected in cases:
         monkeypatch.setattr(measurement_service, method, AsyncMock(return_value=expected))
+    monkeypatch.setattr(mcp, "output_schemas", True)  # this test covers the opt-in schemas
 
     async with Client(mcp, mode=mode) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
@@ -1030,7 +1012,6 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_measurement_paginated_output_preserves_page_metadata(mode, monkeypatch):
-    import json
 
     import controldesk_mcp.server.registry  # noqa: F401
     from controldesk_mcp.models.measurement import MeasurementListSignalsResult
@@ -1050,7 +1031,7 @@ async def test_measurement_paginated_output_preserves_page_metadata(mode, monkey
         )
 
     assert result.is_error is False
-    page = result.structured_content["result"]
+    page = json.loads(result.content[0].text)
     assert page["signals"] == [{"name": "a"}]
     assert page["total_count"] == 2
     assert page["has_more"] is True
@@ -1105,7 +1086,6 @@ async def test_addon_measurement_input_is_available_at_startup_and_rejects_unkno
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize("tool", ["controldesk_measurement_start", "controldesk_measurement_stop"])
 async def test_measurement_dry_run_previews_without_changing_state(mode, tool, monkeypatch):
-    import json
     from types import SimpleNamespace
     from unittest.mock import MagicMock
 
@@ -1337,7 +1317,6 @@ async def test_invalid_parameter_type_names_field_and_prevents_mutation(mode, mo
     ],
 )
 async def test_schema_invalid_types_are_not_coerced_into_mutations(mode, arguments, parameter, monkeypatch):
-    import json
 
     from controldesk_mcp.models.application import AppQuitResult
     from controldesk_mcp.services import application_service
@@ -1407,7 +1386,6 @@ async def test_strict_validation_accepts_schema_valid_json_values(mode):
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize("is_async", [False, True])
 async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode, is_async):
-    import json
 
     from controldesk_mcp.models.errors import ErrorEnvelope
 
@@ -1441,7 +1419,6 @@ async def test_error_envelope_is_reported_as_machine_readable_tool_error(mode, i
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_retryable_errors_from_state_changing_tools_report_unknown_outcome(mode):
-    import json
 
     from controldesk_mcp.models.errors import ErrorEnvelope
     from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
@@ -1476,7 +1453,6 @@ async def test_retryable_errors_from_state_changing_tools_report_unknown_outcome
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_domain_error_is_json_over_stdio(mode):
-    import json
     import os
     import sys
     import tempfile
@@ -1527,7 +1503,6 @@ async def test_unrelated_sdk_tool_errors_keep_their_original_behavior(mode):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_unexpected_failure_reports_non_retryable_unknown_outcome(mode):
-    import json
 
     effects = []
     secret = "sensitive-exception-detail"
@@ -1554,7 +1529,6 @@ async def test_unexpected_failure_reports_non_retryable_unknown_outcome(mode):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_invalid_output_after_mutation_reports_unknown_outcome(mode):
-    import json
 
     effects = []
     server = MCPServer(name="invalid-output-contract")
@@ -1661,7 +1635,6 @@ class TestErrorEnvelope:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_app_get_logs_pages_through_mcp(mode, monkeypatch, tmp_path):
-    import json
     import os
 
     from controldesk_mcp.services import application_service

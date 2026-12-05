@@ -17,7 +17,25 @@ from controldesk_mcp.server.server import MCPServer
 
 
 @pytest.mark.asyncio
-async def test_no_output_schema_mentions_the_error_envelope() -> None:
+async def test_output_schemas_are_off_by_default() -> None:
+    server = MCPServer(name="default")
+
+    @server.tool(name="ping")
+    def ping() -> dict[str, str]:
+        return {"pong": "yes"}
+
+    async with Client(server) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("ping", {})
+
+    assert tool.output_schema is None
+    assert result.structured_content is None
+    assert json.loads(result.content[0].text) == {"pong": "yes"}
+
+
+@pytest.mark.asyncio
+async def test_no_output_schema_mentions_the_error_envelope(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mcp, "output_schemas", True)
     offenders = [
         tool.name for tool in await mcp.list_tools() if "ErrorEnvelope" in json.dumps(tool.output_schema or {})
     ]
@@ -31,7 +49,7 @@ def measurement_server(monkeypatch: pytest.MonkeyPatch) -> tuple[MCPServer, Asyn
 
     service = AsyncMock()
     monkeypatch.setattr(measurement_service, "get_measurement_state", service)
-    server = MCPServer(name="output-schema")
+    server = MCPServer(name="output-schema", output_schemas=True)
     read_only = AnnotationInfo(read_only=True, destructive=False, idempotent=True)
     server.tool(name="measurement_query", annotations=read_only)(measurement_query)
     return server, service

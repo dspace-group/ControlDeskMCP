@@ -319,6 +319,20 @@ class MCPToolCategory(Enum):
 
 
 class MCPServer(_MCPServer):
+    """MCPServer with strict argument validation, error envelopes and opt-in output schemas.
+
+    Args:
+        output_schemas: Publish each tool's ``outputSchema`` and return
+            ``structuredContent``. Off by default: every tool already returns
+            its result as JSON text, which is what a model reads, and the
+            schemas add about 120 KB to ``tools/list``. Can be changed later
+            through the ``output_schemas`` attribute.
+    """
+
+    def __init__(self, *args: Any, output_schemas: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.output_schemas = output_schemas
+
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
     ) -> CallToolResult | InputRequiredResult:
@@ -336,7 +350,10 @@ class MCPServer(_MCPServer):
             record_tool_error("INVALID_ARGUMENT")
             raise ToolError(_validation_error_envelope(exc, schema).model_dump_json()) from exc
         try:
-            return await super().call_tool(name, arguments, context)
+            result = await super().call_tool(name, arguments, context)
+            if not self.output_schemas and isinstance(result, CallToolResult) and result.structured_content is not None:
+                result = result.model_copy(update={"structured_content": None})
+            return result
         except ToolError as exc:
             if isinstance(exc, UnexpectedToolError):
                 record_tool_error("TOOL_OUTCOME_UNKNOWN")
@@ -414,4 +431,7 @@ class MCPServer(_MCPServer):
 
     async def list_tools(self):
         """Return the stable tool surface in deterministic name order."""
-        return sorted(await super().list_tools(), key=lambda tool: tool.name)
+        tools = sorted(await super().list_tools(), key=lambda tool: tool.name)
+        if not self.output_schemas:
+            tools = [tool.model_copy(update={"output_schema": None}) for tool in tools]
+        return tools

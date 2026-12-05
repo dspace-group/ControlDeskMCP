@@ -89,6 +89,13 @@ class Settings(BaseSettings):
         description="Reserved for the HTTP transport, which is not supported yet.",
     )
 
+    mcp_output_schemas: bool = Field(
+        default=False,
+        description="Publish tool output schemas and return structuredContent. Off by default: tools return "
+        "their result as JSON text, which is what a model reads, and the schemas add about 120 KB to tools/list. "
+        "Turn on for clients that consume structuredContent programmatically.",
+    )
+
     # ── Logging ───────────────────────────────────────────────────────────────
 
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(

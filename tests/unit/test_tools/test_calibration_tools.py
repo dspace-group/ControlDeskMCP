@@ -131,8 +131,8 @@ async def test_calibration_start_outcome_survives_mcp_serialization(
 
     mgmt.StartOnlineCalibration.assert_called_once()
     assert not response.is_error
-    assert response.structured_content is not None
-    result = response.structured_content["result"]
+    assert response.content
+    result = json.loads(response.content[0].text)
     assert result["started"] is started
     assert result["start_result"] == start_result
     assert result["already_started"] is False
@@ -190,8 +190,8 @@ async def test_online_calibration_safety_reaches_mcp(mode: str, case: str) -> No
             mgmt.StopOnlineCalibration.assert_not_called()
     else:
         assert not response.is_error
-        assert response.structured_content is not None
-        payload = response.structured_content["result"]
+        assert response.content
+        payload = json.loads(response.content[0].text)
         if case == "preview":
             assert payload["would_execute"] is True
             assert "platform states could not be read" in payload["message"]
@@ -260,8 +260,8 @@ async def test_proposed_calibration_contract_reaches_mcp(mode: str, case: str) -
         assert payload["retryable"] is False
     else:
         assert not response.is_error
-        assert response.structured_content is not None
-        payload = response.structured_content["result"]
+        assert response.content
+        payload = json.loads(response.content[0].text)
         if case == "stop":
             assert platform["value"] == 42
             assert payload["changes_applied"] is None

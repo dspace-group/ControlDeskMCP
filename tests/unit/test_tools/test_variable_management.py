@@ -155,9 +155,10 @@ async def test_offline_setter_failure_reaches_mcp_as_unknown_outcome(mode: str) 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
-async def test_variable_tool_contract_discloses_mirrored_memory(mode: str) -> None:
+async def test_variable_tool_contract_discloses_mirrored_memory(mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
     from controldesk_mcp.server.app import mcp
 
+    monkeypatch.setattr(mcp, "output_schemas", True)  # the "written" caveat is also in the output schema
     async with Client(mcp, mode=mode) as client:
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
 

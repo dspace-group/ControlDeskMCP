@@ -95,6 +95,7 @@ mcp = MCPServer(
     ),
     lifespan=_lifespan,
     log_level=_cfg.log_level,
+    output_schemas=_cfg.mcp_output_schemas,
 )
 mcp.middleware.insert(1, InvocationMiddleware(mcp))
 

@@ -57,10 +57,12 @@ contracts, not certification against every client release. The complete tool
 list is available at startup and remains stable, so clients do not need to
 process runtime tool-list changes.
 
-Tools publish output schemas for their success results and return structured
-success content as `{"result": ...}` alongside their JSON text responses. Tool
-errors use `isError` with the error envelope as JSON text; the envelope is not
-part of any output schema.
+Every tool returns its result as JSON text. Output schemas and
+`structuredContent` are off by default, because a model reads the text and the
+schemas add about 120 KB to the tool list. Set `MCP_OUTPUT_SCHEMAS=true` for a
+client that consumes structured results: tools then publish output schemas for
+their success results and return `structuredContent` as `{"result": ...}`.
+Tool errors always use `isError` with the error envelope as JSON text.
 
 Risk annotations are hints to clients, not access controls. Some clients may
 ask for confirmation before state-changing operations. A non-idempotent hint
@@ -652,6 +654,7 @@ Set these in the `env` block of any client config:
 | `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
+| `MCP_OUTPUT_SCHEMAS`     | `false`         | Publish output schemas and `structuredContent` |
 
 ### Settings files
 

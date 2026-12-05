@@ -43,6 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Output schemas and `structuredContent` are off by default; set
+  `MCP_OUTPUT_SCHEMAS=true` to turn them on. Tools still return the same JSON
+  text. The default `tools/list` is now about 210 KB (about 54k tokens), down
+  from 577 KB.
 - Input and output schemas no longer carry the `title` keywords generated
   from field names; `tools/list` shrinks by another 53 KB.
 - Output schemas list only success results. The error envelope, which is

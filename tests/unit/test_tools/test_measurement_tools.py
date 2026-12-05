@@ -113,8 +113,8 @@ async def test_measurement_lifecycle_safety_reaches_mcp(mode: str, case: str) ->
     assert len(result.content) == 1 and isinstance(result.content[0], TextContent)
     if case in ("partial", "platform_unknown"):
         assert not result.is_error
-        assert result.structured_content is not None
-        payload = result.structured_content["result"]
+        assert result.content
+        payload = json.loads(result.content[0].text)
         assert payload["started"] is True
         assert payload["platforms_measuring"] == (["Running"] if case == "partial" else None)
         assert payload["warnings"]
