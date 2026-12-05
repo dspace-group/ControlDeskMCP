@@ -174,6 +174,10 @@ class Settings(BaseSettings):
             "Module), bus (Bus Navigator), diagnostics (ECU Diagnostics Module), or all. core is always included."
         ),
     )
+    controldesk_read_only: bool = Field(
+        default=False,
+        description="When True, list and run only read-only tools; tools that change ControlDesk state are refused.",
+    )
 
     # ── Variable resolution hardening ────────────────────────────────────────
 

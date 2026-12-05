@@ -98,6 +98,7 @@ mcp = MCPServer(
     log_level=_cfg.log_level,
     output_schemas=_cfg.mcp_output_schemas,
     toolsets=parse_toolsets(_cfg.controldesk_toolsets),
+    read_only=_cfg.controldesk_read_only,
 )
 mcp.middleware.insert(1, InvocationMiddleware(mcp))
 

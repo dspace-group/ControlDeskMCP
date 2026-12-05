@@ -118,6 +118,12 @@ async def test_disabled_toolset_is_not_listed() -> None:
 
 
 @pytest.mark.asyncio
+async def test_read_only_lists_only_read_only_tools() -> None:
+    names = [tool.name for tool in await _server(read_only=True).list_tools()]
+    assert names == ["controldesk_bus_monitor_query", "controldesk_measurement_query"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_calling_a_disabled_toolset_explains_how_to_enable_it(mode: str) -> None:
     async with Client(_server(toolsets={CORE}), mode=mode) as client:
@@ -132,6 +138,21 @@ async def test_calling_a_disabled_toolset_explains_how_to_enable_it(mode: str) -
     assert "Bus Navigator" in error["recovery_hint"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_read_only_mode_refuses_state_changes(mode: str) -> None:
+    async with Client(_server(read_only=True), mode=mode) as client:
+        refused = await client.call_tool("controldesk_measurement_manage", {})
+        allowed = await client.call_tool("controldesk_measurement_query", {})
+
+    assert refused.is_error is True
+    error = json.loads(refused.content[0].text)
+    assert error["error_code"] == "READ_ONLY_MODE"
+    assert error["retryable"] is False
+    assert "CONTROLDESK_READ_ONLY" in error["recovery_hint"]
+    assert allowed.is_error is False
+
+
 # ── Registered server ─────────────────────────────────────────────────────────
 
 
@@ -140,6 +161,14 @@ async def test_core_toolset_lists_no_licensed_module_tools(monkeypatch: pytest.M
     monkeypatch.setattr(mcp, "toolsets", frozenset({CORE}))
     domains = {(tool.meta or {}).get("domain") for tool in await mcp.list_tools()}
     assert domains == TOOLSET_DOMAINS[CORE]
+
+
+@pytest.mark.asyncio
+async def test_read_only_mode_lists_only_read_only_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mcp, "read_only", True)
+    tools = await mcp.list_tools()
+    assert tools
+    assert all(tool.annotations.read_only_hint for tool in tools)
 
 
 def test_catalog_resources_follow_the_configuration(monkeypatch: pytest.MonkeyPatch) -> None:

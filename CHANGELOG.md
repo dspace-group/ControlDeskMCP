@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only mode, `CONTROLDESK_READ_ONLY=true`: only tools annotated
+  read-only are listed and run; any other call returns `READ_ONLY_MODE`.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
   `core` (Main version), `ecu` (ECU Interface Module), `bus` (Bus Navigator),
   `diagnostics` (ECU Diagnostics Module), or `all`. Tools outside the enabled

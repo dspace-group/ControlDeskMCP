@@ -239,6 +239,7 @@ def _wrap_error_envelope(fn: Callable[..., Any], may_change_state: bool) -> Call
     return sync_wrapper
 
 
+READ_ONLY_SETTING = "CONTROLDESK_READ_ONLY"
 TOOL_NAME_PREFIX = "controldesk_"
 _UNKNOWN_TOOL_MESSAGE = "Unknown tool. Refresh the tool list and select a valid name."
 
@@ -333,6 +334,9 @@ class MCPServer(_MCPServer):
             toolset by default; the application passes ``CONTROLDESK_TOOLSETS``.
             Other tools are hidden from ``tools/list`` and refused with
             ``TOOLSET_DISABLED``.
+        read_only: List and run only tools annotated read-only; others are
+            refused with ``READ_ONLY_MODE``. The application passes
+            ``CONTROLDESK_READ_ONLY``.
     """
 
     def __init__(
@@ -340,13 +344,15 @@ class MCPServer(_MCPServer):
         *args: Any,
         output_schemas: bool = False,
         toolsets: Iterable[str] = ALL_TOOLSETS,
+        read_only: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__(*args, **kwargs)
         self.output_schemas = output_schemas
         self.toolsets = frozenset(toolsets)
+        self.read_only = read_only
 
-    def _refusal(self, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:  # noqa: ARG002
+    def _refusal(self, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:
         """Return why a tool is not offered in this configuration, or None if it is."""
         toolset = toolset_of(meta)
         if toolset not in self.toolsets:
@@ -361,10 +367,21 @@ class MCPServer(_MCPServer):
                     f"server's environment and restart the server. It requires a {licence} licence."
                 ),
             )
+        if self.read_only and not _is_read_only(annotations):
+            return ErrorEnvelope(
+                error_code="READ_ONLY_MODE",
+                category="PRECONDITION",
+                message="The server runs in read-only mode, and this tool can change ControlDesk state.",
+                retryable=False,
+                recovery_hint=(
+                    f"Tell the user the change was not made. They can make it in ControlDesk, or set "
+                    f"{READ_ONLY_SETTING}=false and restart the server."
+                ),
+            )
         return None
 
     def listed_tools(self) -> list[Tool]:
-        """Return the registered tools this configuration offers (enabled toolsets)."""
+        """Return the registered tools this configuration offers (toolsets, read-only mode)."""
         return [tool for tool in self._tool_manager.list_tools() if self._refusal(tool.meta, tool.annotations) is None]
 
     async def call_tool(

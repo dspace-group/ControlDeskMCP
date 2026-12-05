@@ -18,13 +18,14 @@ import controldesk_mcp.server.registry  # noqa: F401  (registers all tools)
 from controldesk_mcp.config.toolsets import parse_toolsets
 from controldesk_mcp.server.app import mcp
 
-# (toolsets, output_schemas) -> budget in bytes.
-# Measured 2026-12-05: core 132,749; all 214,412;
+# (toolsets, read_only, output_schemas) -> budget in bytes.
+# Measured 2026-12-05: core 132,749; core read-only 30,982; all 214,412;
 # all with output schemas 336,712.
 BUDGET_BYTES = {
-    "core (default)": (("core", False), 146_000),
-    "all toolsets": (("all", False), 236_000),
-    "all toolsets, output schemas": (("all", True), 370_000),
+    "core (default)": (("core", False, False), 146_000),
+    "core, read-only": (("core", True, False), 34_000),
+    "all toolsets": (("all", False, False), 236_000),
+    "all toolsets, output schemas": (("all", False, True), 370_000),
 }
 
 
@@ -36,8 +37,9 @@ async def _tools_list_bytes() -> int:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("config", sorted(BUDGET_BYTES))
 async def test_tools_list_within_budget(config: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    (toolsets, output_schemas), budget = BUDGET_BYTES[config]
+    (toolsets, read_only, output_schemas), budget = BUDGET_BYTES[config]
     monkeypatch.setattr(mcp, "toolsets", parse_toolsets(toolsets))
+    monkeypatch.setattr(mcp, "read_only", read_only)
     monkeypatch.setattr(mcp, "output_schemas", output_schemas)
     size = await _tools_list_bytes()
     assert size <= budget, (

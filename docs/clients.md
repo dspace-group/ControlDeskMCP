@@ -83,6 +83,17 @@ the setting. With only `core`, `tools/list` is about 133 KB (57 tools); with
 The licence for each toolset is inferred from the ControlDesk product
 documentation and has not yet been checked against a licensed installation.
 
+## Read-only mode
+
+Set `CONTROLDESK_READ_ONLY=true` to let the model look but not change
+anything. The server then lists and runs only tools annotated read-only
+(queries, lists, reads); every tool that can change ControlDesk state is left
+out, and a call to one fails with `READ_ONLY_MODE`. With only `core`, the
+read-only tool list is about 31 KB (23 tools).
+
+Unlike the risk annotations, which a client may or may not act on, read-only
+mode is enforced by the server.
+
 Every tool returns its result as JSON text. Output schemas and
 `structuredContent` are off by default, because a model reads the text and the
 schemas add about 120 KB to the tool list. Set `MCP_OUTPUT_SCHEMAS=true` for a
@@ -90,7 +101,8 @@ client that consumes structured results: tools then publish output schemas for
 their success results and return `structuredContent` as `{"result": ...}`.
 Tool errors always use `isError` with the error envelope as JSON text.
 
-Risk annotations are hints to clients, not access controls. Some clients may
+Risk annotations are hints to clients, not access controls; for an enforced
+limit, use [read-only mode](#read-only-mode). Some clients may
 ask for confirmation before state-changing operations. A non-idempotent hint
 means repeated calls are not guaranteed safe; query the relevant state before
 retrying a stop or disconnect. Local HTTP is not authenticated, so other local
@@ -682,6 +694,7 @@ Set these in the `env` block of any client config:
 | `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
 | `MCP_OUTPUT_SCHEMAS`     | `false`         | Publish output schemas and `structuredContent` |
 | `CONTROLDESK_TOOLSETS`   | `core`          | Toolsets to list: `core`, `ecu`, `bus`, `diagnostics`, or `all`; see [Toolsets](#toolsets) |
+| `CONTROLDESK_READ_ONLY`  | `false`         | List and run only read-only tools; see [Read-only mode](#read-only-mode) |
 
 ### Settings files
 

@@ -206,6 +206,18 @@ class TestToolSurfaceSettings:
         with pytest.raises(ValidationError, match="Unknown toolset"):
             Settings(controldesk_toolsets="core,can")
 
+    def test_read_only_defaults_to_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("CONTROLDESK_READ_ONLY", raising=False)
+        assert Settings(_env_file=None).controldesk_read_only is False
+
+    def test_read_only_from_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv("CONTROLDESK_READ_ONLY", "true")
+        assert Settings(_env_file=None).controldesk_read_only is True
+
 
 class TestEnvFiles:
     """Per-user .env in %APPDATA% plus an overriding .env in the working directory."""
