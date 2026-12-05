@@ -66,3 +66,34 @@ async def test_error_is_still_reported_as_is_error_text(mode, measurement_server
 
     assert result.is_error is True
     assert json.loads(result.content[0].text)["error_code"] == "COM_DISCONNECTED"
+
+
+def test_strip_schema_titles_keeps_a_property_named_title() -> None:
+    from controldesk_mcp.server.server import _strip_schema_titles
+
+    schema = {
+        "title": "Input",
+        "properties": {
+            "title": {"title": "Title", "type": "string"},
+            "name": {"title": "Name", "type": "string"},
+        },
+        "$defs": {"Inner": {"title": "Inner", "properties": {"x": {"title": "X", "type": "integer"}}}},
+    }
+    assert _strip_schema_titles(schema) == {
+        "properties": {"title": {"type": "string"}, "name": {"type": "string"}},
+        "$defs": {"Inner": {"properties": {"x": {"type": "integer"}}}},
+    }
+
+
+@pytest.mark.asyncio
+async def test_published_schemas_have_no_generated_titles() -> None:
+    def titles(node, is_map=False):
+        if isinstance(node, dict):
+            found = 0 if is_map or "title" not in node else 1
+            return found + sum(titles(v, k in {"properties", "$defs"} and not is_map) for k, v in node.items())
+        if isinstance(node, list):
+            return sum(titles(v) for v in node)
+        return 0
+
+    tools = await mcp.list_tools()
+    assert sum(titles(t.input_schema) + titles(t.output_schema or {}) for t in tools) == 0

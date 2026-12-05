@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Input and output schemas no longer carry the `title` keywords generated
+  from field names; `tools/list` shrinks by another 53 KB.
 - Output schemas list only success results. The error envelope, which is
   never returned as structured content, is no longer repeated in 80 output
   schemas; `tools/list` shrinks from about 577 KB to 383 KB. Structured

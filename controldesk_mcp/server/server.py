@@ -264,6 +264,27 @@ def _unknown_tool_message(name: str, known: list[str]) -> str:
     return f"Unknown tool. Did you mean '{suggestion}'? Tool names start with '{TOOL_NAME_PREFIX}'."
 
 
+_SCHEMA_MAPS = frozenset({"properties", "$defs", "definitions", "patternProperties"})
+
+
+def _strip_schema_titles(node: Any, *, is_map: bool = False) -> Any:
+    """Remove the ``title`` keywords pydantic generates from field and model names.
+
+    They repeat the property name ("Error Code" for ``error_code``) and cost
+    about 50 KB across tools/list. Keys inside ``properties``/``$defs`` maps are
+    names, not keywords, so a property called ``title`` is kept.
+    """
+    if isinstance(node, dict):
+        if not is_map and isinstance(node.get("title"), str):
+            del node["title"]
+        for key, value in node.items():
+            _strip_schema_titles(value, is_map=not is_map and key in _SCHEMA_MAPS)
+    elif isinstance(node, list):
+        for value in node:
+            _strip_schema_titles(value)
+    return node
+
+
 def _drop_error_envelope_from_output(tool: Tool) -> None:
     """Publish only the success types in the tool's output schema.
 
@@ -383,8 +404,10 @@ class MCPServer(_MCPServer):
             # The SDK's outer argument model otherwise silently ignores extra fields.
             arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}
             arguments_model.model_rebuild(force=True)
-            tool.parameters = arguments_model.model_json_schema(by_alias=True)
+            tool.parameters = _strip_schema_titles(arguments_model.model_json_schema(by_alias=True))
             _drop_error_envelope_from_output(tool)
+            if tool.fn_metadata.output_schema is not None:
+                _strip_schema_titles(tool.fn_metadata.output_schema)
             return fn
 
         return register_with_error_handling
