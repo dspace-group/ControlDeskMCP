@@ -65,3 +65,20 @@ def test_invalid_settings_stop_with_one_line_each_and_exit_code_2(
     assert "controldesk-mcp: invalid setting COM_TIMEOUT_MS: Input should be a valid integer" in err
     assert "Value error" not in err
     run.assert_not_called()
+
+
+def test_version_prints_the_package_version(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from controldesk_mcp import __version__
+
+    monkeypatch.setattr(
+        main_module,
+        "_parse_args",
+        lambda: Namespace(version=True, list_tools=False, list_resources=False, list_prompts=False),
+    )
+    with pytest.raises(SystemExit) as exc:
+        main_module.main()
+
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == f"controldesk-mcp {__version__}"

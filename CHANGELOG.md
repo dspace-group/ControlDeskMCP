@@ -111,6 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `--version` prints the package version. Before, it preferred installed
+  package metadata, which can be stale in a checkout and is missing from the
+  executable. `ControlDeskMCP.exe` now carries a Windows file version, and
+  the release workflow fails if either differs from the release tag.
 - An invalid setting, such as an unknown toolset or a non-numeric timeout,
   stops the server with one line per setting naming the variable and the
   problem, and exit code 2. Before, it printed a Python traceback.

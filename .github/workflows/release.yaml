@@ -55,8 +55,20 @@ jobs:
       - name: Build Windows executable
         run: uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe
 
-      - name: Verify executable starts and reports version
-        run: dist-exe\ControlDeskMCP.exe --version
+      - name: Verify executable starts and reports the release version
+        shell: pwsh
+        run: |
+          $expected = $env:RELEASE_TAG -replace '^v', ''
+          $reported = (& dist-exe\ControlDeskMCP.exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "ControlDeskMCP.exe --version exited with $LASTEXITCODE" }
+          if ($reported -ne "controldesk-mcp $expected") {
+            throw "ControlDeskMCP.exe --version reported '$reported', expected 'controldesk-mcp $expected'"
+          }
+          $info = (Get-Item dist-exe\ControlDeskMCP.exe).VersionInfo
+          if ($info.ProductVersion -ne $expected -or $info.FileVersion -ne $expected) {
+            throw "File version resource is '$($info.FileVersion)' / '$($info.ProductVersion)', expected '$expected'"
+          }
+          Write-Host "Executable reports $reported; file version $($info.FileVersion)"
 
       - name: Generate SHA-256 checksum
         shell: pwsh

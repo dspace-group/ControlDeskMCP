@@ -20,6 +20,7 @@ import sys
 from pydantic import ValidationError
 from pydantic_settings import SettingsError
 
+from controldesk_mcp import __version__
 from controldesk_mcp.config.settings import Settings, get_settings
 from controldesk_mcp.utils.logger import get_logger
 
@@ -60,13 +61,9 @@ def _run_inspection(args: argparse.Namespace) -> None:
     from controldesk_mcp.server.app import mcp
 
     if args.version:
-        try:
-            from importlib.metadata import version
-
-            ver = version("controldesk-mcp-server")
-        except Exception:
-            ver = get_settings().server_version
-        print(f"controldesk-mcp {ver}")  # noqa: T201
+        # The package constant, which the release check compares with the tag. Installed
+        # metadata can be stale in a checkout and is absent from the executable.
+        print(f"controldesk-mcp {__version__}")  # noqa: T201
 
     if args.list_tools:
         tools = sorted(t.name for t in mcp.listed_tools())
