@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only tools accept flat arguments (`{"action": "get_state"}`) and
+  `params` sent as a JSON string, as well as the published
+  `{"params": {...}}`. Tools that change state still require the published
+  shape; when arguments are not inside `params`, the error now says how to
+  write them.
 - Per-user settings file `%APPDATA%\ControlDeskMCP\.env`, read before a
   `.env` in the working directory. Before, only the working directory was
   searched, which depends on how each client starts the server.

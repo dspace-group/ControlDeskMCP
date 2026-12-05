@@ -17,6 +17,15 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
 from controldesk_mcp.server.observability import record_tool_error
 
+_PARAMS = "params"
+_PARAMS_HINT = (
+    'This tool takes its arguments inside a "params" object (a JSON object, not a string), for example '
+    '{"params": {"action": "get_state"}}. Correct the named parameters using the tool\'s input schema.'
+)
+_PARAMS_SHAPE_ERRORS = frozenset({"missing", "model_type", "model_attributes_type", "dict_type"})
+
+_CORRECT_PARAMETERS_HINT = "Correct the named parameters using the tool's input schema before retrying."
+
 _SAFE_VALIDATION_MESSAGES = frozenset(
     {
         "missing",
@@ -112,7 +121,16 @@ def _validation_location(location: tuple[str | int, ...], error_type: str, schem
 
 def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -> ErrorEnvelope:
     details = []
+    params_only = set(schema.get("properties") or {}) == {_PARAMS}
+    params_misplaced = False
     for item in error.errors(include_input=False, include_url=False):
+        loc = tuple(item["loc"])
+        if params_only and (
+            (item["type"] in _PARAMS_SHAPE_ERRORS and loc == (_PARAMS,))
+            or (item["type"] == "extra_forbidden" and len(loc) == 1)
+        ):
+            # Arguments were sent flat or as a string instead of inside a "params" object.
+            params_misplaced = True
         location = _validation_location(item["loc"], item["type"], schema)
         cause = item.get("ctx", {}).get("error")
         if item["type"] in _SAFE_VALIDATION_MESSAGES:
@@ -128,8 +146,40 @@ def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -
         message="Tool input validation failed.",
         detail="; ".join(details),
         retryable=False,
-        recovery_hint="Correct the named parameters using the tool's input schema before retrying.",
+        recovery_hint=_PARAMS_HINT if params_misplaced else _CORRECT_PARAMETERS_HINT,
     )
+
+
+def _normalize_arguments(arguments: dict[str, Any], schema: dict[str, Any], *, read_only: bool) -> dict[str, Any]:
+    """Accept the two argument shapes models commonly send instead of the published one.
+
+    Only for read-only tools: a tool that changes ControlDesk state runs only
+    when called in the published shape. For those, the validation error
+    explains the ``params`` object instead.
+
+    For read-only tools whose only argument is ``params``:
+
+    - flat arguments (``{"action": "get_state"}``) are wrapped as ``{"params": {...}}``;
+    - ``params`` sent as a JSON string is decoded when it holds a JSON object.
+
+    Anything else is returned unchanged, so strict validation still reports it.
+    Arguments that already contain ``params`` are never re-wrapped, so a field
+    placed beside ``params`` (e.g. a misplaced ``dry_run``) is still rejected.
+    """
+    properties = schema.get("properties")
+    if not read_only or not isinstance(properties, dict) or set(properties) != {_PARAMS}:
+        return arguments
+    if _PARAMS not in arguments:
+        return {_PARAMS: dict(arguments)} if arguments else arguments
+    value = arguments[_PARAMS]
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except ValueError:
+            return arguments
+        if isinstance(decoded, dict):
+            return {**arguments, _PARAMS: decoded}
+    return arguments
 
 
 class _DomainEnvelopeError(ToolError):
@@ -140,6 +190,12 @@ _UNKNOWN_OUTCOME_HINT = (
     "This tool may have changed ControlDesk state before the failure, so do not retry automatically; "
     "inspect the relevant state first."
 )
+
+
+def _is_read_only(annotations: Any) -> bool:
+    if isinstance(annotations, dict):
+        return bool(annotations.get("readOnlyHint"))
+    return bool(getattr(annotations, "read_only_hint", None))
 
 
 def _may_change_state(annotations: Any) -> bool:
@@ -191,6 +247,7 @@ class MCPServer(_MCPServer):
         if tool is None:
             raise MCPError(code=INVALID_PARAMS, message="Unknown tool. Refresh the tool list and select a valid name.")
         schema = tool.parameters
+        arguments = _normalize_arguments(arguments, schema, read_only=_is_read_only(tool.annotations))
         try:
             # The SDK validates leniently ("false" -> False, JSON strings -> objects);
             # strict JSON-mode validation enforces the published schema first.
