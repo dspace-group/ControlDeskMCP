@@ -1,3 +1,4 @@
+import difflib
 import inspect
 import json
 from enum import Enum
@@ -232,6 +233,33 @@ def _wrap_error_envelope(fn: Callable[..., Any], may_change_state: bool) -> Call
     return sync_wrapper
 
 
+TOOL_NAME_PREFIX = "controldesk_"
+_UNKNOWN_TOOL_MESSAGE = "Unknown tool. Refresh the tool list and select a valid name."
+
+
+def _suggest_tool_name(name: str, known: list[str]) -> str | None:
+    """Return the registered tool name *name* most likely meant, or None.
+
+    Catches the two common mistakes: the name without its prefix
+    (``measurement_query``) and small misspellings.
+    """
+    if TOOL_NAME_PREFIX + name in known:
+        return TOOL_NAME_PREFIX + name
+    matches = difflib.get_close_matches(name, known, n=1, cutoff=0.8)
+    if matches:
+        return matches[0]
+    matches = difflib.get_close_matches(TOOL_NAME_PREFIX + name, known, n=1, cutoff=0.8)
+    return matches[0] if matches else None
+
+
+def _unknown_tool_message(name: str, known: list[str]) -> str:
+    # Never echo the requested name: it is client input and may end up in logs.
+    suggestion = _suggest_tool_name(name, known)
+    if suggestion is None:
+        return _UNKNOWN_TOOL_MESSAGE
+    return f"Unknown tool. Did you mean '{suggestion}'? Tool names start with '{TOOL_NAME_PREFIX}'."
+
+
 class MCPToolCategory(Enum):
     MAIN = "main"
     ADD_ON = "add_on"
@@ -245,7 +273,8 @@ class MCPServer(_MCPServer):
     ) -> CallToolResult | InputRequiredResult:
         tool = self._tool_manager.get_tool(name)
         if tool is None:
-            raise MCPError(code=INVALID_PARAMS, message="Unknown tool. Refresh the tool list and select a valid name.")
+            known = [registered.name for registered in self._tool_manager.list_tools()]
+            raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known))
         schema = tool.parameters
         arguments = _normalize_arguments(arguments, schema, read_only=_is_read_only(tool.annotations))
         try:
