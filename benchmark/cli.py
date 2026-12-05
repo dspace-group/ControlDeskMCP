@@ -28,6 +28,7 @@ from .tokenizer import create_counter
 
 class _Ctx:
     tokenizer: str = "gpt2"  # "gpt2" | "heuristic"
+    toolsets: str | None = None  # None: CONTROLDESK_TOOLSETS, as the server would
 
 
 pass_ctx = click.make_pass_decorator(_Ctx, ensure=True)
@@ -47,15 +48,23 @@ pass_ctx = click.make_pass_decorator(_Ctx, ensure=True)
     help="Token counting strategy.  'gpt2' uses the cached GPT-2 BPE tokenizer; "
     "'heuristic' divides character count by 4.",
 )
+@click.option(
+    "--toolsets",
+    default=None,
+    help="Toolsets to measure, e.g. 'core', 'core,bus' or 'all'. Default: CONTROLDESK_TOOLSETS, "
+    "as the server would list them ('core' if unset).",
+)
 @click.pass_context
-def cli(ctx: click.Context, tokenizer: str) -> None:
+def cli(ctx: click.Context, tokenizer: str, toolsets: str | None) -> None:
     """MCP Token Benchmark — measure context-window cost of MCP tool schemas.
 
     Analyses the ControlDesk MCP server without running it or requiring API keys.
-    Token counts are approximations (see BENCHMARK.md for methodology).
+    Token counts are approximations: GPT-2 BPE when the 'transformers' package
+    and a cached GPT-2 model are available, otherwise characters / 4.
     """
     obj = ctx.ensure_object(_Ctx)
     obj.tokenizer = tokenizer
+    obj.toolsets = toolsets
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +111,7 @@ def analyze(
     click.echo(f"Loading tools  (tokenizer: {counter.name}) …", err=True)
 
     try:
-        server_name, tools = load_tools_sync()
+        server_name, tools = load_tools_sync(ctx.toolsets)
     except Exception as exc:
         click.secho(f"ERROR: Could not load MCP server tools — {exc}", fg="red", err=True)
         sys.exit(1)
@@ -146,7 +155,7 @@ def inspect(ctx: _Ctx, tool_name: str) -> None:
     counter = create_counter(prefer_gpt2=(ctx.tokenizer == "gpt2"))
 
     try:
-        _, tools = load_tools_sync()
+        _, tools = load_tools_sync(ctx.toolsets)
     except Exception as exc:
         click.secho(f"ERROR: {exc}", fg="red", err=True)
         sys.exit(1)
@@ -193,7 +202,7 @@ def domains(ctx: _Ctx) -> None:
     counter = create_counter(prefer_gpt2=(ctx.tokenizer == "gpt2"))
 
     try:
-        server_name, tools = load_tools_sync()
+        server_name, tools = load_tools_sync(ctx.toolsets)
     except Exception as exc:
         click.secho(f"ERROR: {exc}", fg="red", err=True)
         sys.exit(1)
@@ -236,10 +245,7 @@ def diff(old_report: str, new_report: str) -> None:
 
     added = sorted(set(new_map) - set(old_map))
     removed = sorted(set(old_map) - set(new_map))
-    changed = sorted(
-        n for n in set(old_map) & set(new_map)
-        if old_map[n].total_tokens != new_map[n].total_tokens
-    )
+    changed = sorted(n for n in set(old_map) & set(new_map) if old_map[n].total_tokens != new_map[n].total_tokens)
 
     click.secho(f"\nDiff: {old_report}  →  {new_report}", bold=True)
     click.echo(f"  Old total: {old.total_tokens:,} tokens  ({old.total_tools} tools)")

@@ -62,7 +62,7 @@ def _print_header(report: BenchmarkReport) -> None:
     click.secho(f"  MCP Token Benchmark  —  {report.server_name}", fg="cyan", bold=True)
     _sep(color="cyan")
     click.echo(f"  Timestamp    : {report.timestamp}")
-    click.echo(f"  Tokenizer    : {report.tokenizer_used}  (approximation — see BENCHMARK.md)")
+    click.echo(f"  Tokenizer    : {report.tokenizer_used}  (approximation)")
     click.echo(f"  Total Tools  : {report.total_tools}")
     click.echo(f"  Total Tokens : {report.total_tokens:,}  (approx)")
     click.echo(f"  Total Size   : {report.total_bytes / 1024:.1f} KB")
@@ -72,9 +72,7 @@ def _print_header(report: BenchmarkReport) -> None:
 def _print_context_budget(report: BenchmarkReport) -> None:
     _sep(color="yellow")
     click.secho("  Context Window Budget", fg="yellow", bold=True)
-    click.secho(
-        "  (How much of each model's context window the tool schemas consume)", fg="yellow"
-    )
+    click.secho("  (How much of each model's context window the tool schemas consume)", fg="yellow")
     _sep(color="yellow")
 
     rows = []
@@ -105,9 +103,7 @@ def _print_domain_breakdown(report: BenchmarkReport) -> None:
     click.secho("  Domain Breakdown", fg="green", bold=True)
     _sep(color="green")
 
-    sorted_domains: list[DomainMetrics] = sorted(
-        report.domains, key=lambda d: d.total_tokens, reverse=True
-    )
+    sorted_domains: list[DomainMetrics] = sorted(report.domains, key=lambda d: d.total_tokens, reverse=True)
     rows = []
     for d in sorted_domains:
         rows.append(
@@ -148,9 +144,7 @@ def _print_top_tools(tools: list[ToolMetrics], top_n: int, sort_by: str) -> None
     top = sorted_tools[:top_n]
 
     _sep(color="magenta")
-    click.secho(
-        f"  Top {min(top_n, len(top))} Tools  (sorted by: {sort_by})", fg="magenta", bold=True
-    )
+    click.secho(f"  Top {min(top_n, len(top))} Tools  (sorted by: {sort_by})", fg="magenta", bold=True)
     _sep(color="magenta")
 
     rows = []

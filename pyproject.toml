@@ -35,7 +35,13 @@ dev = [
     "pytest-mock>=3.0",
     "pytest-cov>=5.0",
     "debugpy>=1.8",
+    # benchmark/ (python -m benchmark); also installed here so its tests run.
+    "click>=8.1",
+    "tabulate>=0.9",
 ]
+# python -m benchmark: context cost of tools/list. Token counts use GPT-2 BPE if
+# 'transformers' and a cached GPT-2 model are present, otherwise characters / 4.
+benchmark = ["click>=8.1", "tabulate>=0.9"]
 # Windows-only: install before running scripts/build/build-exe.ps1
 packaging = [
     "pyinstaller>=6.0",
