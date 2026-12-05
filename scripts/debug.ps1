@@ -7,18 +7,14 @@
     DEBUG-level logging so you can trace MCP messages and COM calls
     in the terminal. Useful for local development; not for production.
 
-.PARAMETER Transport
-    MCP transport to use. Defaults to 'stdio'. Set to 'http' when
-    connecting via SSE/Streamable-HTTP instead.
+    The server uses the stdio transport, the only one it supports: it
+    waits for MCP messages on stdin. To send requests, use the MCP
+    Inspector (./scripts/inspect.ps1) or F5 in VS Code instead.
 
 .EXAMPLE
     ./scripts/debug.ps1
-    ./scripts/debug.ps1 -Transport http
 #>
-param(
-    [ValidateSet("stdio", "http")]
-    [string]$Transport = "stdio"
-)
+param()
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot\..
@@ -49,20 +45,14 @@ Write-Host "Python : $pythonVersion"
 # ── Debug environment variables ──────────────────────────────────────────────
 $env:PYTHONPATH = (Get-Location).Path
 $env:LOG_LEVEL = "DEBUG"
-$env:MCP_DEBUG = "1"
 
 Write-Host ""
 Write-Host "PYTHONPATH : $env:PYTHONPATH"
 Write-Host "LOG_LEVEL  : $env:LOG_LEVEL"
-Write-Host "Transport  : $Transport"
+Write-Host "Transport  : stdio"
 Write-Host ""
 Write-Host "Starting server — press Ctrl+C to stop." -ForegroundColor Green
 Write-Host ""
 
 # ── Launch ───────────────────────────────────────────────────────────────────
-if ($Transport -eq "http") {
-    uv run python -m controldesk_mcp --transport streamable-http
-}
-else {
-    uv run python -m controldesk_mcp
-}
+uv run python -m controldesk_mcp
