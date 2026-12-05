@@ -40,6 +40,7 @@ import controldesk_mcp.resources.server_resources  # noqa: E402, F401
 # ── Tools ─────────────────────────────────────────────────────────────────────
 # Tools MUST be registered before Resources so the domain catalog is complete.
 import controldesk_mcp.tools.application.lifecycle  # noqa: F401
+import controldesk_mcp.tools.application.toolsets  # noqa: F401
 import controldesk_mcp.tools.bus_logging.management  # noqa: F401
 import controldesk_mcp.tools.bus_monitor.monitoring  # noqa: F401
 import controldesk_mcp.tools.bus_replay.management  # noqa: F401

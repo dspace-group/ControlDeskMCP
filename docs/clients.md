@@ -55,7 +55,8 @@ HTTP is not supported yet; see
 Client compatibility describes the documented configuration and protocol
 contracts, not certification against every client release. The tool list is
 fixed at startup by the enabled toolsets and remains stable, so clients do not
-need to process runtime tool-list changes.
+need to process runtime tool-list changes. The one exception is opt-in: see
+[Enabling a toolset during a session](#enabling-a-toolset-during-a-session).
 
 ## Toolsets
 
@@ -82,6 +83,21 @@ the setting. With only `core`, `tools/list` is about 133 KB (57 tools); with
 
 The licence for each toolset is inferred from the ControlDesk product
 documentation and has not yet been checked against a licensed installation.
+
+### Enabling a toolset during a session
+
+A client on MCP protocol 2026-07-28 that subscribes to tool-list changes
+(`subscriptions/listen` with `toolsListChanged`) also gets
+`controldesk_toolset_enable`. The model can call it with
+`{"params": {"toolsets": ["bus"]}}` when the user needs a licensed module; the
+server then lists that toolset's tools and notifies the client, which re-reads
+the tool list. A `TOOLSET_DISABLED` error names this tool in `next_tool` for
+such clients. The change lasts until the server stops.
+
+Clients on earlier protocol versions, which includes current releases of
+VS Code, Claude Desktop and Cursor, never say whether they re-read the tool
+list, so the tool is not listed for them and a call to it fails with
+`TOOLSET_ENABLE_UNAVAILABLE`. Use `CONTROLDESK_TOOLSETS` instead.
 
 ## Read-only mode
 

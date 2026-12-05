@@ -7,13 +7,23 @@ from enum import Enum
 from functools import wraps
 from typing import Any, Callable, Iterable
 
+import anyio
+import anyio.lowlevel
 from mcp.server import MCPServer as _MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.server.mcpserver.tools.base import Tool
 from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
+from mcp.server.subscriptions import ListenHandler
 from mcp.shared.exceptions import MCPError
-from mcp_types import INVALID_PARAMS, CallToolResult, InputRequiredResult
+from mcp.shared.subscriptions import ToolsListChanged
+from mcp_types import (
+    INVALID_PARAMS,
+    CallToolResult,
+    InputRequiredResult,
+    SubscriptionsListenRequestParams,
+    SubscriptionsListenResult,
+)
 from pydantic import BaseModel, ValidationError, create_model
 from pydantic_core import to_json
 
@@ -240,6 +250,7 @@ def _wrap_error_envelope(fn: Callable[..., Any], may_change_state: bool) -> Call
 
 
 READ_ONLY_SETTING = "CONTROLDESK_READ_ONLY"
+TOOLSET_ENABLE_TOOL = "controldesk_toolset_enable"
 TOOL_NAME_PREFIX = "controldesk_"
 _UNKNOWN_TOOL_MESSAGE = "Unknown tool. Refresh the tool list and select a valid name."
 
@@ -337,6 +348,13 @@ class MCPServer(_MCPServer):
         read_only: List and run only tools annotated read-only; others are
             refused with ``READ_ONLY_MODE``. The application passes
             ``CONTROLDESK_READ_ONLY``.
+
+    Toolsets can also be enabled during a session with
+    ``controldesk_toolset_enable``, but only for a client that will see the
+    result: one with an open ``subscriptions/listen`` stream for tool-list
+    changes (protocol 2026-07-28). Clients on earlier protocol versions never
+    say whether they re-read the tool list, so for them the tool is not
+    listed and toolsets come from ``CONTROLDESK_TOOLSETS`` only.
     """
 
     def __init__(
@@ -351,21 +369,82 @@ class MCPServer(_MCPServer):
         self.output_schemas = output_schemas
         self.toolsets = frozenset(toolsets)
         self.read_only = read_only
+        self._tool_list_listeners = 0
+        if kwargs.get("subscriptions") is not False:
+            self._listen_handler = ListenHandler(self._subscriptions)
+            self._lowlevel_server.add_request_handler(
+                "subscriptions/listen", SubscriptionsListenRequestParams, self._listen
+            )
 
-    def _refusal(self, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:
+    async def _listen(self, ctx: Any, params: SubscriptionsListenRequestParams) -> SubscriptionsListenResult:
+        """Serve ``subscriptions/listen``, counting streams that receive tool-list changes."""
+        if not params.notifications.tools_list_changed:
+            return await self._listen_handler(ctx, params)
+        self._tool_list_listeners += 1
+        try:
+            if self._tool_list_listeners > 1:
+                return await self._listen_handler(ctx, params)
+            # The enable tool is listed from now on. The client may have read the tool
+            # list before subscribing, so tell it once its stream is registered.
+            result: SubscriptionsListenResult | None = None
+
+            async def serve() -> None:
+                nonlocal result
+                result = await self._listen_handler(ctx, params)
+
+            async with anyio.create_task_group() as task_group:
+                task_group.start_soon(serve)
+                await anyio.lowlevel.checkpoint()
+                await self._subscriptions.publish(ToolsListChanged())
+            assert result is not None
+            return result
+        finally:
+            self._tool_list_listeners -= 1
+
+    @property
+    def can_enable_toolsets(self) -> bool:
+        """True while a client receives tool-list changes, so toolsets enabled now will reach it."""
+        return self._tool_list_listeners > 0
+
+    def enable_toolsets(self, names: Iterable[str]) -> list[str]:
+        """Enable *names* for this server and return the names of tools that are now listed."""
+        before = {tool.name for tool in self.listed_tools()}
+        self.toolsets = self.toolsets | frozenset(names)
+        return sorted(tool.name for tool in self.listed_tools() if tool.name not in before)
+
+    def _refusal(self, name: str, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:
         """Return why a tool is not offered in this configuration, or None if it is."""
+        if name == TOOLSET_ENABLE_TOOL and not self.can_enable_toolsets:
+            return ErrorEnvelope(
+                error_code="TOOLSET_ENABLE_UNAVAILABLE",
+                category="PRECONDITION",
+                message="This client does not receive tool-list changes, so tools enabled now would not appear.",
+                retryable=False,
+                recovery_hint=(
+                    f"Tell the user to add the toolset to {TOOLSETS_SETTING} in the server's environment "
+                    "and restart the server."
+                ),
+            )
         toolset = toolset_of(meta)
         if toolset not in self.toolsets:
             licence = TOOLSET_LICENCES[toolset]
+            if self.can_enable_toolsets:
+                hint = (
+                    f"If the user has a {licence} licence, call {TOOLSET_ENABLE_TOOL} with "
+                    f'{{"params": {{"toolsets": ["{toolset}"]}}}}, then retry. Otherwise tell the user this '
+                    f"needs the '{toolset}' toolset and a {licence} licence."
+                )
+            else:
+                hint = (
+                    f"Tell the user this needs the '{toolset}' toolset: add it to {TOOLSETS_SETTING} in the "
+                    f"server's environment and restart the server. It requires a {licence} licence."
+                )
             return ErrorEnvelope(
                 error_code="TOOLSET_DISABLED",
                 category="PRECONDITION",
                 message=f"This tool is in the '{toolset}' toolset ({licence}), which is not enabled on this server.",
                 retryable=False,
-                recovery_hint=(
-                    f"Tell the user this needs the '{toolset}' toolset: add it to {TOOLSETS_SETTING} in the "
-                    f"server's environment and restart the server. It requires a {licence} licence."
-                ),
+                recovery_hint=hint,
             )
         if self.read_only and not _is_read_only(annotations):
             return ErrorEnvelope(
@@ -382,7 +461,10 @@ class MCPServer(_MCPServer):
 
     def listed_tools(self) -> list[Tool]:
         """Return the registered tools this configuration offers (toolsets, read-only mode)."""
-        return [tool for tool in self._tool_manager.list_tools() if self._refusal(tool.meta, tool.annotations) is None]
+        return [tool for tool in self._tool_manager.list_tools() if self._is_listed(tool)]
+
+    def _is_listed(self, tool: Any) -> bool:
+        return self._refusal(tool.name, tool.meta, tool.annotations) is None
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
@@ -391,7 +473,7 @@ class MCPServer(_MCPServer):
         if tool is None:
             known = [registered.name for registered in self._tool_manager.list_tools()]
             raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known))
-        refusal = self._refusal(tool.meta, tool.annotations)
+        refusal = self._refusal(tool.name, tool.meta, tool.annotations)
         if refusal is not None:
             record_tool_error(refusal.error_code)
             raise ToolError(refusal.model_dump_json())
@@ -486,7 +568,7 @@ class MCPServer(_MCPServer):
 
     async def list_tools(self):
         """Return the tools this configuration offers, in deterministic name order."""
-        tools = [tool for tool in await super().list_tools() if self._refusal(tool.meta, tool.annotations) is None]
+        tools = [tool for tool in await super().list_tools() if self._is_listed(tool)]
         tools.sort(key=lambda tool: tool.name)
         if not self.output_schemas:
             tools = [tool.model_copy(update={"output_schema": None}) for tool in tools]

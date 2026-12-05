@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import anyio
 import pytest
 from mcp import Client
 
@@ -182,3 +183,99 @@ def test_catalog_resources_follow_the_configuration(monkeypatch: pytest.MonkeyPa
     assert json.loads(get_domain_tools("bus_monitor"))["count"] == 0
     names = [tool["name"] for tool in json.loads(get_tool_catalog())["tools"]]
     assert not [name for name in names if name.startswith("controldesk_bus_")]
+
+
+# ── Enabling toolsets in a session ────────────────────────────────────────────
+
+ENABLE = "controldesk_toolset_enable"
+BUS_QUERY = "controldesk_bus_monitor_query"
+
+
+async def _next_event(subscription) -> object:
+    with anyio.fail_after(2):
+        return await anext(subscription)
+
+
+async def _names(client) -> set[str]:
+    return {tool.name for tool in (await client.list_tools()).tools}
+
+
+@pytest.fixture
+def core_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mcp, "toolsets", frozenset({CORE}))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_enable_tool_is_not_listed_without_a_tool_list_subscription(mode: str, core_only) -> None:
+    async with Client(mcp, mode=mode) as client:
+        assert ENABLE not in await _names(client)
+        result = await client.call_tool(ENABLE, {"params": {"toolsets": ["bus"]}})
+        disabled = await client.call_tool(BUS_QUERY, {"params": {"action": "list"}})
+
+    error = json.loads(result.content[0].text)
+    assert error["error_code"] == "TOOLSET_ENABLE_UNAVAILABLE"
+    assert "CONTROLDESK_TOOLSETS" in error["recovery_hint"]
+    assert mcp.toolsets == {CORE}
+    assert json.loads(disabled.content[0].text)["next_tool"] is None
+
+
+@pytest.mark.asyncio
+async def test_subscribed_client_can_enable_a_toolset(core_only) -> None:
+    async with (
+        Client(mcp, mode="2026-07-28") as client,
+        client.listen(tools_list_changed=True) as subscription,
+    ):
+        await _next_event(subscription)  # the enable tool is now listed
+        before = await _names(client)
+        assert ENABLE in before
+        assert BUS_QUERY not in before
+
+        disabled = json.loads((await client.call_tool(BUS_QUERY, {"params": {"action": "list"}})).content[0].text)
+        assert disabled["error_code"] == "TOOLSET_DISABLED"
+        assert disabled["next_tool"] == ENABLE
+
+        result = await client.call_tool(ENABLE, {"params": {"toolsets": ["bus"]}})
+        assert result.is_error is False
+        body = json.loads(result.content[0].text)
+        assert body["enabled_toolsets"] == ["core", "bus"]
+        assert BUS_QUERY in body["added_tools"]
+        assert not [name for name in body["added_tools"] if not name.startswith("controldesk_bus_")]
+
+        await _next_event(subscription)
+        assert BUS_QUERY in await _names(client)
+
+        again = json.loads((await client.call_tool(ENABLE, {"params": {"toolsets": ["bus"]}})).content[0].text)
+        assert again["added_tools"] == []
+
+    assert mcp.can_enable_toolsets is False
+
+
+@pytest.mark.asyncio
+async def test_enabling_in_read_only_mode_adds_only_read_only_tools(core_only, monkeypatch) -> None:
+    monkeypatch.setattr(mcp, "read_only", True)
+    async with (
+        Client(mcp, mode="2026-07-28") as client,
+        client.listen(tools_list_changed=True) as subscription,
+    ):
+        await _next_event(subscription)
+        body = json.loads((await client.call_tool(ENABLE, {"params": {"toolsets": ["bus"]}})).content[0].text)
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    assert body["added_tools"]
+    assert all(tools[name].annotations.read_only_hint for name in body["added_tools"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("toolsets", [[], ["core"], ["can"], "bus"])
+async def test_enable_rejects_unknown_or_empty_toolsets(toolsets, core_only) -> None:
+    async with (
+        Client(mcp, mode="2026-07-28") as client,
+        client.listen(tools_list_changed=True) as subscription,
+    ):
+        await _next_event(subscription)
+        result = await client.call_tool(ENABLE, {"params": {"toolsets": toolsets}})
+
+    assert result.is_error is True
+    assert json.loads(result.content[0].text)["error_code"] == "INVALID_ARGUMENT"
+    assert mcp.toolsets == {CORE}

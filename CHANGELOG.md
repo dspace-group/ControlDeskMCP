@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `controldesk_toolset_enable` adds a toolset during a session. It is listed
+  only for clients on protocol 2026-07-28 that subscribe to tool-list changes,
+  because only they are known to re-read the tool list; other clients use
+  `CONTROLDESK_TOOLSETS`.
 - Read-only mode, `CONTROLDESK_READ_ONLY=true`: only tools annotated
   read-only are listed and run; any other call returns `READ_ONLY_MODE`.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:

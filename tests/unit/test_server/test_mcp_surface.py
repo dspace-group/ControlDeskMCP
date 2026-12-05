@@ -236,7 +236,7 @@ class TestToolSurface:
     def test_all_declared_tool_names_follow_the_canonical_grammar(self, registered_mcp) -> None:
         tool_names = {tool.name for tool in registered_mcp._tool_manager.list_tools()}
 
-        assert len(tool_names) == 93
+        assert len(tool_names) == 94  # 93 listed with every toolset, plus controldesk_toolset_enable
         assert all(re.fullmatch(r"controldesk_[a-z][a-z0-9_]*_[a-z][a-z0-9_]*", name) for name in tool_names)
 
     def test_idempotent_tool_has_explicit_output_schema(self, registered_mcp) -> None:
