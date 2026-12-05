@@ -113,7 +113,7 @@ Registered via `controldesk_mcp/resources/server_resources.py` and `controldesk_
 
 | URI                                      | Name               | Description                                              |
 | ---------------------------------------- | ------------------ | -------------------------------------------------------- |
-| `controldesk://server/info`              | ServerInfo         | Server version, transport, COM timeout settings          |
+| `controldesk://server/info`              | ServerInfo         | Server version, enabled toolsets, read-only mode, output schemas, COM timeouts |
 | `controldesk://server/tool-catalog`      | ToolCatalog        | Listed tools, sorted, with descriptions                  |
 | `controldesk://server/tool-groups`       | ToolGroupHierarchy | Domain → group → tool names for the listed tools         |
 | `controldesk://server/connection-status` | ConnectionStatus   | In-memory COM bridge state — no COM call made            |

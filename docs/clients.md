@@ -550,7 +550,7 @@ call — it is safe to read even before ControlDesk is launched.
 
 | Resource or tool      | Input                               | Expected output                                                |
 | --------------------- | ----------------------------------- | -------------------------------------------------------------- |
-| `controldesk://server/info` | _(none)_                     | Server version, transport, target ControlDesk version and COM timeouts |
+| `controldesk://server/info` | _(none)_                     | Server version, enabled toolsets, read-only mode, output schemas, target ControlDesk version and COM timeouts |
 | `controldesk_app_start_or_attach` | `{"params": {"controldesk_version": "2026-A", "attach_only": true}}` | `{"status": "attached", ...}`, or `COM_ACTIVE_OBJECT_UNAVAILABLE` when ControlDesk is not running |
 | `controldesk_platform_query`   | `{"params": {"action": "list"}}`    | JSON list of configured platforms                              |
 

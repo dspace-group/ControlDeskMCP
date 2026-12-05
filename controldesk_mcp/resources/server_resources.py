@@ -1,7 +1,7 @@
 """MCP resources exposing server metadata for the MCP Inspector and LLM context.
 
 Resources registered (all read-only; none require a live ControlDesk connection):
-  controldesk://server/info              — version, transport, and COM settings
+  controldesk://server/info              — version, tool surface, and COM settings
   controldesk://server/tool-catalog      — full list of registered tools with descriptions
   controldesk://server/connection-status — live COM bridge state (reads in-memory state only)
 
@@ -21,6 +21,7 @@ from mcp.types import Annotations
 
 import controldesk_mcp.com_bridge as com_bridge
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.config.toolsets import TOOLSET_DOMAINS
 from controldesk_mcp.server.app import mcp
 
 # ── Resource 1 — Server Info ──────────────────────────────────────────────────
@@ -31,19 +32,26 @@ from controldesk_mcp.server.app import mcp
     name="ServerInfo",
     title="Server Info",
     description=(
-        "Server version, transport configuration, and COM timeout settings. "
-        "Always available — no ControlDesk connection required. "
-        "Use this to verify which server instance is running and its configuration."
+        "Server version, enabled toolsets, read-only mode, output schemas, transport and COM timeout "
+        "settings. Always available — no ControlDesk connection required. "
+        "Use this to verify which server instance is running and which tools it offers."
     ),
     mime_type="application/json",
     annotations=Annotations(audience=["user", "assistant"], priority=0.3),
 )
 def get_server_info() -> str:
-    """Return server configuration as a JSON string."""
+    """Return server configuration as a JSON string.
+
+    ``toolsets`` is the live set, including toolsets enabled during the session
+    with ``controldesk_toolset_enable``, in canonical order.
+    """
     cfg = get_settings()
     return json.dumps(
         {
             "server_version": cfg.server_version,
+            "toolsets": [name for name in TOOLSET_DOMAINS if name in mcp.toolsets],
+            "read_only": mcp.read_only,
+            "output_schemas": mcp.output_schemas,
             "transport": cfg.mcp_transport,
             "host": cfg.mcp_host,
             "port": cfg.mcp_port,

@@ -44,6 +44,8 @@ What changes for you when you update from 0.1.0:
   `CONTROLDESK_TOOLSETS`. It also announces prompt-list changes.
 - Output schemas and `structuredContent` for every tool, opt-in with
   `MCP_OUTPUT_SCHEMAS=true`. Output schemas describe success results only.
+- `controldesk://server/info` reports the enabled `toolsets` (including any
+  enabled during the session), `read_only` and `output_schemas`.
 - `next_tool` in the error envelope: the tool the recovery hint suggests
   calling next, such as `controldesk_app_start_or_attach`.
 - Unknown tool names get a "did you mean" suggestion when the name lacks the

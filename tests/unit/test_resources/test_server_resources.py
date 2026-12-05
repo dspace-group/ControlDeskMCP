@@ -63,6 +63,23 @@ class TestGetServerInfo:
 
         assert result["controldesk_version_target"] == "2026-A"
 
+    def test_reports_the_live_tool_surface(self) -> None:
+        """Toolsets come from the server, so a toolset enabled during the session shows."""
+        from controldesk_mcp.resources.server_resources import get_server_info
+        from controldesk_mcp.server.app import mcp
+
+        with (
+            patch("controldesk_mcp.resources.server_resources.get_settings", return_value=_make_settings()),
+            patch.object(mcp, "toolsets", frozenset({"diagnostics", "core"})),
+            patch.object(mcp, "read_only", True),
+            patch.object(mcp, "output_schemas", False),
+        ):
+            result = json.loads(get_server_info())
+
+        assert result["toolsets"] == ["core", "diagnostics"]
+        assert result["read_only"] is True
+        assert result["output_schemas"] is False
+
 
 # ── get_tool_catalog ──────────────────────────────────────────────────────────
 

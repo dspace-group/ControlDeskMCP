@@ -79,8 +79,9 @@ client.
 1. Confirm which MCP server instance is under test and that it was reloaded
    after the latest code change: read `controldesk://server/info` and compare
    `server_version` with `ControlDeskMCP.exe --version` (or the checkout's
-   `pyproject.toml`). If needed, compare one recently changed tool
-   description with the source.
+   `pyproject.toml`). Check that `toolsets` lists all four toolsets and that
+   `read_only` matches the run's authorization. If needed, compare one
+   recently changed tool description with the source.
 2. Call `controldesk_app_start_or_attach` with `attach_only=true`,
    `make_visible=false`, and the selected `controldesk_version`. Expect
    `action=attached` and `is_new_instance=false`. If ControlDesk is not
