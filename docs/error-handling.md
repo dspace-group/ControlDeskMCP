@@ -407,7 +407,7 @@ exists in the code and that every HRESULT-mapped code is listed.
 | `BRIDGE_NOT_LICENSED` | `SYSTEM` | `0x80040112` | No | Install the correct dSPACE license |
 | `BRIDGE_NOT_INSTALLED` | `UNKNOWN` | — | No | Install ControlDesk or set `CONTROLDESK_VERSION` to an installed release |
 | `DEVICE_NOT_ONLINE` | `PRECONDITION` | Any, with IErrorInfo "must be in online mode" | No | Start measurement (signals) or online calibration (parameters), then retry |
-| `BRIDGE_UNKNOWN` | `UNKNOWN` | any other | No | Inspect the ControlDesk log |
+| `BRIDGE_UNKNOWN` | `UNKNOWN` | any other | No | Check the ControlDesk Messages pane and the server log |
 
 Variable setter failures return `VARIABLE_WRITE_OUTCOME_UNKNOWN` because the
 setter, or an earlier step of a curve or map write, may have changed values.

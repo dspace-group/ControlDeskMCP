@@ -97,7 +97,7 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         "BRIDGE_OPERATION_FAILED",
         BridgeOperationError,
         False,
-        "Check the ControlDesk Messages pane and use the correlation_id to locate the log entry.",
+        "Check the ControlDesk Messages pane for the error ControlDesk reported.",
     ),
     0x8002000B: (
         "BRIDGE_INVALID_ARGUMENT",
@@ -135,7 +135,7 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         "BRIDGE_OPERATION_FAILED",
         BridgeOperationError,
         False,
-        "Check the ControlDesk Messages pane and use the correlation_id to locate the log entry.",
+        "Check the ControlDesk Messages pane for the error ControlDesk reported.",
     ),
     0x80070005: (
         "BRIDGE_ACCESS_DENIED",
@@ -213,7 +213,8 @@ def map_com_error(
         exc: The caught exception (pywintypes.com_error or generic).
         interface: COM interface name for diagnostics (e.g. ``"IXaApplication"``).
         method: COM method name for diagnostics (e.g. ``"Version"``).
-        correlation_id: UUID that links this error to an ILoLog entry.
+        correlation_id: UUID that links this error to an ILoLog entry. Reserved: no caller
+            passes one yet.
 
     Returns:
         A :class:`BridgeError` subclass with HRESULT metadata attached.
@@ -290,7 +291,7 @@ def _classify_com_error(exc: Exception, *, interface: str, method: str) -> Bridg
         f"Unexpected COM error on {location}: {detail}",
         error_code="BRIDGE_UNKNOWN",
         retryable=False,
-        recovery_hint="Inspect the ControlDesk log via the correlation_id.",
+        recovery_hint="Check the ControlDesk Messages pane and the server log (stderr) for the cause.",
         hresult=hresult,
     )
     return result

@@ -79,7 +79,8 @@ def build_envelope(
 
     Args:
         exc: The caught BridgeError subclass.
-        correlation_id: UUID linking this error to an ILoLog entry.
+        correlation_id: UUID linking this error to an ILoLog entry. Reserved: no caller
+            passes one yet.
         com_interface: COM interface name, if available from the domain wrapper.
         com_method: COM method name, if available from the domain wrapper.
 
