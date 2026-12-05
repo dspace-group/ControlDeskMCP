@@ -131,7 +131,7 @@ root/
 ┌─────────────────────────────────────────────┐
 │         MCP Host (Claude / VS Code)          │
 └───────────────────┬─────────────────────────┘
-                    │  stdio / Streamable HTTP
+                    │  stdio
 ┌───────────────────▼─────────────────────────┐
 │  Layer 1 — Transport & Protocol              │
 │  server/app.py  — FastMCP Instance           │
@@ -333,9 +333,7 @@ Known-tool input validation failures also use `isError: true` with an
 
 | Setting         | Default     | Description                                  |
 | --------------- | ----------- | -------------------------------------------- |
-| `MCP_TRANSPORT` | `stdio`     | Transport type: `stdio` or `streamable-http` |
-| `MCP_HOST`      | `127.0.0.1` | Loopback-only HTTP host (ignored for stdio)   |
-| `MCP_PORT`      | `8000`      | HTTP port (ignored for stdio)                |
+| `MCP_TRANSPORT` | `stdio`     | Only `stdio`; `streamable-http` is refused at startup (not supported yet) |
 | `LOG_LEVEL`     | `INFO`      | Python log level for stderr output           |
 
 ---

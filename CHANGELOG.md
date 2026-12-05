@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `MCP_TRANSPORT=streamable-http` now stops the server at startup with a
+  clear "not supported yet" message (exit code 2). Before, the server started
+  but rejected every HTTP request with 421.
 - `COM_TIMEOUT_MS` now sets the default timeout for COM calls. It
   defaulted to 120000 ms but was never used; calls always waited 8000 ms. The
   default is now 8000 ms, so behaviour is unchanged unless you set it.

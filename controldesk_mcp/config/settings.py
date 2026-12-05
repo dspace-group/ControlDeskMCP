@@ -54,17 +54,18 @@ class Settings(BaseSettings):
 
     mcp_transport: Literal["stdio", "streamable-http"] = Field(
         default="stdio",
-        description="MCP transport to use: 'stdio' for local clients, 'streamable-http' for localhost-only HTTP.",
+        description="MCP transport. Only 'stdio' is supported; 'streamable-http' is refused at startup "
+        "with an explanatory message until HTTP support is ready.",
     )
     mcp_host: str = Field(
         default="127.0.0.1",
-        description="Loopback bind host for the HTTP transport. Non-local addresses are rejected.",
+        description="Reserved for the HTTP transport, which is not supported yet.",
     )
     mcp_port: int = Field(
         default=8000,
         ge=1,
         le=65535,
-        description="TCP port for the HTTP transport. Ignored for stdio.",
+        description="Reserved for the HTTP transport, which is not supported yet.",
     )
 
     # ── Logging ───────────────────────────────────────────────────────────────

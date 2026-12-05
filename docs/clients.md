@@ -14,7 +14,7 @@ installed, first follow the installation steps in [README.md](../README.md).
 4. [Client B — Claude Desktop](#client-b--claude-desktop)
 5. [Client C — Cursor](#client-c--cursor)
 6. [Client D — MCP Inspector (Developer Tool)](#client-d--mcp-inspector-developer-tool)
-7. [Client E — HTTP Transport (Localhost Only)](#client-e--http-transport-localhost-only)
+7. [HTTP Transport (Not Supported Yet)](#http-transport-not-supported-yet)
 8. [Verify the Connection (all clients)](#verify-the-connection-all-clients)
 9. [First Tools to Try](#first-tools-to-try)
 10. [Troubleshooting](#troubleshooting)
@@ -24,29 +24,21 @@ installed, first follow the installation steps in [README.md](../README.md).
 
 ## How MCP Clients Connect to the Server
 
-The ControlDesk MCP server supports two transport modes:
+The ControlDesk MCP server uses the **stdio** transport: the client starts the
+server as a child process and talks to it over stdin/stdout.
 
 ```mermaid
 flowchart LR
-    subgraph stdio["stdio transport (default)"]
-        C1[VS Code\nGitHub Copilot] -->|stdin / stdout| S1[controldesk-mcp\nchild process]
-        C2[Claude Desktop] -->|stdin / stdout| S2[controldesk-mcp\nchild process]
-        C3[Cursor] -->|stdin / stdout| S3[controldesk-mcp\nchild process]
-    end
-
-    subgraph http["streamable-http transport (localhost only)"]
-        C4[Local HTTP client\nSame machine] -->|HTTP POST\nhttp://127.0.0.1:8000/mcp| S4[controldesk-mcp\nlong-running server]
-    end
+    C1[VS Code\nGitHub Copilot] -->|stdin / stdout| S1[controldesk-mcp\nchild process]
+    C2[Claude Desktop] -->|stdin / stdout| S2[controldesk-mcp\nchild process]
+    C3[Cursor] -->|stdin / stdout| S3[controldesk-mcp\nchild process]
 ```
-
-| Transport           | How it works                                                                   | Best for                                            |
-| ------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------- |
-| **stdio** (default) | Client spawns the server as a child process; communication is via stdin/stdout | VS Code, Claude Desktop, Cursor — local desktop use |
-| **streamable-http** | Server runs as a local HTTP daemon bound to loopback                         | Same-machine clients and local development           |
 
 > **Windows only:** The server's COM bridge requires Windows + dSPACE ControlDesk.
 > All clients and the server must run on the same Windows machine as ControlDesk.
-> Streamable HTTP is unauthenticated and restricted to localhost.
+
+HTTP is not supported yet; see
+[HTTP Transport (Not Supported Yet)](#http-transport-not-supported-yet).
 
 ## Client and protocol compatibility coverage
 
@@ -58,7 +50,7 @@ flowchart LR
 | MCP Inspector | stdio | Documented for manual testing; not part of the automated suite |
 | MCP SDK legacy mode | stdio | Wire tests cover the stable tool list and validation errors |
 | MCP 2026-07-28 mode | stdio | Wire tests cover the stable tool list and validation errors |
-| Streamable HTTP | localhost only | Loopback binding and rejection of non-loopback hosts are unit-tested |
+| Streamable HTTP | not supported | Refused at startup with a message; unit-tested |
 
 Client compatibility describes the documented configuration and protocol
 contracts, not certification against every client release. The complete tool
@@ -462,100 +454,20 @@ npx @modelcontextprotocol/inspector `
 
 ---
 
-## Client E — HTTP Transport (OAuth Not Yet Configured)
+## HTTP Transport (Not Supported Yet)
 
-**Do not use Streamable HTTP for normal work yet.** The current endpoint is
-unauthenticated; loopback binding does not prevent other local processes from
-calling it. OAuth 2.1 and per-request authorization are required before this
-transport is considered ready. Use the stdio transport until the approved
-identity provider and token-validation configuration are implemented.
-
-The following local-only procedure is retained for isolated development:
-
-- Connect multiple local clients to one server instance
-- Run the server as a local background service
-
-### Step 1 — Start the server in HTTP mode
-
-On the **Windows machine with ControlDesk**. The server rejects non-loopback
-bind addresses:
-
-```powershell
-# Using environment variables
-$env:MCP_TRANSPORT = "streamable-http"
-$env:MCP_HOST      = "127.0.0.1"
-$env:MCP_PORT      = "8000"
-$env:LOG_LEVEL     = "INFO"
-$env:CONTROLDESK_VERSION = "2026-A"
-
-controldesk-mcp
-```
-
-The server will output:
+The server does not support the Streamable HTTP transport yet. If
+`MCP_TRANSPORT` is set to `streamable-http`, the server prints this message to
+stderr and exits with code 2:
 
 ```
-INFO     Serving on http://127.0.0.1:8000/mcp
+controldesk-mcp: MCP_TRANSPORT=streamable-http is not supported yet. Remove MCP_TRANSPORT (or set it to 'stdio') and let your MCP client start the server over stdio. See docs/clients.md.
 ```
 
-### Step 2 — Configure the client for HTTP transport
-
-**VS Code `.vscode/mcp.json`:**
-
-```json
-{
-    "servers": {
-        "controlDeskHttp": {
-            "url": "http://127.0.0.1:8000/mcp",
-            "type": "http"
-        }
-    }
-}
-```
-
-**Claude Desktop `claude_desktop_config.json`:**
-
-Claude Desktop does not natively support HTTP MCP servers in all versions. Check the
-[Claude Desktop release notes](https://claude.ai/download) for the current transport
-support status.
-
-**Cursor `.cursor/mcp.json`:**
-
-```json
-{
-    "mcpServers": {
-        "controldesk": {
-            "url": "http://127.0.0.1:8000/mcp",
-            "type": "http"
-        }
-    }
-}
-```
-
-> **Security:** HTTP is currently localhost-only and unauthenticated. Do not use
-it for normal work, or expose it through a proxy, port forwarding, or firewall
-rule. This configuration is not OAuth-enabled.
-
-### Step 4 — Run as a Windows Service (optional, for always-on access)
-
-```powershell
-# Install NSSM (Non-Sucking Service Manager) to wrap any exe as a Windows service
-winget install nssm
-
-# Create the service
-nssm install ControlDeskMCP "C:\path\to\ControlDeskMCP\ControlDeskMCP.cmd"
-nssm set ControlDeskMCP AppEnvironmentExtra `
-    "MCP_TRANSPORT=streamable-http" `
-    "MCP_HOST=127.0.0.1" `
-    "MCP_PORT=8000" `
-    "CONTROLDESK_VERSION=2026-A" `
-    "LOG_LEVEL=INFO"
-
-# Start the service
-nssm start ControlDeskMCP
-
-# Check status
-nssm status ControlDeskMCP
-```
+Remove `MCP_TRANSPORT` from your client configuration, or set it to `stdio`,
+and configure the client as in Clients A–D. HTTP support needs authentication
+(OAuth 2.1) and per-request authorization first; it will be documented here
+when it is ready.
 
 ---
 
@@ -738,9 +650,7 @@ Set these in the `env` block of any client config:
 | `COM_STATE_CHANGE_TIMEOUT_MS` | `60000`    | Platform, measurement, and calibration start/stop timeout |
 | `COM_HARDWARE_TIMEOUT_MS` | `30000`        | Hardware registration timeout               |
 | `COM_RECONNECT_ATTEMPTS` | `3`             | Retries after COM disconnect                |
-| `MCP_TRANSPORT`          | `stdio`         | `stdio` or `streamable-http`                |
-| `MCP_HOST`               | `127.0.0.1`     | Bind address (HTTP transport only)          |
-| `MCP_PORT`               | `8000`          | Port number (HTTP transport only)           |
+| `MCP_TRANSPORT`          | `stdio`         | Only `stdio`; `streamable-http` is refused  |
 
 ---
 

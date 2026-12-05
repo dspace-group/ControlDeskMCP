@@ -1,7 +1,8 @@
 """Entry point for the ControlDesk MCP server.
 
-Transport is selected from the ``MCP_TRANSPORT`` environment variable
-(default: ``stdio``). See ``controldesk_mcp.config.settings`` for all options.
+The server runs over stdio. ``MCP_TRANSPORT=streamable-http`` is refused at
+startup: HTTP is not supported yet. See ``controldesk_mcp.config.settings``
+for all options.
 
 Inspection flags (no ControlDesk connection required):
     --version         Print the server version and exit.
@@ -13,10 +14,7 @@ Inspection flags (no ControlDesk connection required):
 from __future__ import annotations
 
 import argparse
-import ipaddress
 import sys
-
-from mcp.server.transport_security import TransportSecuritySettings
 
 from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.server.app import mcp
@@ -88,16 +86,12 @@ def _run_inspection(args: argparse.Namespace) -> None:
             print(f"  {name}")  # noqa: T201
 
 
-def _validate_local_http_host(host: str) -> None:
-    """Reject HTTP bind addresses that are not unambiguously loopback."""
-    if host.casefold() == "localhost":
-        return
-    try:
-        is_loopback = ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        is_loopback = False
-    if not is_loopback:
-        raise SystemExit("Streamable HTTP is restricted to localhost. Set MCP_HOST to 127.0.0.1, ::1, or localhost.")
+HTTP_NOT_SUPPORTED_MESSAGE = (
+    "controldesk-mcp: MCP_TRANSPORT=streamable-http is not supported yet. "
+    "Remove MCP_TRANSPORT (or set it to 'stdio') and let your MCP client start "
+    "the server over stdio. See docs/clients.md."
+)
+EXIT_UNSUPPORTED_CONFIG = 2
 
 
 def main() -> None:
@@ -111,16 +105,11 @@ def main() -> None:
     cfg = get_settings()
     _log.debug("Starting with transport=%s", cfg.mcp_transport)
 
-    if cfg.mcp_transport == "streamable-http":
-        _validate_local_http_host(cfg.mcp_host)
-        mcp.run(
-            transport="streamable-http",
-            host=cfg.mcp_host,
-            port=cfg.mcp_port,
-            transport_security=TransportSecuritySettings(),
-        )
-    else:
-        mcp.run(transport="stdio")
+    if cfg.mcp_transport != "stdio":
+        print(HTTP_NOT_SUPPORTED_MESSAGE, file=sys.stderr)  # noqa: T201
+        sys.exit(EXIT_UNSUPPORTED_CONFIG)
+
+    mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":
