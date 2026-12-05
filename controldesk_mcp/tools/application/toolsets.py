@@ -16,11 +16,11 @@ from controldesk_mcp.config.toolsets import format_toolsets
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.models.toolsets import ToolsetEnableInput, ToolsetEnableResult
 from controldesk_mcp.server.app import mcp
-from controldesk_mcp.server.server import TOOLSET_ENABLE_TOOL, MCPToolCategory
+from controldesk_mcp.server.server import MCPToolCategory
 
 
 @mcp.tool(
-    name=TOOLSET_ENABLE_TOOL,
+    name="controldesk_toolset_enable",  # = server.TOOLSET_ENABLE_TOOL; a literal for validate_mcp_tools.py
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Adds the tools and prompts of a licensed ControlDesk module to this session. "
