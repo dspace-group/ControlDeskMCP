@@ -1,8 +1,20 @@
 {
     "mcpServers": {
-        "ControlDesk MCP": {
-            "type": "http",
-            "url": "http://127.0.0.1:8000/mcp"
+        "ControlDesk MCP (debug)": {
+            "type": "stdio",
+            "command": ".venv\\Scripts\\python.exe",
+            "args": [
+                "-m",
+                "debugpy",
+                "--connect",
+                "127.0.0.1:5678",
+                "-m",
+                "controldesk_mcp.main"
+            ],
+            "env": {
+                "PYTHONUNBUFFERED": "1",
+                "LOG_LEVEL": "DEBUG"
+            }
         }
     }
 }

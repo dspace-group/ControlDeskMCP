@@ -255,7 +255,7 @@ VS Code build shortcut.
 
 | Task                                  | Shortcut                       | What It Does                                               |
 | ------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
-| **Debug ControlDesk MCP Server**      | **F5**                         | Starts Inspector + server under debugpy — breakpoints work |
+| **Debug ControlDesk MCP Server**      | **F5**                         | Opens Inspector; the server it starts attaches to the debugger |
 | **Run Quality Gate** _(default test)_ | `Ctrl+Shift+P` → Run Test Task | Runs lint, format-check, layering check, and unit tests    |
 
 ### Start Inspector from VS Code
@@ -264,26 +264,31 @@ VS Code build shortcut.
 F5   →   "Debug ControlDesk MCP Server"
 ```
 
-VS Code runs the `preLaunchTask` then launches the server under debugpy:
+F5 makes VS Code listen for a debugger connection on `127.0.0.1:5678` and
+runs the `preLaunchTask`:
 
 1. Starts `npx @modelcontextprotocol/inspector --config .vscode/mcp-inspector.json` in a dedicated terminal
-2. Launches `python -m controldesk_mcp` with `MCP_TRANSPORT=streamable-http` on `http://127.0.0.1:8000/mcp`
-3. Breakpoints in tool and service code are hit immediately
-4. Open the Inspector browser tab → the ControlDesk MCP server is pre-configured → click **Connect**
+2. Open the Inspector browser tab → the **ControlDesk MCP (debug)** server is pre-configured → click **Connect**
+3. Inspector starts the server over stdio as `python -m debugpy --connect 127.0.0.1:5678 -m controldesk_mcp.main`; the server attaches to VS Code
+4. Breakpoints in tool and service code are hit
+
+The server uses the same stdio transport as real clients. `debugpy` comes with
+the `dev` extra (`uv sync --extra dev`). Start F5 before clicking **Connect**:
+if VS Code is not listening, the server cannot attach and exits.
 
 ```mermaid
 sequenceDiagram
     participant Dev as Developer (F5)
-    participant VS as VS Code (debugpy)
+    participant VS as VS Code (debugpy, listening)
     participant NPX as MCP Inspector (npx)
-    participant Srv as MCP Server (streamable-http)
+    participant Srv as MCP Server (stdio)
 
     Dev->>VS: F5 — "Debug ControlDesk MCP Server"
     VS->>NPX: preLaunchTask: npx @modelcontextprotocol/inspector --config mcp-inspector.json
-    VS->>Srv: python -m controldesk_mcp (debugpy attached)
-    Srv-->>VS: Uvicorn running on http://127.0.0.1:8000
     Dev->>NPX: Open Inspector browser → click Connect
-    NPX-->>Srv: HTTP POST /mcp (initialize)
+    NPX->>Srv: spawn python -m debugpy --connect 127.0.0.1:5678 -m controldesk_mcp.main
+    Srv-->>VS: debugger attaches
+    NPX-->>Srv: initialize (stdin/stdout)
     Srv-->>NPX: MCP handshake complete
 ```
 
@@ -352,7 +357,7 @@ The `workbench.mcp.serverOptions` command also opens a quickpick showing Start /
 | [AGENTS.md](../AGENTS.md)                                                                           | Non-obvious rules for AI coding agents                                  |
 | [.vscode/launch.json](../.vscode/launch.json)                                                       | VS Code debug configuration — "Debug ControlDesk MCP Server"            |
 | [.vscode/tasks.json](../.vscode/tasks.json)                                                         | VS Code task definitions (Inspector pre-launch task)                    |
-| [.vscode/mcp-inspector.json](../.vscode/mcp-inspector.json)                                         | Inspector server config — pre-configures the ControlDesk MCP server URL |
+| [.vscode/mcp-inspector.json](../.vscode/mcp-inspector.json)                                         | Inspector server config — starts the server over stdio under debugpy    |
 | [controldesk_mcp/resources/server_resources.py](../controldesk_mcp/resources/server_resources.py)   | Server-level resources                                                  |
 | [controldesk_mcp/resources/domain_resources.py](../controldesk_mcp/resources/domain_resources.py)   | Domain tool catalog + URI template resource                             |
 | [controldesk_mcp/prompts/session_prompts.py](../controldesk_mcp/prompts/session_prompts.py)         | Session setup & diagnosis prompts                                       |
