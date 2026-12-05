@@ -1,6 +1,6 @@
 # ControlDesk MCP — Error Handling Architecture
 
-**Scope:** Python MCP server wrapping ControlDesk COM automation (`ControlDeskNG.Application.2026-A`)  
+**Scope:** Python MCP server wrapping ControlDesk COM automation (`ControlDeskNG.Application.<version>`)  
 **Context:** Every failure in ControlDesk propagates back as a COM error. The architecture below converts that into structured, actionable errors for LLM agents.
 
 ---
@@ -12,13 +12,15 @@
 ```mermaid
 flowchart TD
     A["MCP Tool Call<br/>(LLM Agent)"]
-    L1["Layer 1 - Input Validation<br/>Pydantic schemas<br/>→ Error: INPUT_VALIDATION"]
-    L2["Layer 2 - Precondition Guard<br/>Domain-state checks<br/>→ Error: PRECONDITION"]
-    L3["Layer 3 - COM Dispatch 🔴<br/>STA thread + timeout<br/>HRESULT classifier<br/>→ CdError subclass"]
-    L4["Layer 4 - Error Envelope Builder<br/>CdError → ErrorEnvelope<br/>→ CallToolResult"]
-    B["MCP Response<br/>(isError: true +<br/>structured JSON)"]
+    L0["Layer 0 - Server checks<br/>unknown tool, toolset, read-only mode<br/>→ -32602 / TOOLSET_DISABLED / READ_ONLY_MODE"]
+    L1["Layer 1 - Input Validation<br/>Pydantic schemas<br/>→ INVALID_ARGUMENT"]
+    L2["Layer 2 - Precondition Guard<br/>Domain-state checks<br/>→ PRECONDITION codes"]
+    L3["Layer 3 - COM Dispatch 🔴<br/>STA thread + timeout<br/>HRESULT classifier<br/>→ BridgeError subclass"]
+    L4["Layer 4 - Error Envelope Builder<br/>BridgeError → ErrorEnvelope<br/>→ isError result"]
+    B["MCP Response<br/>(isError: true +<br/>JSON envelope text)"]
 
-    A --> L1
+    A --> L0
+    L0 --> L1
     L1 --> L2
     L2 --> L3
     L3 --> L4
@@ -33,27 +35,29 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    TH["Tool Handler"]
+    TH["Tool call"]
 
-    V{"[1] Validate input<br/>PydanticSchema.validate()"}
-    V_FAIL["❌ Fail<br/>return ErrorEnvelope<br/>INPUT_VALIDATION"]
+    S{"[0] Server checks<br/>registered? toolset enabled?<br/>read-only mode?"}
+    S_FAIL["❌ -32602 (unknown tool)<br/>or TOOLSET_DISABLED / READ_ONLY_MODE"]
 
-    PG{"[2] Check preconditions<br/>PreconditionGuard.check()"}
-    PG_FAIL["❌ Fail<br/>return ErrorEnvelope<br/>PRECONDITION"]
+    V{"[1] Validate input<br/>published schema, strict JSON"}
+    V_FAIL["❌ INVALID_ARGUMENT"]
+
+    PG{"[2] Check preconditions<br/>service reads ControlDesk state"}
+    PG_FAIL["❌ PRECONDITION envelope"]
 
     STA["[3] COM dispatch<br/>com_bridge.dispatch<br/>STA thread with timeout"]
 
     ERR{"Error type?"}
-    TIMEOUT["⏱️ TimeoutError<br/>→ CdTimeoutError"]
-    COM_ERR{"COM error?"}
-    RPC_ERR["RPC 0x8001...<br/>→ CdConnectionError"]
-    DISP_ERR["FACILITY_DISPATCH<br/>→ CdOperationError"]
-    OTHER_ERR["Other HRESULT<br/>→ CdOperationError"]
+    TIMEOUT["⏱️ TimeoutError<br/>→ BridgeTimeoutError"]
+    COM_ERR["COM error<br/>→ map_com_error()<br/>→ BridgeError subclass"]
     SUCCESS["✅ Success<br/>return result"]
 
-    ENV["[4] Envelope Builder<br/>CdError → ErrorEnvelope<br/>CallToolResult"]
+    ENV["[4] Envelope Builder<br/>BridgeError → ErrorEnvelope"]
 
-    TH --> V
+    TH --> S
+    S -->|refused| S_FAIL
+    S -->|ok| V
     V -->|fail| V_FAIL
     V -->|ok| PG
     PG -->|fail| PG_FAIL
@@ -61,17 +65,12 @@ flowchart TD
     STA --> ERR
     ERR -->|timeout| TIMEOUT
     ERR -->|com_error| COM_ERR
-    COM_ERR -->|RPC| RPC_ERR
-    COM_ERR -->|DISPATCH| DISP_ERR
-    COM_ERR -->|other| OTHER_ERR
     ERR -->|success| SUCCESS
     TIMEOUT --> ENV
-    RPC_ERR --> ENV
-    DISP_ERR --> ENV
-    OTHER_ERR --> ENV
-    SUCCESS --> ENV
+    COM_ERR --> ENV
 
-    V_FAIL --> END["MCP Error Response"]
+    S_FAIL --> END["MCP Error Response"]
+    V_FAIL --> END
     PG_FAIL --> END
     ENV --> END
 ```
@@ -80,21 +79,53 @@ flowchart TD
 
 ## Layer Definitions
 
+### Layer 0 — Server Checks
+
+**What:** Before a tool runs, the server (`controldesk_mcp/server/server.py`)
+checks that the tool is registered and offered in this configuration.
+
+| Situation | Result |
+|-----------|--------|
+| Unknown tool name | JSON-RPC `-32602`. When the name lacks the `controldesk_` prefix or is slightly misspelled, the message suggests the registered name (`Did you mean 'controldesk_measurement_query'?`); otherwise it says to refresh the tool list. The requested name is never repeated. |
+| Tool outside the enabled toolsets (`CONTROLDESK_TOOLSETS`) | `TOOLSET_DISABLED`: names the toolset, its ControlDesk licence and the setting. For clients that can use `controldesk_toolset_enable`, the hint and `next_tool` name that tool. |
+| State-changing tool while `CONTROLDESK_READ_ONLY=true` | `READ_ONLY_MODE`: the change was not made. |
+| `controldesk_toolset_enable` called by a client that does not follow tool-list changes | `TOOLSET_ENABLE_UNAVAILABLE`: use `CONTROLDESK_TOOLSETS` instead. |
+
+These envelopes have category `PRECONDITION` and are not retryable.
+`prompts/get` follows the same rules for prompts: an unknown prompt, a prompt
+of a disabled toolset, or an invalid prompt argument is a JSON-RPC `-32602`
+error that names the problem.
+
+---
+
 ### Layer 1 — Input Validation
 
-**What:** Pydantic model bound to every `@mcp.tool()` input. Arguments are validated in strict JSON mode against the published schema before any code runs; wrongly typed values are rejected rather than coerced.
+**What:** Every tool input is a Pydantic model published as the tool's input
+schema. Tool fields go inside `params`; unknown fields are rejected at both
+levels. Arguments are validated in strict JSON mode before any service code
+runs; wrongly typed values are rejected rather than coerced.
+
+Read-only tools also accept their fields without `params`
+(`{"action": "get_state"}`) and `params` sent as a JSON string, because some
+models write calls that way. The server rewraps those before validation.
+Tools that change state accept only the published shape, so a malformed call
+can never stop a measurement or write a value.
+
+A failure returns a non-retryable `INVALID_ARGUMENT` envelope with category
+`INPUT_VALIDATION`. Its detail names the affected fields and safe expected
+constraints; rejected values and mapping keys are omitted, unknown parameter
+names are reported, and when the fields were not inside `params` the hint
+shows how to write them.
+
+Some requirements depend on the `action` and are checked by the tool adapter
+instead of the schema. A missing field there returns `MISSING_PARAM`, and an
+action the tool does not support returns `INVALID_ACTION`; both name the field
+or action.
 
 **Why:**
 - Eliminates `DISP_E_TYPEMISMATCH` / `DISP_E_BADPARAMCOUNT` COM errors before they happen.
 - Pydantic produces structured error messages the LLM can read and self-correct from.
-- JSON Schema is auto-generated — the LLM agent knows exactly what each tool expects.
-- Rust-backed core; zero latency overhead.
-
-```python
-class MeasurementStartInput(BaseModel):
-    timeout_ms: int = Field(default=10000, ge=1000, le=60000)
-    trigger_mode: Literal["immediate", "external"] = "immediate"
-```
+- JSON Schema is generated from the same models, so the published contract and the check cannot drift.
 
 ---
 
@@ -112,15 +143,23 @@ snapshots, not locks, and coverage is not yet complete.
   A mutation that returns no confirmed outcome is non-retryable and requires
   inspecting the target state before another attempt.
 
-**Checks performed:**
+**Common checks** (services add domain-specific codes such as
+`BRIDGE_LOGGER_NOT_FOUND` or `VARIABLE_NOT_WRITABLE`):
 
 | Check | Error Code |
 |-------|-----------|
-| No active experiment | `CD_NO_EXPERIMENT` |
-| Platform not connected | `CD_PLATFORM_DISCONNECTED` |
-| Measurement already running | `CD_MEASUREMENT_ACTIVE` |
-| Calibration not started | `CD_CALIBRATION_NOT_STARTED` |
-| 32-bit Python process | `CD_WRONG_BITNESS` |
+| No project open | `BRIDGE_NO_PROJECT` |
+| No active experiment | `BRIDGE_NO_EXPERIMENT` |
+| Platform not connected | `BRIDGE_PLATFORM_DISCONNECTED` |
+| Measurement running where it must not be | `BRIDGE_MEASUREMENT_ACTIVE` |
+| Measurement already running (start) | `MEASUREMENT_ALREADY_RUNNING` |
+| Calibration not started | `BRIDGE_CALIBRATION_NOT_STARTED` |
+| 32-bit Python process | `BRIDGE_WRONG_BITNESS` |
+| Attach-only request for a different version than the connected one | `APP_ATTACH_ONLY_VERSION_CONFLICT` |
+
+Codes ending in `_STATE_UNKNOWN` mean a required state could not be read, so
+the action was refused. Codes ending in `_OUTCOME_UNKNOWN` mean the action may
+have taken effect; inspect the state before trying again.
 
 ---
 
@@ -134,24 +173,20 @@ not retry: COM calls are not safe to repeat in general.
 - ControlDesk COM objects are **STA-bound** — they must be called from the thread that created them. `asyncio` runs on a different thread; without an STA executor every COM call raises `RPC_E_WRONGTHREAD` (`0x8001010E`).
 - ControlDesk can open a modal dialog during any COM call and block the thread indefinitely. Without a timeout, the MCP tool call hangs forever with no error.
 - HRESULT values alone are ambiguous — `FACILITY_ITF` codes are per-interface. The classifier adds the `IErrorInfo` description.
-- Writing to `Application.Log` via `ILoLog` creates a cross-system audit trail linked by `correlation_id`.
 
 #### 3.1 STA Threading
 
 ControlDesk's COM automation (`IDispatch`) runs on an **STA (Single-Threaded Apartment)** — meaning the COM object must be called from the exact OS thread that created it. The `asyncio` event loop runs on a different thread.
 
-**Solution:** A dedicated single-thread `ThreadPoolExecutor` initialised with `CoInitialize()`.
+**Solution:** `com_bridge/sta_thread.py` runs one dedicated thread
+(`sta-com`). It calls `CoInitialize` when it starts and `CoUninitialize` when
+it stops, takes tasks from a queue one at a time, runs each synchronously, and
+pumps Windows messages (`PumpWaitingMessages`) between tasks. `dispatch()`
+submits a task and awaits its `Future` with a timeout:
 
 ```python
-import concurrent.futures, pythoncom
-
-sta_executor = concurrent.futures.ThreadPoolExecutor(
-    max_workers=1,
-    initializer=pythoncom.CoInitialize   # COM STA init on this thread only
-)
-
-# All COM calls dispatched via:
-result = await asyncio.get_event_loop().run_in_executor(sta_executor, com_call)
+future = get_sta_thread().submit(fn, *args)
+return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout_ms / 1000)
 ```
 
 **If skipped:** `RPC_E_WRONGTHREAD` (`0x8001010E`) — appears as a misleading "wrong thread" error with no obvious cause.
@@ -168,38 +203,39 @@ default 8000 ms. Platform connect/disconnect and measurement/calibration
 start/stop instead use `COM_STATE_CHANGE_TIMEOUT_MS`, default 60000 ms; launch
 and hardware registration have separate settings.
 
-A timeout cancels queued work where possible, but cannot stop a COM call that
-has started. The timeout is non-retryable by default: wait for ControlDesk and
-inspect the relevant state before considering another call. Do not globally
-change dialog settings as a timeout workaround; any such state change needs
-explicit approval.
+A timeout raises `BridgeTimeoutError` (`COM_TIMEOUT`). It cancels the task if
+it is still queued, but cannot stop a COM call that has started: that call
+keeps the STA thread busy, and later calls wait behind it. The timeout is
+non-retryable: wait for ControlDesk and inspect the relevant state before
+considering another call. Do not globally change dialog settings as a timeout
+workaround; any such state change needs explicit approval.
 
 **Signals that UI blocking is happening:**
 - `RPC_E_CALL_REJECTED` (`0x80010001`) — STA message pump is busy (dialog open).
-- `asyncio.TimeoutError` on an otherwise healthy connection.
+- `COM_TIMEOUT` on an otherwise healthy connection.
 
 #### 3.3 HRESULT Classification
 
 **Key rule:** `DISP_E_EXCEPTION` (`0x80020009`) is the HRESULT ControlDesk uses for virtually all internal errors. The actual error text is in `IErrorInfo.Description` — `e.args[2][2]` — not the HRESULT code.
 
-```python
-def _classify(e: pywintypes.com_error, iface, method, corr_id) -> CdError:
-    hr = e.args[0] & 0xFFFFFFFF           # normalise to unsigned
-    facility = (hr >> 16) & 0x1FFF
-    desc = (e.args[2][2] if e.args[2] else None) or str(e.args[1])
+`map_com_error()` in `com_bridge/error_handling/hresult.py` classifies in this
+order:
 
-    if hr in (0x80010001, 0x80010108):    # RPC_E_CALL_REJECTED, RPC_E_DISCONNECTED
-        return CdBlockedByUiError(desc, hresult=hr, ...)
-    if hr == 0x80004007:                  # CO_E_SERVER_STOPPING
-        return CdConnectionError(desc, hresult=hr, ...)
-    if facility == 1:                     # FACILITY_RPC
-        return CdConnectionError(desc, hresult=hr, ...)
-    if facility == 2:                     # FACILITY_DISPATCH — not proof of a version mismatch
-        return CdOperationError(desc, hresult=hr, ...)
-    if hr == 0x80020009:                  # DISP_E_EXCEPTION — read IErrorInfo
-        return CdOperationError(desc, hresult=hr, ...)
-    return CdOperationError(desc, hresult=hr, ...)
-```
+1. A description containing "must be in online mode" → `DEVICE_NOT_ONLINE`
+   (`BridgePreconditionError`), whatever the HRESULT.
+2. An HRESULT in the table `_HRESULT_MAP` → that row's code, class, retryable
+   flag and recovery hint (see [Error Code Reference](#error-code-reference)).
+3. Any other `FACILITY_RPC` HRESULT → `COM_DISCONNECTED`
+   (`BridgeConnectionError`); any other `FACILITY_DISPATCH` HRESULT →
+   `COM_DISPATCH_ERROR` (`BridgeOperationError`).
+4. Anything else, including non-COM exceptions → `BRIDGE_UNKNOWN`. Non-COM
+   exception text is replaced by its type name, because it can echo caller
+   values or local paths.
+
+When a call fails because ControlDesk is gone (`RPC_E_DISCONNECTED`,
+`RPC_S_SERVER_UNAVAILABLE`, `RPC_S_CALL_FAILED`, `RPC_E_SERVER_DIED`,
+`RPC_E_SERVER_DIED_DNE`), the bridge also marks the connection lost, so the next
+`controldesk_app_start_or_attach` connects again.
 
 #### 3.4 Retryable errors
 
@@ -209,66 +245,72 @@ succeed. Errors that need something to change first are not retryable: a lost
 connection (call `controldesk_app_start_or_attach`), a modal dialog (a person
 must close it), or invalid input.
 
-**Retryable errors:** `COM_SERVER_FAULT`,
-`BRIDGE_OUT_OF_MEMORY`.
+**Retryable errors:** `COM_SERVER_FAULT`, `BRIDGE_OUT_OF_MEMORY`.
 
-**Non-retryable:** `CdConnectionError`, `CdBlockedByUiError`, `CdTimeoutError`
-by default, `CdOperationError`, `CdVersionError`, `CdPreconditionError`.
+**Everything else is non-retryable**, including every `BridgeConnectionError`
+except `COM_SERVER_FAULT`, `BridgeUiBlockedError`, `BridgeTimeoutError`,
+`BridgeOperationError` except `BRIDGE_OUT_OF_MEMORY`, `BridgePreconditionError`
+and `BridgeNotInstalledError`.
 
 ---
 
 ### Layer 4 — Error Envelope Builder
 
-**What:** Converts a `CdError` into a Pydantic `ErrorEnvelope`. The MCP server registration adapter translates a returned envelope into the SDK's `ToolError`, which produces `isError: true` and JSON-serialized envelope text in the tool result.
+**What:** `models/envelope_builder.py` converts a `BridgeError` into a Pydantic `ErrorEnvelope`. The MCP server registration adapter translates a returned envelope into the SDK's `ToolError`, which produces `isError: true` and JSON-serialized envelope text in the tool result.
 
 **Why:**
-- The JSON envelope in tool-result text lets clients parse `category`, `retryable`, and `recovery_hint`.
-- Domain envelopes are directly parseable JSON in tool-result text. This path
-  does not populate `structuredContent`; unrelated SDK `ToolError` handling is
-  unchanged.
-- `correlation_id` links the MCP error to an `ILoLog` entry in ControlDesk's own log.
-- `recovery_hint` makes every error actionable without human intervention.
+- The JSON envelope in tool-result text lets clients parse `category`, `retryable`, `recovery_hint` and `next_tool`.
+- Domain envelopes are directly parseable JSON in tool-result text, without a
+  prefix. This path does not populate `structuredContent`, and output schemas
+  describe only success results.
+- `recovery_hint` makes every error actionable; it names tools by their full name.
 - Single Pydantic model is serialisable, testable, and version-stable.
 
 ```python
 class ErrorEnvelope(BaseModel):
     error_code:     str                  # e.g. "COM_DISCONNECTED"
-    category:       ErrorCategory        # see error code table
+    category:       Literal["CONNECTION", "UI_BLOCKING", "PRECONDITION", "OPERATION",
+                            "VERSION_MISMATCH", "TIMEOUT", "INPUT_VALIDATION", "SYSTEM", "UNKNOWN"]
     message:        str                  # one-sentence human description
-    detail:         str                  # HRESULT hex + IErrorInfo text
+    detail:         str                  # HRESULT hex, or field details for INVALID_ARGUMENT
     hresult:        int | None           # raw HRESULT (unsigned), None if not COM
     com_interface:  str | None           # COM interface name
     com_method:     str | None           # COM method name
     retryable:      bool                 # True = the same call, unchanged, may succeed
     recovery_hint:  str                  # actionable instruction
     next_tool:      str | None           # first tool named in recovery_hint
-    correlation_id: str                  # UUID -> ILoLog entry
+    correlation_id: str                  # reserved; currently always empty
 ```
+
+The category comes from the exception class (`BridgeConnectionError` →
+`CONNECTION`, `BridgeUiBlockedError` → `UI_BLOCKING`, `BridgePreconditionError`
+→ `PRECONDITION`, `BridgeTimeoutError` → `TIMEOUT`, `BridgeVersionError` →
+`VERSION_MISMATCH`, `BridgeOperationError` → `OPERATION`), except that
+`BRIDGE_ACCESS_DENIED`, `BRIDGE_OUT_OF_MEMORY`, `BRIDGE_NOT_LICENSED` and
+`COM_TYPE_LIBRARY_UNAVAILABLE` are `SYSTEM`, `BRIDGE_BAD_INPUT` is
+`INPUT_VALIDATION`, and `BRIDGE_UNKNOWN` is `UNKNOWN`.
+
+`correlation_id` is reserved for linking an error to a ControlDesk log entry;
+nothing fills it yet. To correlate an error with server logs, use the trace
+and span IDs of the invocation record on stderr (see the README's
+[Invocation Logs](../README.md#invocation-logs)).
 
 The MCP registration adapter raises `ToolError` with the JSON-serialized
 envelope. The SDK sets `isError: true`; callers of the underlying domain
 functions still receive the `ErrorEnvelope` object directly.
 
-Unknown tool names and malformed tool-call requests are protocol errors, not
-domain errors: the server returns JSON-RPC `-32602`. Unknown names are not
-echoed; refresh the tool list before correcting the request.
-
-Known-tool input failures return a non-retryable `INVALID_ARGUMENT` envelope.
-Its detail names affected fields and safe expected constraints; rejected
-values and mapping keys are omitted. Unknown parameter names are reported.
-Both outer tool arguments and nested `ToolInput` models reject unknown fields.
 Unexpected execution or output-conversion failures return non-retryable
-`TOOL_OUTCOME_UNKNOWN`; inspect ControlDesk state before considering a retry.
-Unexpected failures caught inside the platform and variable services return
-non-retryable `BRIDGE_UNKNOWN` through `unexpected_error_envelope`, which
-reports only the exception type, never its message. Mapped COM
-errors keep the ControlDesk `IErrorInfo` description but omit non-COM
-exception text; the calibration and measurement post-call
+`TOOL_OUTCOME_UNKNOWN` (category `SYSTEM`); inspect ControlDesk state before
+considering a retry. Unexpected failures caught inside the platform and
+variable services return non-retryable `BRIDGE_UNKNOWN` through
+`unexpected_error_envelope`, which reports only the exception type, never its
+message. Mapped COM errors keep the ControlDesk `IErrorInfo` description but
+omit non-COM exception text; the calibration and measurement post-call
 state-read messages interpolate only such sanitized `BridgeError` text.
 
 Tools whose annotations are neither read-only nor idempotent can change state
 before a failure. For them the server turns any `retryable=true` domain
-envelope (for example `COM_DISCONNECTED` or `COM_UI_BLOCKING`) into
+envelope (`COM_SERVER_FAULT` or `BRIDGE_OUT_OF_MEMORY`) into
 `retryable=false`. It keeps the `error_code` and prefixes `recovery_hint`
 with an instruction to inspect state before retrying. Read-only and idempotent
 tools keep the mapped flag. Consolidated tools that mix read and write actions
@@ -277,20 +319,28 @@ conservatively until mixed actions are split.
 
 ---
 
-## CdError Exception Hierarchy
+## BridgeError Exception Hierarchy
+
+Defined in `controldesk_mcp/com_bridge/errors.py`. Every class takes an
+`error_code`, `retryable` flag and `recovery_hint`; the defaults are:
 
 ```python
-CdError                          # base: retryable=False
-+-- CdConnectionError            # retryable=False -- RPC disconnect / server stop; reconnect first
-+-- CdBlockedByUiError           # retryable=False -- RPC_E_CALL_REJECTED / dialog; close it first
-+-- CdTimeoutError               # retryable=False -- asyncio.TimeoutError
-+-- CdPreconditionError          # retryable=False -- domain state not ready
-+-- CdOperationError             # retryable=False -- DISP_E_EXCEPTION / E_FAIL
-+-- CdVersionError               # retryable=False -- explicit release mismatch
+BridgeError                      # BRIDGE_ERROR,           retryable=False
++-- BridgeConnectionError        # COM_DISCONNECTED,       retryable=False -- reconnect first
++-- BridgeUiBlockedError         # COM_UI_BLOCKING,        retryable=False -- close the dialog first
++-- BridgeTimeoutError           # COM_TIMEOUT,            retryable=False
++-- BridgePreconditionError      # BRIDGE_PRECONDITION,    retryable=False -- domain state not ready
++-- BridgeOperationError         # BRIDGE_OPERATION_ERROR, retryable=False -- DISP_E_EXCEPTION / E_FAIL
++-- BridgeVersionError           # COM_VERSION_MISMATCH,   retryable=False -- defined, not raised yet
++-- BridgeNotInstalledError      # BRIDGE_NOT_INSTALLED,   retryable=False -- ControlDesk not found
 ```
 
-The `retryable=True` defaults above apply as mapped. State-changing tools
-report them as `retryable=false`; see the previous section.
+`BridgeNotInstalledError` has no category of its own, so its envelopes have
+category `UNKNOWN`.
+
+The HRESULT table sets `retryable=True` only for `COM_SERVER_FAULT` and
+`BRIDGE_OUT_OF_MEMORY`. State-changing tools report those as
+`retryable=false`; see the previous section.
 
 ---
 
@@ -303,10 +353,12 @@ report them as `retryable=false`; see the previous section.
 | **Structured error reports** | Validation failure output says exactly which field and why |
 | **Rust core** | Sub-millisecond validation; no performance cost on tool calls |
 
-Inputs that do not match the published JSON schema are
-rejected as non-retryable `INVALID_ARGUMENT` errors before any service call.
-This includes JSON-encoded strings sent in place of objects or arrays, which
-the SDK previously parsed for some clients. Enum value strings, integers for
+Inputs that do not match the published JSON schema are rejected as
+non-retryable `INVALID_ARGUMENT` errors before any service call. Strings are
+not converted to numbers or booleans, and JSON-encoded strings sent in place
+of nested objects or arrays are rejected. The one exception is the whole
+`params` object of a read-only tool, which may be sent as a JSON string (see
+[Layer 1](#layer-1--input-validation)). Enum value strings, integers for
 numbers, and `null` for nullable fields remain valid. Integral floats such as
 `5.0` are rejected for integer fields.
 
@@ -314,31 +366,48 @@ numbers, and `null` for nullable fields remain valid. Integral floats such as
 
 ## Error Code Reference
 
+Codes the server and the COM bridge produce for every tool. Domain services
+add their own precondition and outcome codes (see
+[Layer 2](#layer-2--precondition-guard)); each comes with a message, a
+recovery hint and, where one applies, `next_tool`.
+`tests/unit/test_docs_error_codes.py` checks that every code in this table
+exists in the code and that every HRESULT-mapped code is listed.
+
+### Server
+
+| `error_code` | Category | Retryable | Recovery Hint |
+|---|---|:---:|---|
+| `INVALID_ARGUMENT` | `INPUT_VALIDATION` | No | Fix the fields named in `detail`; tool fields go inside `params` |
+| `MISSING_PARAM` | `INPUT_VALIDATION` | No | Add the field the chosen `action` requires |
+| `INVALID_ACTION` | `INPUT_VALIDATION` | No | Use an action the tool lists |
+| `TOOLSET_DISABLED` | `PRECONDITION` | No | Enable the named toolset (`CONTROLDESK_TOOLSETS` or `controldesk_toolset_enable`) |
+| `READ_ONLY_MODE` | `PRECONDITION` | No | The change was not made; turn off `CONTROLDESK_READ_ONLY` to allow it |
+| `TOOLSET_ENABLE_UNAVAILABLE` | `PRECONDITION` | No | Add the toolset to `CONTROLDESK_TOOLSETS` and restart the server |
+| `TOOL_OUTCOME_UNKNOWN` | `SYSTEM` | No | Inspect ControlDesk state before deciding whether to retry |
+
+### COM bridge
+
 | `error_code` | Category | HRESULT(s) | Retryable | Recovery Hint |
 |---|---|---|:---:|---|
-| `CD_BAD_INPUT` | `INPUT_VALIDATION` | — | No | Fix the tool call arguments |
-| `CD_NO_EXPERIMENT` | `PRECONDITION` | — | No | Call `experiment_load_and_activate` |
-| `CD_PLATFORM_DISCONNECTED` | `PRECONDITION` | — | No | Call `controldesk_platform_connect` |
-| `CD_MEASUREMENT_ACTIVE` | `PRECONDITION` | — | No | Stop measurement first |
-| `CD_CALIBRATION_NOT_STARTED` | `PRECONDITION` | — | No | Call `controldesk_calibration_start` |
-| `DEVICE_NOT_ONLINE` | `PRECONDITION` | Any, with IErrorInfo "must be in online mode" | No | Start measurement (signals) or online calibration (parameters), then retry |
-| `CD_WRONG_BITNESS` | `PRECONDITION` | — | No | Use 64-bit Python |
 | `COM_TIMEOUT` | `TIMEOUT` | — | No | The operation may still be running or may have changed state; inspect state before retrying |
-| `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | Yes | Dismiss the dialog and verify operation state before retrying |
-| `COM_DISCONNECTED` | `CONNECTION` | `0x80010108` | Yes | Call `controldesk_app_start_or_attach` |
-| `COM_SERVER_STOPPING` | `CONNECTION` | `0x80004007` | Yes | Wait and call `controldesk_app_start_or_attach` |
-| `COM_WRONG_THREAD` | `CONNECTION` | `0x8001010E` | No | STA executor not initialised — server config error |
+| `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | No | Dismiss the open ControlDesk dialog, verify the operation state, then retry only if safe to repeat |
+| `COM_DISCONNECTED` | `CONNECTION` | `0x80010108`, other `FACILITY_RPC` HRESULTs | No | Call `controldesk_app_start_or_attach` |
+| `COM_SERVER_UNAVAILABLE` | `CONNECTION` | `0x800706BA` | No | ControlDesk is not running or was closed; call `controldesk_app_start_or_attach` |
+| `COM_SERVER_STOPPING` | `CONNECTION` | `0x80004007` | No | Wait and call `controldesk_app_start_or_attach` |
+| `COM_SERVER_FAULT` | `CONNECTION` | `0x80010105` | Yes | Restart ControlDesk if the issue persists |
+| `COM_WRONG_THREAD` | `OPERATION` | `0x8001010E` | No | STA executor not initialised — server configuration error |
 | `COM_MEMBER_NOT_FOUND` | `OPERATION` | `0x80020003` | No | Check the member name, call kind, and arguments against the installed automation interface |
 | `COM_UNKNOWN_NAME` | `OPERATION` | `0x80020006` | No | Check the member name against the installed automation interface |
 | `COM_DISPATCH_ERROR` | `OPERATION` | Other `FACILITY_DISPATCH` HRESULTs | No | Inspect the HRESULT and the installed automation interface |
 | `COM_TYPE_LIBRARY_UNAVAILABLE` | `SYSTEM` | `0x80029C4A` | No | Repair the ControlDesk installation or COM registration |
-| `CD_OPERATION_FAILED` | `OPERATION` | `0x80004005`, `0x80020009` | No | Check ControlDesk Messages pane; use `correlation_id` |
-| `CD_INVALID_ARGUMENT` | `OPERATION` | `0x80070057` | No | Fix the parameter value |
-| `CD_ACCESS_DENIED` | `SYSTEM` | `0x80070005` | No | Check dSPACE license and user rights |
-| `CD_OUT_OF_MEMORY` | `SYSTEM` | `0x8007000E` | Yes | Free resources and retry |
-| `CD_NOT_LICENSED` | `SYSTEM` | `0x80040112` | No | Install correct dSPACE license |
-| `CD_OBJECT_INVALID` | `OPERATION` | `0x80020009` + `"Object is invalid"` | No | COM object released; re-acquire via `app.ActiveExperiment` |
-| `CD_UNKNOWN` | `UNKNOWN` | any | No | Inspect dSPACE Log via `correlation_id` |
+| `BRIDGE_OPERATION_FAILED` | `OPERATION` | `0x80004005`, `0x80020009`, `0x80004002`, `0x80000001` | No | Check the ControlDesk Messages pane |
+| `BRIDGE_INVALID_ARGUMENT` | `OPERATION` | `0x80070057`, `0x80020005`, `0x8002000B`, `0x8002000E` | No | Fix the parameter value |
+| `BRIDGE_ACCESS_DENIED` | `SYSTEM` | `0x80070005` | No | Check dSPACE license and user rights |
+| `BRIDGE_OUT_OF_MEMORY` | `SYSTEM` | `0x8007000E` | Yes | Free resources and retry |
+| `BRIDGE_NOT_LICENSED` | `SYSTEM` | `0x80040112` | No | Install the correct dSPACE license |
+| `BRIDGE_NOT_INSTALLED` | `UNKNOWN` | — | No | Install ControlDesk or set `CONTROLDESK_VERSION` to an installed release |
+| `DEVICE_NOT_ONLINE` | `PRECONDITION` | Any, with IErrorInfo "must be in online mode" | No | Start measurement (signals) or online calibration (parameters), then retry |
+| `BRIDGE_UNKNOWN` | `UNKNOWN` | any other | No | Inspect the ControlDesk log |
 
 Variable setter failures return `VARIABLE_WRITE_OUTCOME_UNKNOWN` because the
 setter, or an earlier step of a curve or map write, may have changed values.
@@ -360,7 +429,7 @@ or `action`. An unreadable type falls through to the COM call.
 
 | HRESULT | Hex | Facility | Note |
 |---------|-----|----------|------|
-| `E_FAIL` | `0x80004005` | NULL | Generic failure — most `CD_OPERATION_FAILED` map here |
+| `E_FAIL` | `0x80004005` | NULL | Generic failure — maps to `BRIDGE_OPERATION_FAILED` |
 | `E_NOINTERFACE` | `0x80004002` | NULL | Interface not supported on this object |
 | `E_NOTIMPL` | `0x80000001` | NULL | Method not implemented |
 | `CO_E_SERVER_STOPPING` | `0x80004007` | NULL | ControlDesk is shutting down |
@@ -369,6 +438,7 @@ or `action`. An unreadable type falls through to the COM call.
 | `RPC_E_DISCONNECTED` | `0x80010108` | RPC | ControlDesk process closed |
 | `RPC_E_WRONGTHREAD` | `0x8001010E` | RPC | COM called from wrong thread — STA executor missing |
 | `RPC_E_SERVERFAULT` | `0x80010105` | RPC | Exception propagated from COM server |
+| `RPC_S_SERVER_UNAVAILABLE` | `0x800706BA` | WIN32 | ControlDesk is not running |
 | `DISP_E_MEMBERNOTFOUND` | `0x80020003` | DISPATCH | Member call not accepted — not proof of a version mismatch |
 | `DISP_E_TYPEMISMATCH` | `0x80020005` | DISPATCH | Wrong argument type |
 | `DISP_E_UNKNOWNNAME` | `0x80020006` | DISPATCH | Property name not recognised |
@@ -385,31 +455,28 @@ or `action`. An unreadable type falls through to the COM call.
 
 ### Request
 ```json
-{ "tool": "controldesk_measurement_start", "arguments": { "timeout_ms": 8000 } }
+{ "name": "controldesk_measurement_start", "arguments": { "params": { "dry_run": false } } }
 ```
 
 ### Flow
 
 ```
+[0] Server checks
+    OK  Tool is registered, in the core toolset, read-only mode is off
+
 [1] Input Validation
-    OK  timeout_ms=8000 is valid (range: 1000-60000)
+    OK  params.dry_run=false matches the schema
 
 [2] Precondition Guard
     OK  Experiment is active
-    OK  Platform is connected
-    OK  Measurement not already running
+    OK  Measurement is not already running
 
 [3] COM Dispatch
-    -> run_in_executor(sta_thread, app.MeasurementDataManagement.Start)
-    -> asyncio.timeout(8.0 s)
-    X   8 seconds elapse -- ControlDesk had an error dialog open
-    -> asyncio.TimeoutError caught
-    -> raise CdTimeoutError(
-           message="IXaMeasurementConfiguration.Start exceeded 8000 ms",
-           recovery_hint="The operation may still be running or may have changed state; check state before retrying.",
-           correlation_id="f3a1b2c4-..."
-       )
-    -> writes ILoLog entry with correlation_id="f3a1b2c4-..."
+    -> dispatch(start_measurement, timeout_ms=COM_STATE_CHANGE_TIMEOUT_MS)
+    -> asyncio.wait_for(..., 60 s)
+    X   60 seconds elapse -- ControlDesk had an error dialog open
+    -> TimeoutError caught
+    -> raise BridgeTimeoutError("COM call timed out after 60000 ms")
 
 [4] Envelope Builder
     -> ErrorEnvelope(
@@ -417,7 +484,6 @@ or `action`. An unreadable type falls through to the COM call.
            category="TIMEOUT",
            retryable=False,
            recovery_hint="The operation may still be running or may have changed state; check state before retrying.",
-           correlation_id="f3a1b2c4-..."
        )
 ```
 
@@ -427,12 +493,12 @@ or `action`. An unreadable type falls through to the COM call.
   "isError": true,
   "content": [{
     "type": "text",
-    "text": "Error executing tool controldesk_measurement_start: {\"error_code\":\"COM_TIMEOUT\",\"category\":\"TIMEOUT\",\"message\":\"Start timed out.\",\"retryable\":false,\"recovery_hint\":\"The operation may still be running or may have changed state; check state before retrying.\",\"correlation_id\":\"f3a1b2c4-...\"}"
+    "text": "{\"error_code\":\"COM_TIMEOUT\",\"category\":\"TIMEOUT\",\"message\":\"COM call timed out after 60000 ms\",\"retryable\":false,\"recovery_hint\":\"The operation may still be running or may have changed state; check state before retrying.\",\"next_tool\":null, ...}"
   }]
 }
 ```
 
-**Agent next action:** Parses `retryable=false` and the `recovery_hint`. Waits for ControlDesk to respond and checks the measurement state before deciding whether another operation is appropriate.
+**Agent next action:** Parses `retryable=false` and the `recovery_hint`. Waits for ControlDesk to respond and checks the measurement state with `controldesk_measurement_query` before deciding whether another operation is appropriate.
 
 ---
 

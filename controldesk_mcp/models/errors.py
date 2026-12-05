@@ -27,7 +27,7 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
 
     error_code: str = Field(
         description="Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
-        examples=["COM_DISCONNECTED", "CD_PRECONDITION", "CD_BAD_INPUT"],
+        examples=["COM_DISCONNECTED", "BRIDGE_NO_EXPERIMENT", "INVALID_ARGUMENT"],
     )
     category: Literal[
         "CONNECTION",
@@ -81,7 +81,7 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
     )
     correlation_id: str = Field(
         default="",
-        description="UUID linking this MCP error to a dSPACE ILoLog entry for correlated audit trails.",
+        description="Reserved for linking this error to a ControlDesk log entry; currently always empty.",
     )
 
     @model_validator(mode="after")
