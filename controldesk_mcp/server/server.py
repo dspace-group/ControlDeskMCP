@@ -254,26 +254,35 @@ READ_ONLY_SETTING = "CONTROLDESK_READ_ONLY"
 TOOLSET_ENABLE_TOOL = "controldesk_toolset_enable"
 TOOL_NAME_PREFIX = "controldesk_"
 _UNKNOWN_TOOL_MESSAGE = "Unknown tool. Refresh the tool list and select a valid name."
+_REMOVED_DISCOVER_MESSAGE = (
+    "Unknown tool. The per-domain '_discover' tools were removed; every tool is listed by tools/list "
+    "with its full description and input schema."
+)
 
 
-def _suggest_tool_name(name: str, known: list[str]) -> str | None:
+def _suggest_tool_name(name: str, known: list[str], mutating: frozenset[str] = frozenset()) -> str | None:
     """Return the registered tool name *name* most likely meant, or None.
 
     Catches the two common mistakes: the name without its prefix
-    (``measurement_query``) and small misspellings.
+    (``measurement_query``) and small misspellings. A misspelling is only
+    matched against read-only tools, so a typo never steers a client to a
+    different tool that changes ControlDesk state.
     """
     if TOOL_NAME_PREFIX + name in known:
         return TOOL_NAME_PREFIX + name
-    matches = difflib.get_close_matches(name, known, n=1, cutoff=0.8)
+    candidates = [tool for tool in known if tool not in mutating]
+    matches = difflib.get_close_matches(name, candidates, n=1, cutoff=0.8)
     if matches:
         return matches[0]
-    matches = difflib.get_close_matches(TOOL_NAME_PREFIX + name, known, n=1, cutoff=0.8)
+    matches = difflib.get_close_matches(TOOL_NAME_PREFIX + name, candidates, n=1, cutoff=0.8)
     return matches[0] if matches else None
 
 
-def _unknown_tool_message(name: str, known: list[str]) -> str:
+def _unknown_tool_message(name: str, known: list[str], mutating: frozenset[str] = frozenset()) -> str:
     # Never echo the requested name: it is client input and may end up in logs.
-    suggestion = _suggest_tool_name(name, known)
+    if name.endswith("_discover"):
+        return _REMOVED_DISCOVER_MESSAGE
+    suggestion = _suggest_tool_name(name, known, mutating)
     if suggestion is None:
         return _UNKNOWN_TOOL_MESSAGE
     return f"Unknown tool. Did you mean '{suggestion}'? Tool names start with '{TOOL_NAME_PREFIX}'."
@@ -539,8 +548,12 @@ class MCPServer(_MCPServer):
     ) -> CallToolResult | InputRequiredResult:
         tool = self._tool_manager.get_tool(name)
         if tool is None:
-            known = [registered.name for registered in self._tool_manager.list_tools()]
-            raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known))
+            registered_tools = self._tool_manager.list_tools()
+            known = [registered.name for registered in registered_tools]
+            mutating = frozenset(
+                registered.name for registered in registered_tools if not _is_read_only(registered.annotations)
+            )
+            raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known, mutating))
         refusal = self._refusal(tool.name, tool.meta, tool.annotations)
         if refusal is not None:
             record_tool_error(refusal.error_code)

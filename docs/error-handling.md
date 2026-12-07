@@ -86,7 +86,7 @@ checks that the tool is registered and offered in this configuration.
 
 | Situation | Result |
 |-----------|--------|
-| Unknown tool name | JSON-RPC `-32602`. When the name lacks the `controldesk_` prefix or is slightly misspelled, the message suggests the registered name (`Did you mean 'controldesk_measurement_query'?`); otherwise it says to refresh the tool list. The requested name is never repeated. |
+| Unknown tool name | JSON-RPC `-32602`. When the name lacks the `controldesk_` prefix, or is a slight misspelling of a read-only tool, the message suggests the registered name (`Did you mean 'controldesk_measurement_query'?`). A misspelling is never matched to a tool that changes state. A removed `controldesk_<domain>_discover` name gets a message that the discover tools were removed. Otherwise it says to refresh the tool list. The requested name is never repeated. |
 | Tool outside the enabled toolsets (`CONTROLDESK_TOOLSETS`) | `TOOLSET_DISABLED`: names the toolset, its ControlDesk licence and the setting. For clients that can use `controldesk_toolset_enable`, the hint and `next_tool` name that tool. |
 | State-changing tool while `CONTROLDESK_READ_ONLY=true` | `READ_ONLY_MODE`: the change was not made. |
 | `controldesk_toolset_enable` called by a client that does not follow tool-list changes | `TOOLSET_ENABLE_UNAVAILABLE`: use `CONTROLDESK_TOOLSETS` instead. |

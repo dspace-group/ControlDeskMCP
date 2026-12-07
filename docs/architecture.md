@@ -243,6 +243,8 @@ immediately.
 Host sends tool call
     → 1. Unknown tool → JSON-RPC invalid params (-32602), with a
          "did you mean" suggestion for a missing prefix or a small typo
+         (typos match read-only tools only; removed *_discover names
+         are reported as removed)
     → 2. Tool outside the enabled toolsets → TOOLSET_DISABLED;
          state-changing tool in read-only mode → READ_ONLY_MODE
     → 3. Read-only tools only: flat arguments or a JSON-string params

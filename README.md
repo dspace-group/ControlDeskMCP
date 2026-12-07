@@ -173,7 +173,8 @@ Invalid arguments are rejected before the tool executes with a non-retryable
 them. Rejected values and mapping keys are omitted; unknown parameter names
 are reported. An unknown tool name returns a JSON-RPC `-32602` error that
 suggests the registered name when the `controldesk_` prefix is missing or the
-name is slightly misspelled; the requested name is not repeated.
+name is a slight misspelling of a read-only tool; a removed `*_discover` name
+is reported as removed. The requested name is not repeated.
 An unexpected execution failure returns non-retryable `TOOL_OUTCOME_UNKNOWN`:
 inspect the relevant ControlDesk state before considering another call.
 Layout failure diagnostics omit caller-supplied names and backend exception

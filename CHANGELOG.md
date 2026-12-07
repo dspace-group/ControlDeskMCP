@@ -54,8 +54,10 @@ What changes for you when you update from 0.1.0:
 - `next_tool` in the error envelope: the tool the recovery hint suggests
   calling next, such as `controldesk_app_start_or_attach`.
 - Unknown tool names get a "did you mean" suggestion when the name lacks the
-  `controldesk_` prefix or is slightly misspelled. The requested name is not
-  repeated in the error.
+  `controldesk_` prefix or is slightly misspelled. A misspelling is only
+  matched against read-only tools, and a removed `*_discover` name gets a
+  message saying so instead of a near match such as `*_disconnect`. The
+  requested name is not repeated in the error.
 - Read-only tools accept flat arguments (`{"action": "get_state"}`) and
   `params` sent as a JSON string, as well as the published
   `{"params": {...}}`. Tools that change state still require the published
