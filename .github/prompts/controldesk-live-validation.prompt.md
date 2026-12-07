@@ -55,7 +55,8 @@ CI and requires an installed, running ControlDesk.
    including `dry_run=false`. `controldesk_app_stop` then saves all projects
    and quits; `controldesk_app_start_or_attach` may launch ControlDesk and
    show its window (`attach_only=false`, `make_visible=true`); and
-   `controldesk_recorder_main_start` overwrites existing recordings. Send `{}`
+   `controldesk_recorder_main_start` starts recording and measurement (it
+   refuses an existing output file unless `overwrite_existing=true`). Send `{}`
    only to read-only tools, and always pass `dry_run` and `attach_only`
    explicitly.
 8. Before switching projects, check `project_manage` `get_info`. Then close
