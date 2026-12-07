@@ -34,15 +34,15 @@ function Ensure-UvEnvironment {
     }
 }
 
-Write-Host "=== ControlDesk MCP Server — Debug Mode ===" -ForegroundColor Cyan
+Write-Host "=== ControlDesk MCP Server - Debug Mode ===" -ForegroundColor Cyan
 Write-Host ""
 
-# ── Environment checks ───────────────────────────────────────────────────────
+# -- Environment checks -------------------------------------------------------
 Ensure-UvEnvironment
 $pythonVersion = uv run python --version 2>&1
 Write-Host "Python : $pythonVersion"
 
-# ── Debug environment variables ──────────────────────────────────────────────
+# -- Debug environment variables ----------------------------------------------
 $env:PYTHONPATH = (Get-Location).Path
 $env:LOG_LEVEL = "DEBUG"
 
@@ -51,8 +51,8 @@ Write-Host "PYTHONPATH : $env:PYTHONPATH"
 Write-Host "LOG_LEVEL  : $env:LOG_LEVEL"
 Write-Host "Transport  : stdio"
 Write-Host ""
-Write-Host "Starting server — press Ctrl+C to stop." -ForegroundColor Green
+Write-Host "Starting server - press Ctrl+C to stop." -ForegroundColor Green
 Write-Host ""
 
-# ── Launch ───────────────────────────────────────────────────────────────────
+# -- Launch -------------------------------------------------------------------
 uv run python -m controldesk_mcp
