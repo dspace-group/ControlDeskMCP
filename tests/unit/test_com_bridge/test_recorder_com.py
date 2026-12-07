@@ -593,6 +593,9 @@ def test_start_refusal_is_definite_when_recorder_stays_idling() -> None:
     assert caught.value.retryable is False
     assert "already exist" in str(caught.value)
     assert "overwrite_existing=True" in caught.value.recovery_hint
+    # ControlDesk refuses even with automatic naming on when the numbered file already exists.
+    assert "automatic_naming_start_index" in caught.value.recovery_hint
+    assert "enable automatic naming" not in caught.value.recovery_hint
     assert caught.value.com_method == "Start"
     recorder.Start.assert_called_once_with(False, False)
 

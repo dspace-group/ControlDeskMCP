@@ -125,8 +125,8 @@ def _start_error(recorder: Any, exc: Exception) -> BridgeOperationError:
         error_code="RECORDER_START_REFUSED",
         recovery_hint=(
             "The recorder is still Idling, so nothing was recorded. Resolve the cause in the message first; "
-            "for an existing output file, change the base filename, enable automatic naming, or pass "
-            "overwrite_existing=True."
+            "for an existing output file, change the base filename, raise automatic_naming_start_index past "
+            "the existing files (automatic naming does not skip them), or pass overwrite_existing=True."
         ),
         retryable=False,
     )
