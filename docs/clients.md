@@ -116,8 +116,9 @@ mode is enforced by the server.
 
 Every tool returns its result as JSON text. Output schemas and
 `structuredContent` are off by default, because a model reads the text and the
-schemas add about 120 KB to the tool list. Set `MCP_OUTPUT_SCHEMAS=true` for a
-client that consumes structured results: tools then publish output schemas for
+schemas add about 75 KB with `core` or 120 KB with `all` to the tool list. Set
+`MCP_OUTPUT_SCHEMAS=true` for a client that consumes structured results: tools
+then publish output schemas for
 their success results and return `structuredContent` as `{"result": ...}`.
 Tool errors always use `isError` with the error envelope as JSON text.
 
@@ -498,9 +499,10 @@ npx @modelcontextprotocol/inspector `
 
 1. Run the npx command above — a URL appears:
     ```
-    Open Inspector: http://localhost:5173
+    Open Inspector: http://localhost:6274 (with auth token)
     ```
-2. Open `http://localhost:5173` in a browser.
+2. Open the URL, including its auth token, printed by the Inspector (typically
+   `http://localhost:6274`).
 3. The Inspector connects automatically (the server is already running as a child process).
 4. Navigate the tabs:
 
@@ -511,7 +513,7 @@ npx @modelcontextprotocol/inspector `
 | **Prompts**   | The workflow prompts of the enabled toolsets                    |
 
 5. To test a tool:
-    - Click a tool name (e.g., `health`)
+    - Click a tool name (e.g., `controldesk_project_list_recent`)
     - Fill in parameters (if any)
     - Click **Run Tool**
     - The response appears in the right panel
@@ -551,7 +553,7 @@ call — it is safe to read even before ControlDesk is launched.
 | Resource or tool      | Input                               | Expected output                                                |
 | --------------------- | ----------------------------------- | -------------------------------------------------------------- |
 | `controldesk://server/info` | _(none)_                     | Server version, enabled toolsets, read-only mode, output schemas, target ControlDesk version and COM timeouts |
-| `controldesk_app_start_or_attach` | `{"params": {"controldesk_version": "2026-A", "attach_only": true}}` | `{"status": "attached", ...}`, or `COM_ACTIVE_OBJECT_UNAVAILABLE` when ControlDesk is not running |
+| `controldesk_app_start_or_attach` | `{"params": {"controldesk_version": "2026-A", "attach_only": true}}` | `{"status": "ok", "action": "attached", ...}`, or `COM_ACTIVE_OBJECT_UNAVAILABLE` when ControlDesk is not running |
 | `controldesk_platform_query`   | `{"params": {"action": "list"}}`    | JSON list of configured platforms                              |
 
 ### In VS Code Copilot Chat
@@ -585,9 +587,9 @@ sequenceDiagram
 
     You->>Client: "Connect to ControlDesk 2026-A"
     Client->>Server: controldesk_app_start_or_attach {"params": {"controldesk_version": "2026-A"}}
-    Server->>CD: COM: Dispatch("ControlDesk.Application")
+    Server->>CD: COM: Dispatch("ControlDeskNG.Application.2026-A")
     CD-->>Server: application handle
-    Server-->>Client: {"status": "attached"}
+    Server-->>Client: {"status": "ok", "action": "attached"}
 
     You->>Client: "Show available platforms"
     Client->>Server: controldesk_platform_query {"params": {"action": "list"}}
@@ -769,17 +771,16 @@ Test-Path .venv
 
 ### Remove client configurations
 
-If you want to clean up without uninstalling the server, remove the config files:
+If you want to clean up without uninstalling the server, edit each client
+configuration and remove only the ControlDesk MCP server entry (named
+`controldesk`). Keep the file and any other MCP server entries.
 
 ```powershell
-# VS Code (per-workspace)
-Remove-Item .vscode\mcp.json
-
-# Claude Desktop (global)
-Remove-Item "$env:APPDATA\Claude\claude_desktop_config.json"
-
-# Cursor (global)
-Remove-Item "$env:USERPROFILE\.cursor\mcp.json"
+# Edit the relevant configuration file and remove only its "controldesk" entry:
+# VS Code:       .vscode\mcp.json
+# Claude Desktop: $env:APPDATA\Claude\claude_desktop_config.json
+# Cursor global:  $env:USERPROFILE\.cursor\mcp.json
+# Cursor project: .cursor\mcp.json
 ```
 
 ### Verify complete removal

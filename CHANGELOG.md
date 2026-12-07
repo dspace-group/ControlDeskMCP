@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 What changes for you when you update from 0.1.0:
 
+- **Breaking:** `force_driver_reset` in
+  `controldesk_platform_hardware_manage` now defaults to `false`. Pass `true`
+  explicitly to force a driver reset.
 - **Only the `core` toolset is listed by default** (48 tools). Bus,
   calibration and ECU diagnostics tools need `CONTROLDESK_TOOLSETS`, for
   example `core,bus` or `all`; a call to a hidden tool returns
@@ -31,6 +34,10 @@ What changes for you when you update from 0.1.0:
 - **`controldesk_measurement_data_logger_manage` was rewritten.** Every action
   except `list` needs `platform_name` and `logger_name`; the `configure`
   action and the file settings are gone.
+- **Breaking:** the unused `CIRCUIT_OPEN` error code and `CIRCUIT` category were
+  removed with the unused circuit breaker.
+- The unused `MCP_DEBUG` setting is ignored. Use `LOG_LEVEL=DEBUG` for
+  detailed logs.
 - Settings can live in `%APPDATA%\ControlDeskMCP\.env`.
 
 ### Added
@@ -269,7 +276,7 @@ What changes for you when you update from 0.1.0:
   are aligned with the documented ControlDesk COM contracts.
 - `scripts/debug.ps1` no longer offers an HTTP mode that could not start.
 
-## [0.1.0] - 2026-07-27
+## [0.1.0] - 2026-07-30
 
 ### Added
 

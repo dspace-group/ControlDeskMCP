@@ -7,9 +7,10 @@
     the MCP Inspector (https://github.com/modelcontextprotocol/inspector)
     wired to the server via stdio transport.
 
-    The Inspector opens a browser UI at http://localhost:5173 and lets you
-    browse all registered Tools, Resources, and Prompts, send test calls, and
-    watch server notifications - without needing a full LLM host.
+    The Inspector opens a browser UI, typically at http://localhost:6274 with
+    an auth token, and lets you browse enabled Tools, Resources, and Prompts,
+    send test calls, and watch server notifications - without needing a full
+    LLM host.
 
     The server process is spawned by the Inspector as a child process, so a
     single Ctrl+C stops both.

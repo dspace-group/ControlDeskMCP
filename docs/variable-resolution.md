@@ -41,7 +41,8 @@ The bounded name-attempt order is:
 Before `controldesk_variable_write` executes, the server enforces:
 
 - `is_writable == true`
-- init-only lock check while online calibration is active
+- init-only lock check requires the real-time application to be confirmed
+  stopped (`Stopped` or `StoppedFromFlash`)
 
 If a safety check fails, the write is blocked with a structured error envelope and recovery hint.
 

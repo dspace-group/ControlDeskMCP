@@ -6,7 +6,7 @@ for all options.
 
 Inspection flags (no ControlDesk connection required):
     --version         Print the server version and exit.
-    --list-tools      Print all registered tool names and exit.
+    --list-tools      Print tool names available under the current settings and exit.
     --list-resources  Print all registered resource URIs (static and templates) and exit.
     --list-prompts    Print all registered prompt names and exit.
 """
@@ -40,7 +40,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--list-tools",
         action="store_true",
-        help="Print all registered tool names and exit (no ControlDesk connection required).",
+        help="Print tool names available under the current settings and exit (no ControlDesk connection required).",
     )
     parser.add_argument(
         "--list-resources",

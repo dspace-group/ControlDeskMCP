@@ -29,7 +29,7 @@ The release workflow also creates a GitHub artifact attestation for the
 executable. Verify provenance with:
 
 ```powershell
-gh attestation verify <artifact-path> -R dSPACEGroup/ControlDeskMCP
+gh attestation verify <artifact-path> -R dspace-group/ControlDeskMCP
 ```
 
 ## Signing Policy

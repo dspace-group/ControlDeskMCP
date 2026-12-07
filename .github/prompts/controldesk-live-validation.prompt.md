@@ -172,7 +172,7 @@ in `Tunable Parameters`. Use another model for positive curve/map reads.
 | M-3 | T0 | `variable_list` `list_all` | Variables from all application sub-platforms |
 | M-4 | T2 | Initialization-only write on the parent platform | `VARIABLE_APPLICATION_STATE_UNKNOWN`; no setter call |
 
-## Windows verification of the review fixes
+## Windows-only verification
 
 These steps confirm changes that were verified only offline.
 Run them once per supported ControlDesk version.

@@ -43,7 +43,7 @@ root/
 │   │   └── replay.py                  Replays recorded tool calls (read-only and dry_run only)
 │   │
 │   ├── tools/<domain>/                MCP tool adapters: @mcp.tool declarations, per-action
-│   │                                  field checks, delegation to services (13 domains)
+│   │                                  field checks, delegation to services (14 domains)
 │   ├── services/                      Business orchestration, preconditions, result mapping
 │   ├── models/                        Pydantic input/result models per domain, ErrorEnvelope,
 │   │   │                              envelope builder, toolset models

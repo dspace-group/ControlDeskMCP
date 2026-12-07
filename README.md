@@ -178,9 +178,8 @@ is reported as removed. The requested name is not repeated.
 An unexpected execution failure returns non-retryable `TOOL_OUTCOME_UNKNOWN`:
 inspect the relevant ControlDesk state before considering another call.
 Layout failure diagnostics omit caller-supplied names and backend exception
-messages or tracebacks because they can echo sensitive data. This temporarily
-deviates from the logging guideline's exception-detail requirement; error codes
-and invocation trace identifiers remain available. Other diagnostic and
+messages or tracebacks because they can echo sensitive data. Error codes and
+invocation trace identifiers remain available. Other diagnostic and
 returned error messages may contain ControlDesk details and should be handled
 accordingly.
 
@@ -268,7 +267,8 @@ toolsets named in `CONTROLDESK_TOOLSETS`:
   this is enforced by the server.
 - `MCP_OUTPUT_SCHEMAS=true` publishes output schemas and returns
   `structuredContent`, for clients that consume structured results. It is off
-  by default because it adds about 120 KB to `tools/list`.
+  by default because it adds about 75 KB with `core` or 120 KB with `all` to
+  `tools/list`.
 - Prompts follow the toolsets: bus, calibration and diagnostics prompts are
   listed only when their toolset is enabled.
 
@@ -314,7 +314,7 @@ The following commands run without a live ControlDesk installation:
 # Print the server version
 ControlDeskMCP.cmd --version
 
-# List all registered tools
+# List tools available under the current settings
 ControlDeskMCP.cmd --list-tools
 
 # List all registered resources

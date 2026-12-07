@@ -27,11 +27,11 @@ Our launcher :  scripts/inspect.ps1
 ```mermaid
 graph LR
     Dev["👨‍💻 Developer\n(browser)"]
-    Inspector["MCP Inspector\nnpx @modelcontextprotocol/inspector\n:5173"]
+    Inspector["MCP Inspector\nnpx @modelcontextprotocol/inspector\n:6274 + auth token"]
     Server["ControlDesk MCP Server\npython -m controldesk_mcp\n(stdio)"]
     CD["dSPACE ControlDesk\n(COM — Windows only)"]
 
-    Dev -- "HTTP :5173" --> Inspector
+    Dev -- "HTTP :6274 + auth token" --> Inspector
     Inspector -- "stdio (JSON-RPC)" --> Server
     Server -- "COM / win32com" --> CD
 ```
@@ -69,7 +69,8 @@ The script will:
 2. Run `uv sync --extra dev` to ensure Python deps are up-to-date without
    removing the development tools.
 3. Start `npx -y @modelcontextprotocol/inspector uv run python -m controldesk_mcp`.
-4. Open your browser to **http://localhost:5173**.
+4. Open the URL, including its auth token, printed by the Inspector (typically
+   **http://localhost:6274**).
 
 Press **Ctrl+C** to stop both the Inspector and the server.
 
@@ -79,7 +80,7 @@ Press **Ctrl+C** to stop both the Inspector and the server.
 
 ```mermaid
 graph TD
-    UI["MCP Inspector UI\nhttp://localhost:5173"]
+    UI["MCP Inspector UI\nhttp://localhost:6274 + auth token"]
 
     UI --> Conn["🔌 Server Connection Pane\nTransport · command · env vars"]
     UI --> Tools["🔧 Tools Tab\nList · schemas · test calls · results"]
@@ -212,7 +213,7 @@ sequenceDiagram
     participant Srv as MCP Server
     participant CD as ControlDesk
 
-    Dev->>Insp: Open http://localhost:5173
+    Dev->>Insp: Open printed URL (typically localhost:6274 + auth token)
     Insp->>Srv: MCP initialize handshake
     Srv-->>Insp: capabilities (tools list)
     Insp-->>Dev: Show tools/resources/prompts
@@ -262,17 +263,15 @@ sequenceDiagram
 
 ## VS Code Integration
 
-The Inspector is wired into VS Code as the **default build task** via
-[`.vscode/tasks.json`](../.vscode/tasks.json). This means the Inspector
-starts automatically alongside the server whenever you use the standard
-VS Code build shortcut.
+The Inspector task in [`.vscode/tasks.json`](../.vscode/tasks.json) is the
+`preLaunchTask` for the F5 debug configuration in
+[`.vscode/launch.json`](../.vscode/launch.json).
 
 ### Available Tasks
 
-| Task                                  | Shortcut                       | What It Does                                               |
-| ------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
-| **Debug ControlDesk MCP Server**      | **F5**                         | Opens Inspector; the server it starts attaches to the debugger |
-| **Run Quality Gate** _(default test)_ | `Ctrl+Shift+P` → Run Test Task | Runs lint, format-check, layering check, and unit tests    |
+| Task                                  | Shortcut | What It Does                                               |
+| ------------------------------------- | -------- | ---------------------------------------------------------- |
+| **Debug ControlDesk MCP Server**      | **F5**   | Runs the Inspector pre-launch task; the debugger attaches to the server |
 
 ### Start Inspector from VS Code
 
