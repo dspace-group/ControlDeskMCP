@@ -30,7 +30,7 @@ function Ensure-UvEnvironment {
     }
 
     Write-Host "Ensuring uv project environment..." -ForegroundColor Yellow
-    uv sync
+    uv sync --extra dev
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: uv sync failed." -ForegroundColor Red
         exit 1

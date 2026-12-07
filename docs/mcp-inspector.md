@@ -66,7 +66,8 @@ The browser UI proxies all MCP messages through the Inspector process.
 The script will:
 
 1. Verify `npx` is on PATH (fails with a helpful message if not).
-2. Run `uv sync` to ensure Python deps are up-to-date.
+2. Run `uv sync --extra dev` to ensure Python deps are up-to-date without
+   removing the development tools.
 3. Start `npx -y @modelcontextprotocol/inspector uv run python -m controldesk_mcp`.
 4. Open your browser to **http://localhost:5173**.
 
