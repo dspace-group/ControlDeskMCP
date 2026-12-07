@@ -13,7 +13,7 @@ with ``CONTROLDESK_TOOLSETS`` (default: ``core``).
 | diagnostics   | ECU Diagnostics Module  | ecu_diagnostics                      |
 
 The mapping is inferred from the tool code and still has to be checked
-against the licensed ControlDesk documentation (open point O9).
+against the licensed ControlDesk documentation.
 """
 
 from __future__ import annotations

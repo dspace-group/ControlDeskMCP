@@ -1,4 +1,4 @@
-"""Prompts follow the toolsets: a prompt for a disabled module is not listed or rendered (O11)."""
+"""Prompts follow the toolsets: a prompt for a disabled module is not listed or rendered."""
 
 from __future__ import annotations
 

@@ -3,7 +3,7 @@
 Prompt arguments arrive as strings (MCP), so each prompt is rendered with its
 defaults and with every argument set to a valid string. In the rendered text,
 each "`controldesk_x` with a='…', b='…'" clause may only name parameters the
-tool accepts, and action values the tool knows (review audit 12.6, O5).
+tool accepts, and action values the tool knows.
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""docs/error-handling.md lists only error codes the code produces (review audit 12.4).
+"""docs/error-handling.md lists only error codes the code produces.
 
 The error-code tables had drifted into codes that never existed (``CD_*``)
 and retryable flags the code had changed. These tests keep the tables honest:

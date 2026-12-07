@@ -173,18 +173,18 @@ in `Tunable Parameters`. Use another model for positive curve/map reads.
 
 ## Windows verification of the review fixes
 
-These steps confirm commits that were verified only offline (open point O4).
+These steps confirm changes that were verified only offline.
 Run them once per supported ControlDesk version.
 
-| ID | Tier | Commit | Steps | Expected |
+| ID | Tier | Change | Steps | Expected |
 |---|---|---|---|---|
-| W-1 | T0 | `cbebe23` | Fresh stdio client with `COM_TIMEOUT_MS=500`: read `controldesk://server/info`, then `controldesk_variable_list` `list_all` on a large variable description | `com_timeout_ms` is 500; a call longer than 0.5 s returns non-retryable `COM_TIMEOUT`. Later calls may wait until the timed-out call ends (open point O1); restart that server afterwards |
-| W-2 | T2 | `b17578c` | Attach with `attach_only=true`; ask the user to close ControlDesk; call `controldesk_measurement_query` `get_state`; ask the user to start ControlDesk again; call `controldesk_app_start_or_attach` with `attach_only=true`; repeat the query | The first query returns `COM_DISCONNECTED` or `COM_SERVER_UNAVAILABLE` with `retryable=false` and `next_tool=controldesk_app_start_or_attach`; the attach succeeds without restarting the MCP server; the second query succeeds |
-| W-3 | T0 | `6e946d6` | While attached: `controldesk_app_start_or_attach` with `attach_only=true` and the connected version, then with another installed version; while ControlDesk is closed (during W-2), `attach_only=true` | Same version: `attached`, no launch. Other version: `APP_ATTACH_ONLY_VERSION_CONFLICT`. Closed: `COM_ACTIVE_OBJECT_UNAVAILABLE`, nothing launched |
-| W-4 | T0 | `20ff58e` | Build the exe (`uv sync --extra packaging`, then `uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe`, as the release workflow does); run `ControlDeskMCP.exe --version`; open **Properties → Details** | `controldesk-mcp <version>` matching `pyproject.toml`; file and product version equal it; company dSPACE GmbH |
-| W-5 | T0 | `a45809f` | In VS Code, F5 "Debug ControlDesk MCP Server", click **Connect** in the Inspector, set a breakpoint in a tool and call it | The server starts over stdio under debugpy; the breakpoint is hit |
-| W-6 | T0 | `9f41dd3` | Put `CONTROLDESK_TOOLSETS=core,bus` in `%APPDATA%\ControlDeskMCP\.env`; start the server from another folder; then add a `.env` with `CONTROLDESK_TOOLSETS=core` in the start folder | First start lists the bus tools (67 tools); the start-folder `.env` wins (48 tools). Remove both files afterwards |
-| W-7 | T0 | `da0003c` | `./scripts/debug.ps1` | Starts over stdio with `LOG_LEVEL=DEBUG` and waits for input; no `-Transport` parameter |
+| W-1 | T0 | `COM_TIMEOUT_MS` sets the default call timeout | Fresh stdio client with `COM_TIMEOUT_MS=500`: read `controldesk://server/info`, then `controldesk_variable_list` `list_all` on a large variable description | `com_timeout_ms` is 500; a call longer than 0.5 s returns non-retryable `COM_TIMEOUT`. Later calls may wait until the timed-out call ends, because it still occupies the COM thread; restart that server afterwards |
+| W-2 | T2 | Reconnect after ControlDesk closes | Attach with `attach_only=true`; ask the user to close ControlDesk; call `controldesk_measurement_query` `get_state`; ask the user to start ControlDesk again; call `controldesk_app_start_or_attach` with `attach_only=true`; repeat the query | The first query returns `COM_DISCONNECTED` or `COM_SERVER_UNAVAILABLE` with `retryable=false` and `next_tool=controldesk_app_start_or_attach`; the attach succeeds without restarting the MCP server; the second query succeeds |
+| W-3 | T0 | Attach-only mode never launches ControlDesk | While attached: `controldesk_app_start_or_attach` with `attach_only=true` and the connected version, then with another installed version; while ControlDesk is closed (during W-2), `attach_only=true` | Same version: `attached`, no launch. Other version: `APP_ATTACH_ONLY_VERSION_CONFLICT`. Closed: `COM_ACTIVE_OBJECT_UNAVAILABLE`, nothing launched |
+| W-4 | T0 | One version for `--version`, the exe resource and the tag | Build the exe (`uv sync --extra packaging`, then `uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe`, as the release workflow does); run `ControlDeskMCP.exe --version`; open **Properties → Details** | `controldesk-mcp <version>` matching `pyproject.toml`; file and product version equal it; company dSPACE GmbH |
+| W-5 | T0 | Debugging over stdio | In VS Code, F5 "Debug ControlDesk MCP Server", click **Connect** in the Inspector, set a breakpoint in a tool and call it | The server starts over stdio under debugpy; the breakpoint is hit |
+| W-6 | T0 | Per-user `.env` in `%APPDATA%\ControlDeskMCP` | Put `CONTROLDESK_TOOLSETS=core,bus` in `%APPDATA%\ControlDeskMCP\.env`; start the server from another folder; then add a `.env` with `CONTROLDESK_TOOLSETS=core` in the start folder | First start lists the bus tools (67 tools); the start-folder `.env` wins (48 tools). Remove both files afterwards |
+| W-7 | T0 | `debug.ps1` over stdio | `./scripts/debug.ps1` | Starts over stdio with `LOG_LEVEL=DEBUG` and waits for input; no `-Transport` parameter |
 
 ## Report
 
