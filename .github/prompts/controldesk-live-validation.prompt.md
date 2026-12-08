@@ -135,6 +135,7 @@ client.
 |---|---|---|---|
 | D-1 | T0 | `ecu_diagnostics_vehicle_manage` `list_vehicles` | `VI_DemoCar` selected |
 | D-2 | T0 | `ecu_diagnostics_link_manage` `list_links` | `LL_DemoECU` selected |
+| D-2a | T0 | `controldesk_ecu_diagnostics_link_query` on `ECUDiagnostics` / `LL_DemoECU` | Configured protocol `ISO_14229_UDS` (`2`) and physical connection type `CAN` (`1`) on the standard DiagDemo baseline; selection and platform connectivity unchanged. This is not a runtime connectivity check. |
 | D-3 | T0 | `ecu_diagnostics_db_manage` `list_files` | Recorded source paths as strings, not COM objects |
 | D-4 | T0 | `ecu_diagnostics_link_manage` `configure_link` and `ecu_diagnostics_link_setup` `configure_logical_link` with `physical_connection=LIN` | Non-retryable `BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION`; no mutation |
 | D-5 | T2 | `platform_disconnect` ECUDiagnostics → `configure_link` with the existing UDS/CAN values → `platform_connect` | Success; selection and protocol values are unchanged on read-back |

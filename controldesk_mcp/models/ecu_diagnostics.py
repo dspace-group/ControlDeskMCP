@@ -311,6 +311,24 @@ class DiagListLogicalLinksResult(DictModelMixin, BaseModel):
     next_offset: Optional[int] = Field(default=None, description="Offset for the next page; null on the last page.")
 
 
+class DiagGetLogicalLinkInput(ToolInput):
+    """Input for the read-only logical-link configuration query."""
+
+    platform_name: str = Field(min_length=1, description="Name of the Diagnostic2 platform.")
+    link_name: str = Field(min_length=1, description="Logical link short name, e.g. 'LL_DemoECU'.")
+
+
+class DiagGetLogicalLinkResult(DictModelMixin, BaseModel):
+    """Configured diagnostic protocol and physical connection, not runtime connectivity."""
+
+    platform_name: str
+    link_name: str
+    protocol: str | None = Field(description="Canonical protocol name (KWP2000 for ISO_14230), or null if unknown.")
+    protocol_code: int = Field(description="Raw ControlDesk protocol code.")
+    physical_connection: str | None = Field(description="Configured connection type, or null if unknown.")
+    physical_connection_code: int = Field(description="Raw ControlDesk physical connection code.")
+
+
 class DiagSelectLogicalLinkInput(ToolInput):
     """Input for select_logical_link action."""
 

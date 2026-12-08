@@ -23,7 +23,7 @@ subscribe to tool-list changes, so it does not appear here.
 
 | File | Top-level field | Item count |
 | --- | --- | ---: |
-| tools_list.json | tools | 79 |
+| tools_list.json | tools | 80 |
 | resources_list.json | resources | 6 |
 | resources_templates_list.json | resourceTemplates | 2 |
 | prompts_list.json | prompts | 27 |

@@ -39,6 +39,8 @@ from controldesk_mcp.models.ecu_diagnostics import (
     DiagConfigureLogicalLinkResult,
     DiagDbManageAction,
     DiagDbManageInput,
+    DiagGetLogicalLinkInput,
+    DiagGetLogicalLinkResult,
     DiagLinkManageAction,
     DiagLinkManageInput,
     DiagLinkSetupAction,
@@ -388,6 +390,25 @@ async def ecu_diagnostics_vehicle_manage(
 
 
 # ── GROUP: LINK_MANAGEMENT ────────────────────────────────────────────────────
+
+
+@mcp.tool(
+    name="controldesk_ecu_diagnostics_link_query",
+    tool_category=MCPToolCategory.ADD_ON,
+    description=(
+        "Reads a logical link's configured diagnostic protocol and physical connection type, not its "
+        "runtime connection state (requires platform_name and link_name). Does not select or update "
+        "the link and can run while connected. Returns raw ControlDesk codes even when their names are "
+        "unknown. Find link names with controldesk_ecu_diagnostics_link_manage with action='list_links'; "
+        "check runtime connectivity with controldesk_platform_query with action='get_connection_state'."
+    ),
+    annotations=AnnotationInfo(read_only=True),
+    meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
+)
+async def ecu_diagnostics_link_query(params: DiagGetLogicalLinkInput) -> DiagGetLogicalLinkResult | ErrorEnvelope:
+    return await ecu_diagnostics_service.get_logical_link_configuration(params)
+
+
 # ── Tool 6 — controldesk_ecu_diagnostics_link_manage ─────────────────────────
 
 

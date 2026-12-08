@@ -46,6 +46,10 @@ What changes for you when you update from 0.1.0:
 
 ### Added
 
+- `controldesk_ecu_diagnostics_link_query` reads a named Diagnostic2 link's
+  configured protocol and physical connection type without selecting or
+  updating the link. It returns raw ControlDesk codes for unrecognized values.
+
 - Read-only `controldesk_recorder_query` action `get_condition` returns the main
   recorder stop condition.
 - Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
@@ -122,7 +126,7 @@ What changes for you when you update from 0.1.0:
 
 - **Breaking:** only the `core` toolset is listed by default: 48 tools,
   about 120 KB of `tools/list` (about 30k tokens). Set
-  `CONTROLDESK_TOOLSETS=all` for all 79 tools (about 194 KB).
+  `CONTROLDESK_TOOLSETS=all` for all 80 tools (about 195 KB).
 - **Breaking:** all tools are registered at startup; lazy loading and
   tool eviction are removed, so the tool list no longer changes during a
   session (except through `controldesk_toolset_enable`). `TOOL_TTL_ENABLED`

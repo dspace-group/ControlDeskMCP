@@ -880,6 +880,53 @@ async def test_odx_import_reports_total_separately_from_unknown_added_count(mode
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
+    ("protocol", "connection", "expected_protocol", "expected_connection"),
+    [(2, 1, "ISO_14229_UDS", "CAN"), (1, 4, "KWP2000", "Ethernet"), (99, 42, None, None)],
+)
+async def test_diagnostic_link_query_in_read_only_mode(
+    mode, protocol, connection, expected_protocol, expected_connection, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    link = SimpleNamespace(Protocol=protocol, PhysicalConnection=connection)
+    links = SimpleNamespace(Item={"LL_DemoECU": link}.__getitem__)
+    platform = SimpleNamespace(Type=27, LogicalLinkSelection=SimpleNamespace(LogicalLinks=links))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+    monkeypatch.setattr(mcp, "read_only", True)
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core,diagnostics"))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    name = "controldesk_ecu_diagnostics_link_query"
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        assert tools[name].annotations.read_only_hint
+        assert "controldesk_ecu_diagnostics_link_manage" not in tools
+        response = await client.call_tool(name, {"params": {"platform_name": "Diagnostic2", "link_name": "LL_DemoECU"}})
+
+    assert not response.is_error
+    assert json.loads(response.content[0].text) == {
+        "platform_name": "Diagnostic2",
+        "link_name": "LL_DemoECU",
+        "protocol": expected_protocol,
+        "protocol_code": protocol,
+        "physical_connection": expected_connection,
+        "physical_connection_code": connection,
+    }
+    assert vars(link) == {"Protocol": protocol, "PhysicalConnection": connection}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
     ("tool", "action", "kind"),
     [
         ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicle"),

@@ -16,6 +16,8 @@ from controldesk_mcp.models.ecu_diagnostics import (
     DiagAddOdxFileResult,
     DiagConfigureLogicalLinkInput,
     DiagConfigureLogicalLinkResult,
+    DiagGetLogicalLinkInput,
+    DiagGetLogicalLinkResult,
     DiagListInterfacesInput,
     DiagListInterfacesResult,
     DiagListLogicalLinksInput,
@@ -171,6 +173,22 @@ async def list_logical_links(
         )
         links, page = _page([LogicalLinkInfo(**lnk) for lnk in result["logical_links"]], params.offset, params.limit)
         return DiagListLogicalLinksResult(platform_name=result["platform_name"], logical_links=links, **page)
+    except BridgeError as exc:
+        return build_envelope(exc)
+
+
+async def get_logical_link_configuration(params: DiagGetLogicalLinkInput) -> DiagGetLogicalLinkResult | ErrorEnvelope:
+    """Read the configured protocol and physical connection of a named link."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        result = await com_bridge.dispatch(
+            com_bridge.domains.ecu_diagnostics_com.get_logical_link_configuration,
+            app,
+            params.platform_name,
+            params.link_name,
+        )
+        return DiagGetLogicalLinkResult(**result)
     except BridgeError as exc:
         return build_envelope(exc)
 

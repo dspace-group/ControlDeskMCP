@@ -12,6 +12,7 @@ from controldesk_mcp.com_bridge.domains.ecu_diagnostics_com import (
     add_odx_file,
     add_odx_files_from_directory,
     configure_logical_link,
+    get_logical_link_configuration,
     list_logical_links,
     list_odx_files,
     list_vehicles,
@@ -38,6 +39,27 @@ class _GeneralSettings:
         if self.fail_restore and self.write_count == 2:
             raise RuntimeError("restore rejected")
         self.value = value
+
+
+def test_link_configuration_query_preserves_getter_failure() -> None:
+    class Link:
+        Protocol = 2
+
+        @property
+        def PhysicalConnection(self) -> int:  # noqa: N802
+            raise RuntimeError(-2147417848, "COM disconnected")
+
+    platform = SimpleNamespace(
+        Type=27, LogicalLinkSelection=SimpleNamespace(LogicalLinks=SimpleNamespace(Item=lambda _: Link()))
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+
+    with pytest.raises(BridgeError) as error:
+        get_logical_link_configuration(app, "Diagnostic2", "LL_DemoECU")
+
+    assert error.value.com_interface == "IPmECUDiagnostics2LogicalLink"
+    assert error.value.com_method == "PhysicalConnection"
+    assert error.value.hresult == 0x80010108
 
 
 def _make_app(
