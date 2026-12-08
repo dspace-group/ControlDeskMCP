@@ -328,6 +328,7 @@ async def start_or_attach(
             action=action_word,
             is_new_instance=is_new,
             controldesk_version=cd_version,
+            controldesk_release=com_bridge.get_connected_version() or None,
             window_visible=window_visible,
             window_state=window_state,
             warnings=warnings,

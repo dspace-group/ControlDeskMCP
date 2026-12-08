@@ -273,7 +273,19 @@ class AppStartOrAttachResult(DictModelMixin, BaseModel):
     status: Literal["ok"] = "ok"
     action: Literal["launched", "attached"]
     is_new_instance: bool
-    controldesk_version: str | None = Field(description="Observed ControlDesk version, or null if unavailable.")
+    controldesk_version: str | None = Field(
+        description=(
+            "Build version reported by ControlDesk, e.g. '26.2', or null if unavailable. "
+            "Use controldesk_release for the name that inputs and error messages use."
+        )
+    )
+    controldesk_release: str | None = Field(
+        default=None,
+        description=(
+            "Connected release in YYYY-L format, e.g. '2026-B', as accepted by the controldesk_version input and "
+            "used in error messages; null if the connection does not name a release."
+        ),
+    )
     window_visible: bool | None = Field(description="Observed window visibility, or null if unavailable.")
     window_state: str | None = Field(description="Observed window state, or null if unavailable.")
     warnings: list[str] = Field(

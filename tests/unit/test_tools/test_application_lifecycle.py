@@ -47,6 +47,7 @@ def _make_connected_bridge(
     conn = MagicMock()
     conn.state = ConnectionState.CONNECTED
     conn.get_app.return_value = MagicMock()
+    conn.get_connected_version.return_value = version
     conn.health.return_value = {"connected": True, "state": "CONNECTED", "prog_id": prog_id}
     bridge._connection = conn
     return conn
@@ -645,6 +646,7 @@ async def test_attach_only_without_version_attaches_to_running_instance(mode: st
     payload = json.loads(result.content[0].text)
     launch.assert_not_called()
     assert payload["action"] == "attached" and payload["controldesk_version"] == "26.2"
+    assert payload["controldesk_release"] == "2026-B"
     assert get_active.call_args_list[-1].args == (_PROG_IDS[0],)
     assert any("CONTROLDESK_VERSION 2026-A is not running" in warning for warning in payload["warnings"])
 

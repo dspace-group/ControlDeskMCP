@@ -49,6 +49,7 @@ def _make_connected_bridge() -> MagicMock:
     conn = MagicMock()
     conn.state = ConnectionState.CONNECTED
     conn.get_app.return_value = MagicMock()
+    conn.get_connected_version.return_value = "2026-B"
     bridge._connection = conn
     return conn
 

@@ -222,6 +222,10 @@ What changes for you when you update from 0.1.0:
 - The `controldesk_measurement_recording_manage` description now says that
   every `bookmark_add` adds another bookmark, even with the same title, and
   that bookmark indexes shift after a removal. Behavior is unchanged.
+- `controldesk_app_start_or_attach` results now include `controldesk_release`,
+  the connected release in the `2026-B` form that the `controldesk_version`
+  input and error messages use. The existing `controldesk_version` result
+  field still holds the build number ControlDesk reports, such as `26.2`.
 - Closing ControlDesk no longer leaves the server stuck. The connection used
   to stay `CONNECTED` with a dead COM object, so every call failed until the
   MCP server was restarted. A call that finds ControlDesk gone now marks the

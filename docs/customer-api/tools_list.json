@@ -302,7 +302,19 @@
                     "type": "null"
                   }
                 ],
-                "description": "Observed ControlDesk version, or null if unavailable."
+                "description": "Build version reported by ControlDesk, e.g. '26.2', or null if unavailable. Use controldesk_release for the name that inputs and error messages use."
+              },
+              "controldesk_release": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Connected release in YYYY-L format, e.g. '2026-B', as accepted by the controldesk_version input and used in error messages; null if the connection does not name a release."
               },
               "window_visible": {
                 "anyOf": [
