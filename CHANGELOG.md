@@ -51,7 +51,8 @@ What changes for you when you update from 0.1.0:
   updating the link. It returns raw ControlDesk codes for unrecognized values.
 
 - Read-only `controldesk_recorder_query` action `get_condition` returns the main
-  recorder stop condition.
+  recorder stop condition and, under `start_condition`, its enabled state,
+  trigger rule name, trigger delay and recording cycles.
 - Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
   value is empty and global measurement is stopped.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
@@ -307,7 +308,9 @@ What changes for you when you update from 0.1.0:
   now creates an additional raster from an existing platform raster, and
   `raster_remove` removes only such additional rasters; platform rasters
   return `MEASUREMENT_RASTER_NOT_REMOVABLE`. `raster_list` entries now include
-  `is_additional` and `original_raster`.
+  `is_additional` and `original_raster`. A COM failure during the add keeps its
+  interface, method and HRESULT; if reading the new raster back fails, the
+  result is the non-retryable `MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN`.
 - The time-limit stop condition writes the documented numeric
   `StopConditionType`, sets the limit before enabling it, and returns the
   previous settings. A partial write returns the non-retryable
