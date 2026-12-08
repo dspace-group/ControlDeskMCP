@@ -493,14 +493,15 @@ async def trigger_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Lists, exports and imports recordings in the data pool, and adds, lists or removes their "
-        "bookmarks. To record, use controldesk_recorder_main_start. Actions: 'list_recordings' — opened "
-        "measurements in the data pool with metadata and signal paths; 'export_recording' — write a "
-        "recording to an MF4 file (requires recording_index, export_path); 'import_recording' — load an "
-        "MF4 file into the data pool (requires import_path); 'bookmark_add' — bookmark the running "
-        "measurement (requires title; measurement must be running); 'bookmark_list' — bookmarks of a "
-        "recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires "
-        "recording_index, bookmark_index). Get recording_index from 'list_recordings'."
+        "Lists, exports and imports data-pool recordings, and adds, lists or removes their bookmarks. "
+        "To record, use controldesk_recorder_main_start. Actions: 'list_recordings' — recordings with "
+        "metadata and signal paths; 'export_recording' — write one to an MF4 file (requires "
+        "recording_index, export_path); 'import_recording' — load an MF4 file (requires import_path); "
+        "'bookmark_add' — bookmark the running measurement (requires title). Not idempotent: each call "
+        "adds another bookmark, even with the same title; after an unclear outcome, check 'bookmark_list' "
+        "instead of repeating. 'bookmark_list' — a recording's bookmarks (requires recording_index); "
+        "'bookmark_remove' (requires recording_index, bookmark_index; indexes shift after a removal, so "
+        "list again first). Get recording_index from 'list_recordings'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),

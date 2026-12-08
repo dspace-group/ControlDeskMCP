@@ -1575,6 +1575,23 @@ async def test_file_ingestion_tools_advertise_open_world(mode, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_bookmark_listing_explains_repeated_calls(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("all"))
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    tool = tools["controldesk_measurement_recording_manage"]
+    assert tool.annotations.idempotent_hint is False
+    assert "each call adds another bookmark, even with the same title" in tool.description
+    assert "check 'bookmark_list' instead of repeating" in tool.description
+    assert "indexes shift after a removal" in tool.description
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_bus_logger_query_reports_write_settings(mode, monkeypatch):
     from types import SimpleNamespace
 
