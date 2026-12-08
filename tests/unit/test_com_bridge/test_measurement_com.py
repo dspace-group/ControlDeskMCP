@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 from controldesk_mcp.com_bridge.domains.measurement_com import (
+    add_raster,
     configure_time_limit_condition,
     get_configuration,
     get_measurement_state,
@@ -422,6 +423,63 @@ def _raster_app(platforms: list[object]) -> SimpleNamespace:
     return SimpleNamespace(
         MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Platforms=collection))
     )
+
+
+def test_raster_add_returns_created_raster_details() -> None:
+    raster = SimpleNamespace(Name="20ms")
+    rasters = SimpleNamespace(Add=MagicMock(return_value=raster))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
+    )
+
+    result = add_raster(app, "Platform", 20.0)
+
+    assert result["added"] is True
+    assert result["platform_name"] == "Platform"
+    assert result["raster_name"] == "20ms"
+    assert result["raster_interval_ms"] == 20.0
+    rasters.Add.assert_called_once_with("Platform", 20.0)
+
+
+def test_raster_add_preserves_com_failure_details() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Unsupported raster interval"))
+    rasters = SimpleNamespace(Add=MagicMock(side_effect=error))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", 20.0)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "BRIDGE_OPERATION_FAILED"
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaMeasurementRasters"
+    assert caught.value.com_method == "Add"
+    assert "Unsupported raster interval" in str(caught.value)
+
+
+def test_raster_add_reports_unknown_outcome_when_name_read_fails() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Name read failed"))
+    raster = MagicMock()
+    setattr(type(raster), "Name", PropertyMock(side_effect=error))
+    rasters = SimpleNamespace(Add=MagicMock(return_value=raster))
+    app = SimpleNamespace(
+        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
+    )
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", 20.0)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaMeasurementRaster"
+    assert caught.value.com_method == "Name"
+    assert "Name read failed" in str(caught.value)
+    assert "action='raster_list'" in caught.value.recovery_hint
+    rasters.Add.assert_called_once_with("Platform", 20.0)
 
 
 def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> None:

@@ -1216,26 +1216,52 @@ def add_raster(app: Any, platform_name: str, raster_interval_ms: float) -> dict[
     """Add a measurement raster for a platform.
 
     Returns: dict with added=True, platform_name, raster_name, raster_interval_ms
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error; a failed name read after Add is an unknown outcome
     """
     try:
         mdm = app.MeasurementDataManagement
-        config = mdm.MeasurementConfiguration
-        rasters = config.Rasters
-        raster = rasters.Add(platform_name, raster_interval_ms)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaApplication", method="MeasurementDataManagement") from exc
 
-        return {
-            "added": True,
-            "platform_name": platform_name,
-            "raster_name": str(raster.Name),
-            "raster_interval_ms": raster_interval_ms,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to add raster at {raster_interval_ms}ms for platform '{platform_name}'. "
-            f"Raster interval may not be supported by this platform."
+    try:
+        config = mdm.MeasurementConfiguration
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMeasurementDataManagement", method="MeasurementConfiguration") from exc
+
+    try:
+        rasters = config.Rasters
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMeasurementConfiguration", method="Rasters") from exc
+
+    try:
+        raster = rasters.Add(platform_name, raster_interval_ms)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMeasurementRasters", method="Add") from exc
+
+    try:
+        raster_name = str(raster.Name)
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaMeasurementRaster", method="Name")
+        error = BridgeOperationError(
+            f"Raster add may have succeeded, but reading the created raster name failed: {mapped}",
+            error_code="MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN",
+            retryable=False,
+            recovery_hint=(
+                "Inspect the raster list with controldesk_measurement_raster_manage "
+                "using action='raster_list' before retrying."
+            ),
+            hresult=mapped.hresult,
         )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+
+    return {
+        "added": True,
+        "platform_name": platform_name,
+        "raster_name": raster_name,
+        "raster_interval_ms": raster_interval_ms,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 25: list_rasters ─────────────────────────────────────────────────────
