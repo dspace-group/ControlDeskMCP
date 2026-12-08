@@ -66,7 +66,10 @@ async def _lifespan(server: MCPServer) -> Any:  # type: ignore[type-arg]
     # This keeps the lifespan fast so the MCP `initialize` handshake completes immediately.
     from controldesk_mcp import com_bridge  # noqa: PLC0415
 
-    await com_bridge.startup(default_timeout_ms=cfg.com_timeout_ms)
+    fixed_process = (
+        (cfg.controldesk_version, cfg.controldesk_process_id) if cfg.controldesk_process_id is not None else None
+    )
+    await com_bridge.startup(default_timeout_ms=cfg.com_timeout_ms, fixed_process=fixed_process)
     _log.info("STA thread started; COM connection deferred until first tool call")
 
     try:

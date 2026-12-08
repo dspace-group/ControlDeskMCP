@@ -57,7 +57,7 @@
       "name": "ConnectionStatus",
       "title": "Connection Status",
       "uri": "controldesk://server/connection-status",
-      "description": "Current COM bridge connection state: whether a ControlDesk instance is attached, its version, and the connection health. Reads in-memory bridge state only — makes no COM calls. Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop.",
+      "description": "Current COM bridge connection state: whether a ControlDesk instance is attached, its version, and the connection health. Includes fixed_version and fixed_process_id when a process is configured. Reads in-memory bridge state only — makes no COM calls. Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [

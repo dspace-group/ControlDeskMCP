@@ -55,6 +55,7 @@ def _make_connected_bridge(
 def _default_cfg(**overrides):
     cfg = MagicMock()
     cfg.controldesk_version = overrides.get("controldesk_version", "")
+    cfg.controldesk_process_id = overrides.get("controldesk_process_id")
     cfg.com_launch_timeout_ms = overrides.get("com_launch_timeout_ms", 30_000)
     return cfg
 
@@ -525,6 +526,96 @@ def _fake_win32com(running: dict[str, object]) -> tuple[ModuleType, ModuleType, 
 
 
 _PROG_IDS = ["ControlDeskNG.Application.2026-B", "ControlDeskNG.Application.2026-A"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_configured_process_is_verified_and_cannot_be_replaced(mode: str, monkeypatch) -> None:
+    from controldesk_mcp.config.settings import Settings
+    from controldesk_mcp.server import app as server_app
+    from controldesk_mcp.services import application_service
+
+    cfg = Settings(_env_file=None, controldesk_version="2026-B", controldesk_process_id=4128)
+    monkeypatch.setattr(server_app, "get_settings", lambda: cfg)
+    monkeypatch.setattr(application_service, "get_settings", lambda: cfg)
+    pinned = MagicMock(
+        Version="26.2",
+        MainWindow=SimpleNamespace(WindowHandle=11, Visible=False, State=0),
+        ActiveProjectRoot=SimpleNamespace(PathName=r"C:\Pinned"),
+    )
+    other = MagicMock(
+        MainWindow=SimpleNamespace(WindowHandle=12),
+        ActiveProjectRoot=SimpleNamespace(PathName=r"C:\Other"),
+    )
+    running = {_PROG_IDS[0]: other}
+    package, client_module, get_active, launch = _fake_win32com(running)
+    process_handle = MagicMock()
+    open_process = MagicMock(return_value=process_handle)
+    wait = MagicMock(return_value=258)
+    window_pid = MagicMock(side_effect=lambda hwnd: (1, {11: 4128, 12: 8192}[hwnd]))
+    monkeypatch.setitem(sys.modules, "win32com", package)
+    monkeypatch.setitem(sys.modules, "win32com.client", client_module)
+    monkeypatch.setitem(sys.modules, "win32api", SimpleNamespace(OpenProcess=open_process))
+    monkeypatch.setitem(sys.modules, "win32con", SimpleNamespace(SYNCHRONIZE=0x100000))
+    monkeypatch.setitem(sys.modules, "win32event", SimpleNamespace(WaitForSingleObject=wait, WAIT_TIMEOUT=258))
+    monkeypatch.setitem(sys.modules, "win32process", SimpleNamespace(GetWindowThreadProcessId=window_pid))
+    if sys.platform != "win32":
+        monkeypatch.setitem(sys.modules, "pywintypes", SimpleNamespace(error=OSError))
+
+    async with Client(server_app.mcp, mode=mode) as client:
+
+        async def attach(**params):
+            response = await client.call_tool("controldesk_app_start_or_attach", {"params": params})
+            return response.is_error, json.loads(response.content[0].text)
+
+        status = (await client.read_resource("controldesk://server/connection-status")).contents[0]
+        assert json.loads(status.text) == {
+            "connected": False,
+            "state": "DISCONNECTED",
+            "prog_id": "",
+            "fixed_version": "2026-B",
+            "fixed_process_id": 4128,
+        }
+        open_process.assert_called_once_with(0x100000, False, 4128)
+        failed, conflict = await attach(controldesk_version="2026-A", force_version_switch=True)
+        assert failed and conflict["error_code"] == "APP_FIXED_TARGET_CONFLICT"
+        get_active.assert_not_called()
+
+        failed, mismatch = await attach(make_visible=True)
+        assert failed and mismatch["error_code"] == "COM_FIXED_TARGET_MISMATCH"
+        assert mismatch["retryable"] is False
+        assert other.mock_calls == []
+
+        running[_PROG_IDS[0]] = pinned
+        failed, preview = await attach(dry_run=True, make_visible=False)
+        assert not failed and preview["would_execute"] is True
+        status = (await client.read_resource("controldesk://server/connection-status")).contents[0]
+        assert json.loads(status.text)["connected"] is False
+
+        failed, result = await attach(make_visible=False)
+        assert not failed and result["action"] == "attached" and result["is_new_instance"] is False
+        running[_PROG_IDS[0]] = other
+        get_active.reset_mock()
+        failed, result = await attach(make_visible=False)
+        assert not failed and result["controldesk_version"] == "26.2"
+        (root,) = (await client.read_resource("controldesk://project/active-root")).contents
+        assert json.loads(root.text)["active_root_path"] == r"C:\Pinned"
+        for dry_run in (False, True):
+            stop = await client.call_tool("controldesk_app_stop", {"params": {"dry_run": dry_run}})
+            assert stop.is_error and json.loads(stop.content[0].text)["error_code"] == "APP_FIXED_TARGET_CONFLICT"
+
+        wait.return_value = 0
+        (root,) = (await client.read_resource("controldesk://project/active-root")).contents
+        assert json.loads(root.text)["error_code"] == "COM_FIXED_TARGET_UNAVAILABLE"
+        failed, expired = await attach(make_visible=True)
+        assert failed and expired["error_code"] == "COM_FIXED_TARGET_UNAVAILABLE"
+        assert expired["retryable"] is False
+        get_active.assert_not_called()
+
+    process_handle.Close.assert_called_once()
+    launch.assert_not_called()
+    pinned.Quit.assert_not_called()
+    other.Quit.assert_not_called()
 
 
 @pytest.mark.asyncio

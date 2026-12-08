@@ -102,6 +102,7 @@ def get_tool_catalog() -> str:
     description=(
         "Current COM bridge connection state: whether a ControlDesk instance is attached, "
         "its version, and the connection health. "
+        "Includes fixed_version and fixed_process_id when a process is configured. "
         "Reads in-memory bridge state only — makes no COM calls. "
         "Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop."
     ),

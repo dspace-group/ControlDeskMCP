@@ -17,12 +17,15 @@ from __future__ import annotations
 
 import re
 from enum import Enum, auto
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from controldesk_mcp.com_bridge.detector import resolve_prog_id
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
+
+if TYPE_CHECKING:
+    from pywintypes import PyHANDLE
 
 _log = get_logger(__name__)
 
@@ -68,10 +71,96 @@ class ComConnection:
     All methods must be called exclusively from the STA thread.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, fixed_process: tuple[str, int] | None = None) -> None:
         self._state = ConnectionState.DISCONNECTED
         self._app: Any = None
         self._prog_id: str = ""
+        self._fixed_process = fixed_process
+        self._process_handle: PyHANDLE | None = None
+
+    def pin_fixed_process(self) -> None:
+        """Hold a handle to the configured process before accepting tool calls."""
+        import win32api  # noqa: PLC0415
+        import win32con  # noqa: PLC0415
+        from pywintypes import error  # noqa: PLC0415
+
+        assert self._fixed_process is not None
+        _, pid = self._fixed_process
+        try:
+            self._process_handle = win32api.OpenProcess(win32con.SYNCHRONIZE, False, pid)
+        except error as exc:
+            _log.warning("Cannot pin configured ControlDesk process %s (winerror=%s)", pid, exc.winerror)
+
+    def _require_fixed_process(self) -> None:
+        import win32event  # noqa: PLC0415
+        from pywintypes import error  # noqa: PLC0415
+
+        assert self._fixed_process is not None
+        _, pid = self._fixed_process
+        hint = "Verify CONTROLDESK_PROCESS_ID and restart only the MCP server with the intended running process."
+        if self._process_handle is None:
+            raise BridgeConnectionError(
+                f"The MCP server could not pin Windows process {pid} at startup.",
+                error_code="COM_FIXED_TARGET_UNAVAILABLE",
+                recovery_hint=hint,
+            )
+        try:
+            status = win32event.WaitForSingleObject(self._process_handle, 0)
+        except error as exc:
+            raise BridgeConnectionError(
+                f"Could not verify Windows process {pid} (Win32 error {exc.winerror}).",
+                error_code="COM_FIXED_TARGET_UNAVAILABLE",
+                recovery_hint=hint,
+            ) from exc
+        if status != win32event.WAIT_TIMEOUT:
+            self.mark_lost()
+            raise BridgeConnectionError(
+                f"The pinned ControlDesk process {pid} is no longer running.",
+                error_code="COM_FIXED_TARGET_UNAVAILABLE",
+                recovery_hint=hint,
+            )
+
+    def attach_fixed_process(self, preview: bool = False) -> None:
+        """Verify the running COM object against the pinned process; never launch."""
+        import win32process  # noqa: PLC0415
+        from pywintypes import error  # noqa: PLC0415
+
+        assert self._fixed_process is not None
+        version, expected_pid = self._fixed_process
+        self._require_fixed_process()
+        if self.is_alive():
+            return  # The held COM object was already verified against the same process handle.
+        self.mark_lost()
+        prog_id = resolve_prog_id(version)
+        app, _ = self._dispatch(prog_id, attach_only=True)
+        try:
+            handle = app.MainWindow.WindowHandle
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaMainWindow", method="WindowHandle") from exc
+        try:
+            if type(handle) is not int or handle == 0:
+                raise ValueError("No usable main window handle")
+            _, actual_pid = win32process.GetWindowThreadProcessId(handle & 0xFFFFFFFF)
+        except (ValueError, error) as exc:
+            raise BridgeConnectionError(
+                "Could not verify the process owning the registered ControlDesk COM object.",
+                error_code="COM_FIXED_TARGET_UNAVAILABLE",
+                recovery_hint="Wait for ControlDesk to finish starting and check its main window before trying again.",
+            ) from exc
+        self._require_fixed_process()
+        if actual_pid != expected_pid:
+            raise BridgeConnectionError(
+                f"ControlDesk {version} is registered to process {actual_pid}, not pinned process {expected_pid}.",
+                error_code="COM_FIXED_TARGET_MISMATCH",
+                recovery_hint=(
+                    "Verify the registered instance. Restart only the MCP server with the intended process ID."
+                ),
+            )
+        if not preview:
+            self._prog_id = prog_id
+            self._app = app
+            self._state = ConnectionState.CONNECTED
+            _log.info("Attached to pinned ControlDesk %s (pid=%s)", version, expected_pid)
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
@@ -82,6 +171,12 @@ class ComConnection:
             ``True`` if a new ControlDesk instance was launched,
             ``False`` if an already-running instance was attached.
         """
+        if self._fixed_process is not None:
+            raise BridgePreconditionError(
+                "A pinned server cannot launch or select another ControlDesk instance.",
+                error_code="APP_FIXED_TARGET_CONFLICT",
+                recovery_hint="Use the configured target or change the MCP server configuration and restart it.",
+            )
         prog_id = resolve_prog_id(controldesk_version)
         _log.info("Connecting to ControlDesk via '%s'", prog_id)
         self._prog_id = prog_id
@@ -110,6 +205,13 @@ class ComConnection:
         self._state = ConnectionState.DISCONNECTED
         _log.info("Disconnected from ControlDesk")
 
+    def close(self) -> None:
+        """Release the COM reference and the process handle on server shutdown."""
+        self.disconnect()
+        if self._process_handle is not None:
+            self._process_handle.Close()
+            self._process_handle = None
+
     def mark_lost(self) -> None:
         """Drop a connection whose ControlDesk process is gone.
 
@@ -135,6 +237,8 @@ class ComConnection:
 
     def get_app(self) -> Any:
         """Return the COM application object. Raises if not connected."""
+        if self._fixed_process is not None:
+            self._require_fixed_process()
         if self._state is not ConnectionState.CONNECTED or self._app is None:
             raise BridgeConnectionError(
                 f"Not connected to ControlDesk (state={self._state.name}).",
@@ -144,11 +248,15 @@ class ComConnection:
 
     def health(self) -> dict[str, object]:
         """Return connection health summary (safe to call from any state)."""
-        return {
+        result: dict[str, object] = {
             "connected": self._state is ConnectionState.CONNECTED,
             "state": self._state.name,
             "prog_id": self._prog_id,
         }
+        if self._fixed_process is not None:
+            version, pid = self._fixed_process
+            result.update({"fixed_version": version, "fixed_process_id": pid})
+        return result
 
     def get_connected_version(self) -> str:
         """Return the user-facing version for the active connection.

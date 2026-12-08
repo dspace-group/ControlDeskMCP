@@ -392,6 +392,9 @@ exists in the code and that every HRESULT-mapped code is listed.
 | `COM_TIMEOUT` | `TIMEOUT` | — | No | The operation may still be running or may have changed state; inspect state before retrying |
 | `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | No | Dismiss the open ControlDesk dialog, verify the operation state, then retry only if safe to repeat |
 | `COM_DISCONNECTED` | `CONNECTION` | `0x80010108`, other `FACILITY_RPC` HRESULTs | No | Call `controldesk_app_start_or_attach` |
+| `COM_FIXED_TARGET_UNAVAILABLE` | `CONNECTION` | — | No | Check the pinned process and its window; if the process exited or could not be pinned, restart the MCP server with the intended running PID |
+| `COM_FIXED_TARGET_MISMATCH` | `CONNECTION` | — | No | The registered COM object does not belong to the pinned PID; check which instance is registered |
+| `APP_FIXED_TARGET_CONFLICT` | `PRECONDITION` | — | No | Use the configured instance; for a different instance, update the MCP configuration and restart the MCP server |
 | `COM_SERVER_UNAVAILABLE` | `CONNECTION` | `0x800706BA` | No | ControlDesk is not running or was closed; call `controldesk_app_start_or_attach` |
 | `COM_SERVER_STOPPING` | `CONNECTION` | `0x80004007` | No | Wait and call `controldesk_app_start_or_attach` |
 | `COM_SERVER_FAULT` | `CONNECTION` | `0x80010105` | Yes | Restart ControlDesk if the issue persists |

@@ -285,6 +285,17 @@ Add `CONTROLDESK_VERSION` to `env` to avoid auto-detection on every start:
 Replace `2026-A` with your installed version (format `YYYY-L`), and list
 the [toolsets](#toolsets) you have licensed, for example `core,bus`.
 
+To restrict this MCP server to an already running ControlDesk process, also
+set `CONTROLDESK_PROCESS_ID` in its `env` block to the decimal PID shown in
+Windows Task Manager. Start that ControlDesk instance first; the server pins
+the process when it starts and verifies that the version's registered COM
+object belongs to it. If another same-version instance is registered, the
+server refuses to attach rather than selecting it. This mode never launches,
+switches, or quits ControlDesk. `make_visible=false` leaves the window alone.
+If the pinned process exits, update the PID and restart the MCP server before
+attaching to a replacement. See `controldesk://server/connection-status` for
+the configured pin and last-known bridge connection state.
+
 ### Step 4 — Start the server
 
 **Option A (automatic):** Open the GitHub Copilot chat panel (`Ctrl+Alt+I`). VS Code
@@ -720,6 +731,7 @@ Set these in the `env` block of any client config:
 | Variable                 | Default         | Description                                 |
 | ------------------------ | --------------- | ------------------------------------------- |
 | `CONTROLDESK_VERSION`    | _(auto-detect)_ | ControlDesk version, e.g. `2026-A`          |
+| `CONTROLDESK_PROCESS_ID` | _(unset)_ | Pin one running Windows PID, attach-only; requires `CONTROLDESK_VERSION` |
 | `LOG_LEVEL`              | `INFO`          | `DEBUG` / `INFO` / `WARNING` / `ERROR`      |
 | `COM_TIMEOUT_MS`         | `8000`          | Default timeout for a single COM call (500–120000) |
 | `COM_LAUNCH_TIMEOUT_MS`  | `30000`         | Milliseconds to wait for ControlDesk window (5000–120000) |

@@ -52,7 +52,8 @@ class AppStartOrAttachInput(ToolInput):
         default="",
         description=(
             "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). "
-            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version."
+            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. "
+            "With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly."
         ),
         examples=["2026-A", "2025-B", ""],
     )
@@ -89,7 +90,8 @@ class AppStartOrAttachInput(ToolInput):
             "quit that connected instance and start the requested or configured version. "
             "Only set to True after the user has explicitly confirmed the switch. "
             "When disconnected, this does not explicitly quit a detected instance; "
-            "starting another version may still affect it. Cannot be combined with attach_only=True."
+            "starting another version may still affect it. Not allowed with attach_only=True "
+            "or when CONTROLDESK_PROCESS_ID is set."
         ),
         examples=[False, True],
     )

@@ -52,7 +52,7 @@ def get_connection() -> ComConnection:
     return _connection
 
 
-async def startup(*, default_timeout_ms: int | None = None) -> None:
+async def startup(*, default_timeout_ms: int | None = None, fixed_process: tuple[str, int] | None = None) -> None:
     """Start the STA thread only. Fast — completes in milliseconds.
 
     Called from the server lifespan so ``initialize`` responds immediately.
@@ -62,12 +62,15 @@ async def startup(*, default_timeout_ms: int | None = None) -> None:
     Args:
         default_timeout_ms: Timeout for ``dispatch()`` calls that pass none.
             ``None`` keeps the current value.
+        fixed_process: Configured ControlDesk version and process ID, if any.
     """
     global _connection, _default_timeout_ms  # noqa: PLW0603
     if default_timeout_ms is not None:
         _default_timeout_ms = default_timeout_ms
     _sta.startup()
-    _connection = ComConnection()  # DISCONNECTED state — no COM call yet
+    _connection = ComConnection(fixed_process)  # DISCONNECTED state — no COM call yet
+    if fixed_process is not None:
+        await _run_on_sta(_connection.pin_fixed_process)
     _log.debug("STA thread ready; COM connection deferred until first tool call")
 
 
@@ -134,7 +137,7 @@ async def shutdown() -> None:
     global _connection  # noqa: PLW0603
     if _connection is not None:
         try:
-            future = _sta.get_sta_thread().submit(_connection.disconnect)
+            future = _sta.get_sta_thread().submit(_connection.close)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
             _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)

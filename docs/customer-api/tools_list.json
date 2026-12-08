@@ -192,7 +192,7 @@
     },
     {
       "name": "controldesk_app_start_or_attach",
-      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true never launches or quits ControlDesk (not combinable with force_version_switch); without controldesk_version it attaches to the running instance, preferring the configured version. WARNING: force_version_switch=true quits a connected instance of another version, discarding unsaved work, before starting the requested one. Without it, a detected instance is not quit, but starting another version may still affect it. Behaviour depends on COM registration and other running versions. make_visible=false leaves the window as it is. Returns the observed window visibility and state, or null with warnings. dry_run=true previews the action without launching or quitting.",
+      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call before other ControlDesk tools. attach_only=true never launches or quits and prefers the configured running version when controldesk_version is omitted. If CONTROLDESK_PROCESS_ID is set, only that verified process can be attached; launch and switch are refused. Otherwise force_version_switch=true can quit a connected instance of another version and discard unsaved work. Without it, starting another version may still affect existing instances. make_visible=false leaves the window unchanged. Returns observed visibility and state, or null with warnings. dry_run=true previews without launching or quitting.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -202,7 +202,7 @@
             "properties": {
               "controldesk_version": {
                 "default": "",
-                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version.",
+                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly.",
                 "examples": [
                   "2026-A",
                   "2025-B",
@@ -239,7 +239,7 @@
               },
               "force_version_switch": {
                 "default": false,
-                "description": "When True and this MCP server is connected to a different ControlDesk version, quit that connected instance and start the requested or configured version. Only set to True after the user has explicitly confirmed the switch. When disconnected, this does not explicitly quit a detected instance; starting another version may still affect it. Cannot be combined with attach_only=True.",
+                "description": "When True and this MCP server is connected to a different ControlDesk version, quit that connected instance and start the requested or configured version. Only set to True after the user has explicitly confirmed the switch. When disconnected, this does not explicitly quit a detected instance; starting another version may still affect it. Not allowed with attach_only=True or when CONTROLDESK_PROCESS_ID is set.",
                 "examples": [
                   false,
                   true
@@ -460,7 +460,7 @@
     },
     {
       "name": "controldesk_app_stop",
-      "description": "Shuts ControlDesk down: closes every window, releases COM objects and ends the process. save_all_projects=true saves all open projects first. To disconnect a single platform instead, use controldesk_platform_disconnect. dry_run=true reports whether the active project has unsaved changes and what save_all_projects would do, without quitting.",
+      "description": "Shuts ControlDesk down: closes every window, releases COM objects and ends the process. save_all_projects=true saves all open projects first. To disconnect a single platform instead, use controldesk_platform_disconnect. dry_run=true reports whether the active project has unsaved changes and what save_all_projects would do, without quitting. Not available when CONTROLDESK_PROCESS_ID is configured.",
       "inputSchema": {
         "type": "object",
         "$defs": {

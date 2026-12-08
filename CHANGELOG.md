@@ -79,6 +79,9 @@ What changes for you when you update from 0.1.0:
 - Security policy, code of conduct, code owners, and issue and pull-request
   templates.
 - `attach_only` mode for `controldesk_app_start_or_attach`.
+- Optional `CONTROLDESK_PROCESS_ID` pins an already running ControlDesk
+  instance, verifies the registered COM object's process, and prevents MCP
+  launch, switch, and quit on that server. Existing configurations are unchanged.
 - `dry_run` previews for measurement start and stop and for online
   calibration stop.
 - Offset pagination for `controldesk_app_get_logs` and for diagnostic

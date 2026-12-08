@@ -17,6 +17,7 @@ import pytest
 import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge.domains import application_com
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
+from controldesk_mcp.config.settings import Settings
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
     AppQuitInput,
@@ -52,6 +53,13 @@ def _make_connected_bridge() -> MagicMock:
     return conn
 
 
+def _legacy_settings():
+    return patch(
+        "controldesk_mcp.services.application_service.get_settings",
+        return_value=Settings(_env_file=None, controldesk_process_id=None),
+    )
+
+
 # ── start_or_attach ───────────────────────────────────────────────────────────
 
 
@@ -63,7 +71,7 @@ class TestStartOrAttach:
 
         params = AppStartOrAttachInput(attach_only=True, force_version_switch=True, dry_run=dry_run)
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock) as connect,
             patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock) as dispatch,
         ):
@@ -80,7 +88,7 @@ class TestStartOrAttach:
 
         params = AppStartOrAttachInput(controldesk_version="2026-B", attach_only=True, make_visible=False)
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value="2026-A"),
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock) as connect,
@@ -115,7 +123,7 @@ class TestStartOrAttach:
             raise AssertionError(f"Unexpected dispatch: {fn}")
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False),
             patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
         ):
@@ -162,7 +170,7 @@ class TestStartOrAttach:
             raise AssertionError(f"Unexpected dispatch: {fn}")
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch(
                 "controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=is_new
             ) as connect,
@@ -210,7 +218,7 @@ class TestStartOrAttach:
             return None
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
             patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
         ):
@@ -236,7 +244,7 @@ class TestStartOrAttach:
         app_mock = conn.get_app.return_value
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch(
                 "controldesk_mcp.com_bridge.ensure_connected",
                 new_callable=AsyncMock,
@@ -263,7 +271,7 @@ class TestStartOrAttach:
         _make_connected_bridge()
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch(
                 "controldesk_mcp.com_bridge.ensure_connected",
                 new_callable=AsyncMock,
@@ -284,7 +292,7 @@ class TestStartOrAttach:
         app_mock = conn.get_app.return_value
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=None),
             patch(
@@ -311,7 +319,7 @@ class TestDryRunStartOrAttach:
 
         params = AppStartOrAttachInput(controldesk_version="2026-B", attach_only=True, make_visible=False, dry_run=True)
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=connected_version),
             patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=["2026-B"]) as dispatch,
@@ -349,7 +357,7 @@ class TestDryRunStartOrAttach:
 
         params = AppStartOrAttachInput(controldesk_version=explicit, attach_only=True, make_visible=False, dry_run=True)
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=running),
@@ -378,7 +386,7 @@ class TestDryRunStartOrAttach:
         )
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
@@ -416,7 +424,7 @@ class TestDryRunStartOrAttach:
         )
 
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value="2026-A"),
             patch(
@@ -445,7 +453,7 @@ class TestDryRunStartOrAttach:
     @pytest.mark.asyncio
     async def test_reports_forced_switch_without_open_project_info(self) -> None:
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value="2026-A"),
             patch(
@@ -478,7 +486,7 @@ class TestDryRunStartOrAttach:
     @pytest.mark.asyncio
     async def test_reports_running_instance_when_bridge_is_disconnected(self) -> None:
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
@@ -500,7 +508,7 @@ class TestDryRunStartOrAttach:
     @pytest.mark.asyncio
     async def test_auto_detect_preview_does_not_assume_detected_instance_is_target(self) -> None:
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value="2026-B"),
         ):
@@ -516,7 +524,7 @@ class TestDryRunStartOrAttach:
     @pytest.mark.asyncio
     async def test_reports_no_switch_when_nothing_running(self) -> None:
         with (
-            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
                 "controldesk_mcp.com_bridge.dispatch",

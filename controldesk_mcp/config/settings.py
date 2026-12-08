@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from controldesk_mcp import __version__
 from controldesk_mcp.config.toolsets import CORE, format_toolsets, parse_toolsets
@@ -116,6 +116,12 @@ class Settings(BaseSettings):
             "Empty means auto-detect the latest installed version. "
             "Set CONTROLDESK_VERSION in the client's env block or in a .env file."
         ),
+    )
+    controldesk_process_id: int | None = Field(
+        default=None,
+        gt=0,
+        le=0xFFFFFFFF,
+        description="Opt in to attach-only routing to this Windows process ID. Requires CONTROLDESK_VERSION.",
     )
     com_timeout_ms: int = Field(
         default=8_000,
@@ -224,6 +230,12 @@ class Settings(BaseSettings):
             )
             raise ValueError(msg)
         return value.upper() if value else value
+
+    @model_validator(mode="after")
+    def _fixed_process_requires_version(self) -> Settings:
+        if self.controldesk_process_id is not None and not self.controldesk_version:
+            raise ValueError("CONTROLDESK_PROCESS_ID requires CONTROLDESK_VERSION.")
+        return self
 
 
 @lru_cache(maxsize=1)

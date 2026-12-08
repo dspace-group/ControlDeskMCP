@@ -91,6 +91,15 @@ class TestSettingsFromEnvironment:
         s = Settings(mcp_transport="streamable-http")
         assert s.mcp_transport == "streamable-http"
 
+    def test_process_pin_requires_an_explicit_version(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv("CONTROLDESK_PROCESS_ID", "4128")
+        with pytest.raises(ValidationError, match="CONTROLDESK_PROCESS_ID requires CONTROLDESK_VERSION"):
+            Settings(_env_file=None, controldesk_version="")
+        settings = Settings(_env_file=None, controldesk_version="2026-B")
+        assert settings.controldesk_process_id == 4128
+
     def test_log_level_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from controldesk_mcp.config.settings import Settings
 
