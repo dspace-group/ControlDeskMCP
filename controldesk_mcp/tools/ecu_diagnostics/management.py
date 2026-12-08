@@ -29,6 +29,7 @@ All orchestration is delegated to controldesk_mcp.services.ecu_diagnostics_servi
 
 from __future__ import annotations
 
+from controldesk_mcp.models.base import DeprecationNotice
 from controldesk_mcp.models.ecu_diagnostics import (
     DiagAddOdxDirectoryInput,
     DiagAddOdxDirectoryResult,
@@ -41,7 +42,14 @@ from controldesk_mcp.models.ecu_diagnostics import (
     DiagLinkManageAction,
     DiagLinkManageInput,
     DiagLinkSetupAction,
+    DiagLinkSetupConfigureLogicalLinkResult,
     DiagLinkSetupInput,
+    DiagLinkSetupListInterfacesResult,
+    DiagLinkSetupListLogicalLinksResult,
+    DiagLinkSetupListVehiclesResult,
+    DiagLinkSetupSelectInterfaceResult,
+    DiagLinkSetupSelectLogicalLinkResult,
+    DiagLinkSetupSelectVehicleResult,
     DiagListInterfacesInput,
     DiagListInterfacesResult,
     DiagListLogicalLinksInput,
@@ -124,20 +132,67 @@ async def ecu_diagnostics_setup(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. "
-        "Deprecated for new callers: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, "
+        "Deprecated: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, "
         "controldesk_ecu_diagnostics_link_manage for links and interfaces, and the "
         "ecu_diagnostics_setup_workflow prompt for the full sequence. "
         "All actions require platform_name: 'list_vehicles'; 'select_vehicle' "
         "(vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); "
         "'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); "
         "'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; "
-        "channel_index optional). Selecting or configuring a link needs the platform disconnected. A "
-        "failed selection may still have changed state; inspect ControlDesk before retrying."
+        "channel_index optional). Successful results carry deprecation (code TOOL_DEPRECATED, "
+        "replacement_tool, replacement_action). Selecting or configuring a link needs the platform "
+        "disconnected. A failed selection may have changed state; inspect ControlDesk before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.LINK_MANAGEMENT),
 )
 async def ecu_diagnostics_link_setup(
+    params: DiagLinkSetupInput,
+) -> (
+    DiagLinkSetupListVehiclesResult
+    | DiagLinkSetupSelectVehicleResult
+    | DiagLinkSetupListLogicalLinksResult
+    | DiagLinkSetupSelectLogicalLinkResult
+    | DiagLinkSetupConfigureLogicalLinkResult
+    | DiagLinkSetupListInterfacesResult
+    | DiagLinkSetupSelectInterfaceResult
+    | ErrorEnvelope
+):
+    result = await _run_link_setup(params)
+    if isinstance(result, ErrorEnvelope):
+        return result
+    tool, action = _LINK_SETUP_REPLACEMENTS[params.action]
+    notice = DeprecationNotice(
+        replacement_tool=tool,
+        replacement_action=action,
+        message=f"controldesk_ecu_diagnostics_link_setup is deprecated; use {tool} with action='{action}'.",
+    )
+    return _LINK_SETUP_RESULTS[type(result)](**result.model_dump(), deprecation=notice)
+
+
+_VEHICLE_TOOL = "controldesk_ecu_diagnostics_vehicle_manage"
+_LINK_TOOL = "controldesk_ecu_diagnostics_link_manage"
+_LINK_SETUP_REPLACEMENTS = {
+    DiagLinkSetupAction.list_vehicles: (_VEHICLE_TOOL, DiagVehicleManageAction.list_vehicles.value),
+    DiagLinkSetupAction.select_vehicle: (_VEHICLE_TOOL, DiagVehicleManageAction.select_vehicle.value),
+    DiagLinkSetupAction.list_logical_links: (_LINK_TOOL, DiagLinkManageAction.list_links.value),
+    DiagLinkSetupAction.select_logical_link: (_LINK_TOOL, DiagLinkManageAction.select_link.value),
+    DiagLinkSetupAction.configure_logical_link: (_LINK_TOOL, DiagLinkManageAction.configure_link.value),
+    DiagLinkSetupAction.list_interfaces: (_LINK_TOOL, DiagLinkManageAction.list_interfaces.value),
+    DiagLinkSetupAction.select_interface: (_LINK_TOOL, DiagLinkManageAction.select_interface.value),
+}
+_LINK_SETUP_RESULTS = {
+    DiagListVehiclesResult: DiagLinkSetupListVehiclesResult,
+    DiagSelectVehicleResult: DiagLinkSetupSelectVehicleResult,
+    DiagListLogicalLinksResult: DiagLinkSetupListLogicalLinksResult,
+    DiagSelectLogicalLinkResult: DiagLinkSetupSelectLogicalLinkResult,
+    DiagConfigureLogicalLinkResult: DiagLinkSetupConfigureLogicalLinkResult,
+    DiagListInterfacesResult: DiagLinkSetupListInterfacesResult,
+    DiagSelectInterfaceResult: DiagLinkSetupSelectInterfaceResult,
+}
+
+
+async def _run_link_setup(
     params: DiagLinkSetupInput,
 ) -> (
     DiagListVehiclesResult

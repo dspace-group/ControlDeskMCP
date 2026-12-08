@@ -428,6 +428,14 @@ without accessing values when the variable reports a different known type, for
 example a `ValueBlock` table. The recovery hint names the matching `read_type`
 or `action`. An unreadable type falls through to the COM call.
 
+### Warning codes
+
+Warnings come with a successful result; they are not errors.
+
+| Warning code | Where | Meaning |
+|---|---|---|
+| `TOOL_DEPRECATED` | `deprecation.code` in results of `controldesk_ecu_diagnostics_link_setup` | The tool still works but will be removed; call `deprecation.replacement_tool` with `action=deprecation.replacement_action` instead |
+
 ### HRESULT Quick Reference
 
 | HRESULT | Hex | Facility | Note |

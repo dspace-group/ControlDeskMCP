@@ -188,6 +188,9 @@ What changes for you when you update from 0.1.0:
   `list_logical_links`, `select_logical_link`, or `configure_logical_link`,
   respectively; `list_interfaces` and `select_interface` keep their names.
   Use the `ecu_diagnostics_setup_workflow` prompt for the full sequence.
+  Successful results now also carry a `deprecation` object with the stable
+  code `TOOL_DEPRECATED` and the `replacement_tool` and `replacement_action`
+  for the called action. The other result fields are unchanged.
 
 ### Removed
 

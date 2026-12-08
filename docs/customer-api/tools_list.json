@@ -6248,7 +6248,7 @@
     },
     {
       "name": "controldesk_ecu_diagnostics_link_setup",
-      "description": "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. Deprecated for new callers: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, controldesk_ecu_diagnostics_link_manage for links and interfaces, and the ecu_diagnostics_setup_workflow prompt for the full sequence. All actions require platform_name: 'list_vehicles'; 'select_vehicle' (vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); 'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; channel_index optional). Selecting or configuring a link needs the platform disconnected. A failed selection may still have changed state; inspect ControlDesk before retrying.",
+      "description": "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. Deprecated: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, controldesk_ecu_diagnostics_link_manage for links and interfaces, and the ecu_diagnostics_setup_workflow prompt for the full sequence. All actions require platform_name: 'list_vehicles'; 'select_vehicle' (vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); 'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; channel_index optional). Successful results carry deprecation (code TOOL_DEPRECATED, replacement_tool, replacement_action). Selecting or configuring a link needs the platform disconnected. A failed selection may have changed state; inspect ControlDesk before retrying.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -6446,8 +6446,46 @@
       },
       "outputSchema": {
         "$defs": {
-          "DiagConfigureLogicalLinkResult": {
-            "description": "Result of configure_logical_link.",
+          "DeprecationNotice": {
+            "description": "Machine-readable notice returned by a deprecated tool until it is removed.",
+            "properties": {
+              "code": {
+                "const": "TOOL_DEPRECATED",
+                "default": "TOOL_DEPRECATED",
+                "description": "Stable warning code.",
+                "examples": [
+                  "TOOL_DEPRECATED"
+                ],
+                "type": "string"
+              },
+              "replacement_tool": {
+                "description": "Tool to call instead.",
+                "examples": [
+                  "controldesk_ecu_diagnostics_vehicle_manage"
+                ],
+                "type": "string"
+              },
+              "replacement_action": {
+                "description": "Action to use on the replacement tool.",
+                "examples": [
+                  "list_vehicles"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable migration hint.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "replacement_tool",
+              "replacement_action",
+              "message"
+            ],
+            "type": "object"
+          },
+          "DiagLinkSetupConfigureLogicalLinkResult": {
+            "description": "configure_logical_link result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6463,6 +6501,10 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
@@ -6470,12 +6512,13 @@
               "link_name",
               "protocol",
               "physical_connection",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListInterfacesResult": {
-            "description": "Result of list_interfaces.",
+          "DiagLinkSetupListInterfacesResult": {
+            "description": "list_interfaces result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6488,17 +6531,22 @@
                   "$ref": "#/$defs/VendorInfo"
                 },
                 "type": "array"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "link_name",
-              "vendors"
+              "vendors",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListLogicalLinksResult": {
-            "description": "Result of list_logical_links.",
+          "DiagLinkSetupListLogicalLinksResult": {
+            "description": "list_logical_links result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6539,17 +6587,22 @@
                 ],
                 "default": null,
                 "description": "Offset for the next page; null on the last page."
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "logical_links",
-              "count"
+              "count",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListVehiclesResult": {
-            "description": "Result of list_vehicles.",
+          "DiagLinkSetupListVehiclesResult": {
+            "description": "list_vehicles result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6590,17 +6643,22 @@
                 ],
                 "default": null,
                 "description": "Offset for the next page; null on the last page."
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "vehicles",
-              "count"
+              "count",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectInterfaceResult": {
-            "description": "Result of select_interface_channel.",
+          "DiagLinkSetupSelectInterfaceResult": {
+            "description": "select_interface result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6619,6 +6677,10 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
@@ -6627,12 +6689,13 @@
               "vendor_name",
               "interface_name",
               "channel_index",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectLogicalLinkResult": {
-            "description": "Result of select_logical_link.",
+          "DiagLinkSetupSelectLogicalLinkResult": {
+            "description": "select_logical_link result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6642,17 +6705,22 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "link_name",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectVehicleResult": {
-            "description": "Result of select_vehicle.",
+          "DiagLinkSetupSelectVehicleResult": {
+            "description": "select_vehicle result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6662,12 +6730,17 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "vehicle_name",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
@@ -6757,25 +6830,25 @@
           "result": {
             "anyOf": [
               {
-                "$ref": "#/$defs/DiagListVehiclesResult"
+                "$ref": "#/$defs/DiagLinkSetupListVehiclesResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectVehicleResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectVehicleResult"
               },
               {
-                "$ref": "#/$defs/DiagListLogicalLinksResult"
+                "$ref": "#/$defs/DiagLinkSetupListLogicalLinksResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectLogicalLinkResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectLogicalLinkResult"
               },
               {
-                "$ref": "#/$defs/DiagConfigureLogicalLinkResult"
+                "$ref": "#/$defs/DiagLinkSetupConfigureLogicalLinkResult"
               },
               {
-                "$ref": "#/$defs/DiagListInterfacesResult"
+                "$ref": "#/$defs/DiagLinkSetupListInterfacesResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectInterfaceResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectInterfaceResult"
               }
             ]
           }

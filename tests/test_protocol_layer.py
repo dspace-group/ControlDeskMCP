@@ -935,6 +935,62 @@ async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monke
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "replacement"),
+    [
+        (
+            "controldesk_ecu_diagnostics_link_setup",
+            "list_vehicles",
+            ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles"),
+        ),
+        (
+            "controldesk_ecu_diagnostics_link_setup",
+            "list_logical_links",
+            ("controldesk_ecu_diagnostics_link_manage", "list_links"),
+        ),
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", None),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", None),
+    ],
+)
+async def test_deprecated_link_setup_names_its_replacement(mode, tool, action, replacement, monkeypatch):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    collection = SimpleNamespace(
+        Count=1,
+        Item=lambda _: SimpleNamespace(ShortName="N", LongName="", Description="", DisplayName="", IsSelected=False),
+    )
+    db = SimpleNamespace(VehicleSelection=SimpleNamespace(Vehicles=collection))
+    platform = SimpleNamespace(
+        Type=27, ActiveDiagnosticsDatabase=db, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection)
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": {"action": action, "platform_name": "Diagnostic2"}})
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["count"] == 1
+    if replacement is None:
+        assert "deprecation" not in payload
+    else:
+        notice = payload["deprecation"]
+        assert notice["code"] == "TOOL_DEPRECATED"
+        assert (notice["replacement_tool"], notice["replacement_action"]) == replacement
+        assert replacement[0] in notice["message"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_instrument_assignment_reaches_untyped_com_through_mcp(mode, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock

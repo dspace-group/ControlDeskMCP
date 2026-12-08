@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import PureWindowsPath
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,6 +23,19 @@ def action_field(model: type[BaseModel], name: str, actions: str, **kwargs: Any)
     source = model.model_fields[name]
     kwargs.setdefault("default", None)
     return Field(description=f"For {actions}. {source.description}", examples=source.examples, **kwargs)
+
+
+class DeprecationNotice(BaseModel):
+    """Machine-readable notice returned by a deprecated tool until it is removed."""
+
+    code: Literal["TOOL_DEPRECATED"] = Field(
+        default="TOOL_DEPRECATED", description="Stable warning code.", examples=["TOOL_DEPRECATED"]
+    )
+    replacement_tool: str = Field(
+        description="Tool to call instead.", examples=["controldesk_ecu_diagnostics_vehicle_manage"]
+    )
+    replacement_action: str = Field(description="Action to use on the replacement tool.", examples=["list_vehicles"])
+    message: str = Field(description="Human-readable migration hint.")
 
 
 class ToolInputValidationError(ValueError):
