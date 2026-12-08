@@ -435,6 +435,7 @@ Warnings come with a successful result; they are not errors.
 | Warning code | Where | Meaning |
 |---|---|---|
 | `TOOL_DEPRECATED` | `deprecation.code` in results of `controldesk_ecu_diagnostics_link_setup` | The tool still works but will be removed; call `deprecation.replacement_tool` with `action=deprecation.replacement_action` instead |
+| `MEASUREMENT_NOT_RUNNING` | `warnings[].code` in results of `controldesk_variable_read` | A measurement signal returned no value because measurement is not running; start measurement before relying on the value |
 
 ### HRESULT Quick Reference
 

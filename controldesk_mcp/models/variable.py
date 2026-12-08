@@ -505,6 +505,10 @@ class VariableReadScalarResult(DictModelMixin, BaseModel):
     value_format: str
     unit: str
     timestamp_utc: str
+    warnings: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Machine-readable warnings about unavailable measurement values.",
+    )
 
 
 _WRITE_SUCCESS_DESCRIPTION = (
@@ -593,6 +597,10 @@ class VariableReadArrayElementResult(DictModelMixin, BaseModel):
     value: object
     unit: str
     timestamp_utc: str
+    warnings: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Machine-readable warnings about unavailable measurement values.",
+    )
 
 
 class VariableWriteArrayElementResult(DictModelMixin, BaseModel):

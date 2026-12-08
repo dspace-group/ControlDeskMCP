@@ -42,6 +42,8 @@ What changes for you when you update from 0.1.0:
 
 ### Added
 
+- Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
+  value is empty and global measurement is stopped.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
   `core` (Main version), `ecu` (ECU Interface Module), `bus` (Bus Navigator),
   `diagnostics` (ECU Diagnostics Module), or `all`. Tools outside the enabled

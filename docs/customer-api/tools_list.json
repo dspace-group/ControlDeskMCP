@@ -16730,6 +16730,16 @@
               },
               "timestamp_utc": {
                 "type": "string"
+              },
+              "warnings": {
+                "description": "Machine-readable warnings about unavailable measurement values.",
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -16833,6 +16843,16 @@
               },
               "timestamp_utc": {
                 "type": "string"
+              },
+              "warnings": {
+                "description": "Machine-readable warnings about unavailable measurement values.",
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [

@@ -1363,6 +1363,43 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_variable_read_measurement_warning_is_in_wire_result_and_output_schema(mode, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.variable import VariableReadScalarResult
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import variable_service
+
+    expected = VariableReadScalarResult(
+        variable_name="Engine_rpm",
+        variable_type="Measurement",
+        value=None,
+        value_format="Converted",
+        unit="rpm",
+        timestamp_utc="2024-01-01T00:00:00Z",
+        warnings=[
+            {
+                "code": "MEASUREMENT_NOT_RUNNING",
+                "message": "Measurement is not running; the measurement signal value is unavailable.",
+            }
+        ],
+    )
+    monkeypatch.setattr(mcp, "output_schemas", True)
+    monkeypatch.setattr(variable_service, "read_scalar_variable", AsyncMock(return_value=expected))
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "controldesk_variable_read")
+        response = await client.call_tool(
+            "controldesk_variable_read",
+            {"params": {"read_type": "scalar", "variable_name": "Engine_rpm"}},
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text) == expected.model_dump(mode="json")
+    assert "warnings" in json.dumps(tool.output_schema)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_time_limit_condition_reports_previous_settings_and_partial_writes(mode, monkeypatch):
     import json
     from types import SimpleNamespace

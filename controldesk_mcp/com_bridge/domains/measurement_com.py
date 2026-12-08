@@ -285,6 +285,11 @@ def _is_measuring(mdm: Any) -> bool:
     )
 
 
+def is_measurement_running(app: Any) -> bool:
+    """Return whether global measurement is running."""
+    return _is_measuring(_current_measurement_management(app))
+
+
 def _change_measurement_state(
     mdm: Any,
     *,
