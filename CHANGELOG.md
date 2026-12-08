@@ -94,6 +94,8 @@ What changes for you when you update from 0.1.0:
 - `COM_STATE_CHANGE_TIMEOUT_MS` for platform connect/disconnect and
   measurement and calibration start/stop.
 - Audience and priority annotations on resources.
+- `controldesk://project/active-root` reads the current project root from
+  the attached ControlDesk instance, including in read-only mode.
 - `controldesk_recorder_query` with action='get_config' reads the main
   recorder settings that `configure` writes, including the next
   automatic-naming index. `configure` now returns the replaced settings as

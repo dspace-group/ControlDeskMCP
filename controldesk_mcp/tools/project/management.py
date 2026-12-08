@@ -121,8 +121,8 @@ async def project_list_recent(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Opens a project by name from the active project root and makes it the active project. Find names"
-        " with controldesk_project_list_recent. Before calling: at least one project root is registered "
-        "(controldesk_project_root_manage)."
+        " with controldesk_project_list_recent. Check controldesk://project/active-root before opening "
+        "a project, especially if the same name exists in more than one root."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),

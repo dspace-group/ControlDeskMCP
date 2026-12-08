@@ -105,6 +105,7 @@ EXPECTED_TOOLS: frozenset[str] = frozenset(
 
 EXPECTED_RESOURCE_URIS: frozenset[str] = frozenset(
     {
+        "controldesk://project/active-root",
         "controldesk://server/connection-status",
         "controldesk://server/domains",
         "controldesk://server/info",

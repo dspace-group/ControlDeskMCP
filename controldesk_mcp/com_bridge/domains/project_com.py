@@ -122,6 +122,14 @@ def project_root_activate(app: Any, path: str) -> dict[str, Any]:
 # ── project_root_list ─────────────────────────────────────────────────────────
 
 
+def get_active_project_root_path(app: Any) -> str | None:
+    """Read the active root from ControlDesk, or None if no root is active."""
+    root = _read_com_value(lambda: app.ActiveProjectRoot, "IXaApplication", "ActiveProjectRoot")
+    if root is None:
+        return None
+    return _read_com_value(lambda: str(root.PathName), "IXaProjectRoot", "PathName")
+
+
 def project_root_list(app: Any) -> list[dict[str, Any]]:
     """Return a snapshot of all registered project roots."""
     try:

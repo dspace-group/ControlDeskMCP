@@ -292,6 +292,12 @@ class ProjectRootListResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class ActiveProjectRootResult(BaseModel):
+    """Snapshot of the active ControlDesk project root."""
+
+    active_root_path: str | None = Field(description="Active project root folder, or null if none is active.")
+
+
 class ProjectRootRemoveResult(DictModelMixin, BaseModel):
     """Successful response from project_root_remove."""
 

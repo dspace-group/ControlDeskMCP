@@ -66,6 +66,20 @@
         ],
         "priority": 0.8
       }
+    },
+    {
+      "name": "ActiveProjectRoot",
+      "title": "Active Project Root",
+      "uri": "controldesk://project/active-root",
+      "description": "Current project root folder read from the attached ControlDesk instance. Returns active_root_path (null if no root is active) or a ControlDesk error envelope if the read fails. Available in read-only mode; does not attach, open a project, or switch roots.",
+      "mimeType": "application/json",
+      "annotations": {
+        "audience": [
+          "user",
+          "assistant"
+        ],
+        "priority": 0.6
+      }
     }
   ]
 }

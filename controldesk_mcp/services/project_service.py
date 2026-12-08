@@ -15,6 +15,7 @@ from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.project import (
+    ActiveProjectRootResult,
     ExperimentActivateInput,
     ExperimentActivateResult,
     ExperimentCreateInput,
@@ -115,6 +116,17 @@ async def project_root_list() -> ProjectRootListResult | ErrorEnvelope:
         )
     except BridgeError as exc:
         _log.warning("project_root_list failed (error_code=%s)", exc.error_code)
+        return build_envelope(exc)
+
+
+async def get_active_project_root() -> ActiveProjectRootResult | ErrorEnvelope:
+    def read_active_root() -> str | None:
+        return com_bridge.domains.project_com.get_active_project_root_path(_get_app())
+
+    try:
+        return ActiveProjectRootResult(active_root_path=await com_bridge.dispatch(read_active_root))
+    except BridgeError as exc:
+        _log.warning("Active project root read failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 

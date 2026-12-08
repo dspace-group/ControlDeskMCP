@@ -13688,7 +13688,7 @@
     },
     {
       "name": "controldesk_project_open",
-      "description": "Opens a project by name from the active project root and makes it the active project. Find names with controldesk_project_list_recent. Before calling: at least one project root is registered (controldesk_project_root_manage).",
+      "description": "Opens a project by name from the active project root and makes it the active project. Find names with controldesk_project_list_recent. Check controldesk://project/active-root before opening a project, especially if the same name exists in more than one root.",
       "inputSchema": {
         "type": "object",
         "$defs": {

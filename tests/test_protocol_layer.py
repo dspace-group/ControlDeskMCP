@@ -38,6 +38,45 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_active_project_root_resource_reads_live_state_without_changing_it(mode, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.com_bridge.errors import BridgeConnectionError
+    from controldesk_mcp.server.app import mcp
+
+    app = MagicMock(ActiveProjectRoot=SimpleNamespace(PathName=r"C:\First"))
+    get_app = MagicMock(return_value=app)
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=get_app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(mcp, "read_only", True)
+    uri = "controldesk://project/active-root"
+    async with Client(mcp, mode=mode) as client:
+        assert uri in {str(resource.uri) for resource in (await client.list_resources()).resources}
+        (first,) = (await client.read_resource(uri)).contents
+        app.ActiveProjectRoot = SimpleNamespace(PathName=r"C:\Second")
+        (second,) = (await client.read_resource(uri)).contents
+        app.ActiveProjectRoot = None
+        (absent,) = (await client.read_resource(uri)).contents
+        get_app.side_effect = BridgeConnectionError("Not connected")
+        (disconnected,) = (await client.read_resource(uri)).contents
+
+    assert json.loads(first.text) == {"active_root_path": r"C:\First"}
+    assert json.loads(second.text) == {"active_root_path": r"C:\Second"}
+    assert json.loads(absent.text) == {"active_root_path": None}
+    error = json.loads(disconnected.text)
+    assert error["error_code"] == "COM_DISCONNECTED"
+    assert "active_root_path" not in error
+    assert app.mock_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_experiment_catalog_uses_group_metadata_and_visibility(mode, monkeypatch):
     from controldesk_mcp.config.toolsets import parse_toolsets
     from controldesk_mcp.server.app import mcp
