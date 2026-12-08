@@ -38,6 +38,66 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recent_projects_can_be_paged_across_roots(mode, monkeypatch):
+    from types import SimpleNamespace
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import project_service
+
+    def root(path, *names):
+        projects = [SimpleNamespace(Name=name, FullPath=rf"{path}\{name}\{name}.cdxs") for name in names]
+        return SimpleNamespace(PathName=path, Projects=SimpleNamespace(Count=len(projects), Item=projects.__getitem__))
+
+    roots = [root(r"C:\A", "Oldest", "Shared"), root(r"C:\B", "Shared", "New", "Newest")]
+    app = SimpleNamespace(ProjectRoots=SimpleNamespace(Count=len(roots), Item=roots.__getitem__))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    mtimes = {
+        "Oldest": "2000-01-01T00:00:00+00:00",
+        "Shared": "2000-01-02T00:00:00+00:00",
+        "New": "2000-01-03T00:00:00+00:00",
+        "Newest": "2000-01-04T00:00:00+00:00",
+    }
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(project_service, "_mtime_utc", lambda path: mtimes[path.split("\\")[-2]])
+    monkeypatch.setattr(project_service, "_experiments_from_disk", lambda _: ["Experiment"])
+    monkeypatch.setattr(mcp, "output_schemas", True)
+    expected = [(r"C:\B", "Newest"), (r"C:\B", "New"), (r"C:\B", "Shared"), (r"C:\A", "Shared"), (r"C:\A", "Oldest")]
+    tool_name = "controldesk_project_list_recent"
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == tool_name)
+        schema = tool.output_schema
+        assert schema is not None
+        for args, projects, next_offset in (
+            ({}, expected, None),
+            ({"limit": 2}, expected[:2], 2),
+            ({"limit": 2, "offset": 2}, expected[2:4], 4),
+            ({"limit": 2, "offset": 4}, expected[4:], None),
+            ({"limit": 2, "offset": 6}, [], None),
+        ):
+            response = await client.call_tool(tool_name, {"params": args} if args else {})
+            assert response.is_error is False
+            page = json.loads(response.content[0].text)
+            assert response.structured_content == {"result": page}
+            assert [(p["root_path"], p["name"]) for p in page["projects"]] == projects
+            assert page["count"] == len(projects)
+            assert page["total_count"] == len(expected)
+            assert page["has_more"] is (next_offset is not None)
+            assert page["next_offset"] == next_offset
+
+    result_schema = schema["properties"]["result"]
+    if "$ref" in result_schema:
+        result_schema = schema["$defs"][result_schema["$ref"].rsplit("/", 1)[-1]]
+    assert {"total_count", "has_more", "next_offset"} <= result_schema["properties"].keys()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_configured_server_version_matches_stdio_identity(mode):
     import os
     import sys

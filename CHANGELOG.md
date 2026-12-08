@@ -195,6 +195,9 @@ What changes for you when you update from 0.1.0:
 
 ### Fixed
 
+- `controldesk_project_list_recent` now returns subsequent pages across
+  project roots. `count` is the page size, `total_count` is the full count,
+  and `next_offset` is null when `has_more` is false.
 - Closing ControlDesk no longer leaves the server stuck. The connection used
   to stay `CONNECTED` with a dead COM object, so every call failed until the
   MCP server was restarted. A call that finds ControlDesk gone now marks the

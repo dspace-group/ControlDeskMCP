@@ -72,31 +72,27 @@ def _patch_svc(method: str, *, return_value):
 
 class TestProjectListRecent:
     @pytest.mark.asyncio
-    async def test_returns_projects_sorted_by_mtime(self) -> None:
+    async def test_passes_paged_result_through(self) -> None:
         mock_result = ProjectListRecentResult(
             projects=[
-                {
-                    "root_path": "C:\\Root",
-                    "name": "NewProj",
-                    "last_modified_utc": "2024-01-02T00:00:00Z",
-                },
                 {
                     "root_path": "C:\\Root",
                     "name": "OldProj",
                     "last_modified_utc": "2024-01-01T00:00:00Z",
                 },
             ],
-            count=2,
+            count=1,
+            total_count=2,
+            has_more=False,
+            next_offset=None,
             timestamp_utc=_TS,
         )
         with _patch_svc("project_list_recent", return_value=mock_result):
             from controldesk_mcp.tools.project.management import project_list_recent
 
-            result = await project_list_recent(ProjectListRecentInput(limit=10))
+            result = await project_list_recent(ProjectListRecentInput(limit=1, offset=1))
 
-        assert result["status"] == "ok"
-        assert result["total_count"] == 2
-        assert result["projects"][0]["name"] == "NewProj"
+        assert result == mock_result
 
     @pytest.mark.asyncio
     async def test_returns_error_on_service_error(self) -> None:

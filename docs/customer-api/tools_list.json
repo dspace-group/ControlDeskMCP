@@ -13187,7 +13187,7 @@
     },
     {
       "name": "controldesk_project_list_recent",
-      "description": "Lists the most recently modified projects across all project roots, newest first, like ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. limit sets how many (default 10). Needs only a running ControlDesk.",
+      "description": "Lists the most recently modified projects across all project roots, newest first, like ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. Pass next_offset as offset to fetch more projects (default limit 10). Needs only a running ControlDesk.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -13197,7 +13197,7 @@
             "properties": {
               "limit": {
                 "default": 10,
-                "description": "Maximum number of projects to return, ordered by most recently used first. Mirrors the count shown in ControlDesk's Recent section.",
+                "description": "Maximum projects per page, most recently modified first.",
                 "examples": [
                   10,
                   5,
@@ -13244,7 +13244,27 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of projects returned in this page.",
                 "type": "integer"
+              },
+              "total_count": {
+                "description": "Number of projects across all project roots.",
+                "type": "integer"
+              },
+              "has_more": {
+                "description": "Whether another page is available.",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Offset for the next page; null when there are no more projects."
               },
               "timestamp_utc": {
                 "type": "string"
@@ -13253,6 +13273,9 @@
             "required": [
               "projects",
               "count",
+              "total_count",
+              "has_more",
+              "next_offset",
               "timestamp_utc"
             ],
             "type": "object"

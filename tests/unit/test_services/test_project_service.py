@@ -289,7 +289,7 @@ class TestProjectListRecent:
         assert result["projects"][1]["name"] == "Old"
 
     @pytest.mark.asyncio
-    async def test_limit_truncates_result(self) -> None:
+    async def test_only_scans_experiments_for_the_requested_page(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
         com_result = [
@@ -303,14 +303,15 @@ class TestProjectListRecent:
                 side_effect=[app_mock, com_result],
             ),
             patch("os.path.getmtime", side_effect=OSError),
-            patch("os.scandir", return_value=[]),
+            patch("os.scandir", return_value=[]) as scan,
         ):
             from controldesk_mcp.models.project import ProjectListRecentInput
             from controldesk_mcp.services.project_service import project_list_recent
 
-            result = await project_list_recent(ProjectListRecentInput(limit=2))
+            result = await project_list_recent(ProjectListRecentInput(limit=2, offset=1))
 
-        assert result["count"] == 2
+        assert [project["name"] for project in result["projects"]] == ["P3", "P2"]
+        assert [call.args for call in scan.call_args_list] == [(r"C:\Root\P3",), (r"C:\Root\P2",)]
 
     @pytest.mark.asyncio
     async def test_experiments_discovered_from_disk(self) -> None:
