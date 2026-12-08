@@ -1400,6 +1400,45 @@ async def test_variable_read_measurement_warning_is_in_wire_result_and_output_sc
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mode, monkeypatch):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    condition = SimpleNamespace(Enabled=True, Type=0, TimeLimit=6.6)
+    recorder = SimpleNamespace(StopCondition=condition)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(mcp, "output_schemas", True)
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "controldesk_recorder_query")
+        response = await client.call_tool(
+            "controldesk_recorder_query",
+            {"params": {"action": "get_condition"}},
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text) == {
+        "enabled": True,
+        "condition_type": "TimeLimit",
+        "time_limit_seconds": 6.6,
+    }
+    assert tool.annotations.read_only_hint is True
+    assert len(tool.description) <= 900
+    assert "get_condition" in json.dumps(tool.input_schema)
+    assert "StopConditionSnapshot" in json.dumps(tool.output_schema)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_time_limit_condition_reports_previous_settings_and_partial_writes(mode, monkeypatch):
     import json
     from types import SimpleNamespace

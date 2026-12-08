@@ -42,6 +42,8 @@ What changes for you when you update from 0.1.0:
 
 ### Added
 
+- Read-only `controldesk_recorder_query` action `get_condition` returns the main
+  recorder stop condition.
 - Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
   value is empty and global measurement is stopped.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:

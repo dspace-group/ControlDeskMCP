@@ -11,6 +11,7 @@ import pytest
 
 import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.models.measurement import StopConditionSnapshot
 from controldesk_mcp.models.recorder import (
     RecorderMainAddSignalInput,
     RecorderMainConfigureInput,
@@ -370,6 +371,42 @@ class TestGetState:
             from controldesk_mcp.services.recorder_service import get_state
 
             result = await get_state(RecorderMainGetStateInput())
+
+        assert result.get("category") is not None
+
+
+class TestGetStopCondition:
+    @pytest.mark.asyncio
+    async def test_returns_snapshot_on_success(self) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        expected = {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, expected],
+        ):
+            from controldesk_mcp.services.recorder_service import get_stop_condition
+
+            result = await get_stop_condition()
+
+        assert isinstance(result, StopConditionSnapshot)
+        assert result.condition_type == "TimeLimit"
+        assert result.time_limit_seconds == 6.6
+
+    @pytest.mark.asyncio
+    async def test_returns_error_envelope_on_bridge_error(self) -> None:
+        _make_connected_bridge()
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=BridgeOperationError("get stop condition failed"),
+        ):
+            from controldesk_mcp.services.recorder_service import get_stop_condition
+
+            result = await get_stop_condition()
 
         assert result.get("category") is not None
 

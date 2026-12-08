@@ -10842,7 +10842,7 @@
       "outputSchema": {
         "$defs": {
           "StopConditionSnapshot": {
-            "description": "Main recorder stop-condition settings observed before a change.",
+            "description": "Main recorder stop-condition settings.",
             "properties": {
               "enabled": {
                 "type": "boolean"
@@ -15074,7 +15074,7 @@
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state and settings; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings that controldesk_recorder_main_manage with action='configure' writes: base_filename, automatic naming (enabled, next start index, minimum digits), write_to_file_enabled, data-pool and experiment integration, automatic signal configuration and description. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state, settings or stop condition; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns whether the stop condition is enabled, its type and time limit. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15082,7 +15082,8 @@
             "description": "Actions for recorder_query read-only tool.",
             "enum": [
               "get_state",
-              "get_config"
+              "get_config",
+              "get_condition"
             ],
             "type": "string"
           },
@@ -15093,10 +15094,11 @@
               "action": {
                 "$ref": "#/$defs/RecorderQueryAction",
                 "default": "get_state",
-                "description": "Query to perform: 'get_state' or 'get_config'.",
+                "description": "Query to perform: 'get_state', 'get_config' or 'get_condition'.",
                 "examples": [
                   "get_state",
-                  "get_config"
+                  "get_config",
+                  "get_condition"
                 ]
               }
             },
@@ -15209,6 +15211,26 @@
               "timestamp_utc"
             ],
             "type": "object"
+          },
+          "StopConditionSnapshot": {
+            "description": "Main recorder stop-condition settings.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "condition_type": {
+                "type": "string"
+              },
+              "time_limit_seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "condition_type",
+              "time_limit_seconds"
+            ],
+            "type": "object"
           }
         },
         "properties": {
@@ -15219,6 +15241,9 @@
               },
               {
                 "$ref": "#/$defs/RecorderMainGetConfigResult"
+              },
+              {
+                "$ref": "#/$defs/StopConditionSnapshot"
               }
             ]
           }

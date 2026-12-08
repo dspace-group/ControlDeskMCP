@@ -673,6 +673,19 @@ def _read_stop_condition(stop_condition: Any) -> dict[str, Any]:
     }
 
 
+def get_stop_condition(app: Any) -> dict[str, Any]:
+    """Read the main recorder stop-condition settings without changing them."""
+    try:
+        main_recorder = app.MeasurementDataManagement.MainRecorder
+        if main_recorder is None:
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+        return _read_stop_condition(main_recorder.StopCondition)
+    except BridgeError:
+        raise
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaStopCondition", method="") from exc
+
+
 def configure_time_limit_condition(
     app: Any,
     enabled: bool,
