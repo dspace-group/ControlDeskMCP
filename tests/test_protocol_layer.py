@@ -499,6 +499,59 @@ async def test_validation_error_identifies_list_element_without_its_value(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misplaced_params_hint_uses_the_tools_own_shape(mode):
+    from enum import Enum
+    from typing import Literal
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Verb(str, Enum):
+        start = "start"
+        stop = "stop"
+
+    class EnumInput(ToolInput):
+        action: Verb
+
+    class LiteralInput(ToolInput):
+        action: Literal["rename", "remove"]
+
+    class PlainInput(ToolInput):
+        name: str
+
+    server = MCPServer(name="params-hint-contract")
+
+    @server.tool(name="enum_action")
+    async def enum_action(params: EnumInput) -> str:
+        return "ok"
+
+    @server.tool(name="literal_action")
+    async def literal_action(params: LiteralInput) -> str:
+        return "ok"
+
+    @server.tool(name="no_action")
+    async def no_action(params: PlainInput) -> str:
+        return "ok"
+
+    calls = [
+        ("enum_action", {"action": "stop"}),
+        ("literal_action", {"action": "remove"}),
+        ("no_action", {"name": "x"}),
+    ]
+    async with Client(server, mode=mode) as client:
+        hints = {}
+        for tool, flat in calls:
+            result = await client.call_tool(tool, flat)
+            assert result.is_error
+            hints[tool] = json.loads(result.content[0].text)["recovery_hint"]
+
+    assert '{"params": {"action": "start"}}' in hints["enum_action"]
+    assert '{"params": {"action": "rename"}}' in hints["literal_action"]
+    assert '{"params": {...}}' in hints["no_action"]
+    assert all("get_state" not in hint for hint in hints.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_path_validation_preserves_safe_expected_constraint(mode, monkeypatch):
 
     from controldesk_mcp.services import recorder_service

@@ -226,6 +226,10 @@ What changes for you when you update from 0.1.0:
   the connected release in the `2026-B` form that the `controldesk_version`
   input and error messages use. The existing `controldesk_version` result
   field still holds the build number ControlDesk reports, such as `26.2`.
+- When arguments are sent outside the `params` object, the `INVALID_ARGUMENT`
+  recovery hint now shows an example with the called tool's own first action,
+  or `{"params": {...}}` for tools without an `action`, instead of always
+  `action: "get_state"`.
 - Closing ControlDesk no longer leaves the server stuck. The connection used
   to stay `CONNECTED` with a dead COM object, so every call failed until the
   MCP server was restarted. A call that finds ControlDesk gone now marks the

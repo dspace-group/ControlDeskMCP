@@ -38,7 +38,7 @@ from controldesk_mcp.server.observability import record_tool_error
 _PARAMS = "params"
 _PARAMS_HINT = (
     'This tool takes its arguments inside a "params" object (a JSON object, not a string), for example '
-    '{"params": {"action": "get_state"}}. Correct the named parameters using the tool\'s input schema.'
+    "{example}. Correct the named parameters using the tool's input schema."
 )
 _PARAMS_SHAPE_ERRORS = frozenset({"missing", "model_type", "model_attributes_type", "dict_type"})
 
@@ -137,6 +137,23 @@ def _validation_location(location: tuple[str | int, ...], error_type: str, schem
     return ".".join(parts) or "<arguments>"
 
 
+def _params_example(schema: dict[str, Any]) -> str:
+    """Return a ``{"params": ...}`` example that uses the tool's own first action, if it has one."""
+    definitions = schema.get("$defs", {})
+    params = (schema.get("properties") or {}).get(_PARAMS)
+    for variant in _schema_variants([params] if isinstance(params, dict) else [], definitions):
+        action = (variant.get("properties") or {}).get("action")
+        if not isinstance(action, dict):
+            continue
+        for option in _schema_variants([action], definitions):
+            values = option.get("enum")
+            if isinstance(values, list) and values and isinstance(values[0], str):
+                return json.dumps({_PARAMS: {"action": values[0]}})
+            if isinstance(option.get("const"), str):
+                return json.dumps({_PARAMS: {"action": option["const"]}})
+    return '{"params": {...}}'
+
+
 def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -> ErrorEnvelope:
     details = []
     params_only = set(schema.get("properties") or {}) == {_PARAMS}
@@ -164,7 +181,9 @@ def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -
         message="Tool input validation failed.",
         detail="; ".join(details),
         retryable=False,
-        recovery_hint=_PARAMS_HINT if params_misplaced else _CORRECT_PARAMETERS_HINT,
+        recovery_hint=(
+            _PARAMS_HINT.format(example=_params_example(schema)) if params_misplaced else _CORRECT_PARAMETERS_HINT
+        ),
     )
 
 
