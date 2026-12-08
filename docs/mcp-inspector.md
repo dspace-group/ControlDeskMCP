@@ -193,6 +193,11 @@ the Resources tab to verify that resource value independently.
 4. Add unit tests in `tests/unit/test_prompts/test_<domain>_prompts.py`. `test_prompt_contract.py` renders every prompt and checks its tool calls against the tool schemas.
 5. Regenerate the customer API docs (`python scripts/generate_customer_api_docs.py`) and update the table above.
 
+Keep long workflow bodies in the versioned
+[prompt templates directory](../controldesk_mcp/prompts/templates/v1).
+The prompt function supplies the template values and retains its MCP argument
+definitions. Include any new template version in the executable build.
+
 ---
 
 ### Notifications Pane

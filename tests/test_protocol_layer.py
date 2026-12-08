@@ -38,6 +38,27 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_workflow_template_renders_arguments_as_literal_text(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        default = await client.get_prompt("manage_project_workflow")
+        result = await client.get_prompt(
+            "manage_project_workflow",
+            {"project_path": r"C:\Projects\$Team\Example.cdxs", "project_name": "Example"},
+        )
+
+    (default_message,) = default.messages
+    (message,) = result.messages
+    assert default_message.role == message.role == "user"
+    assert "(create new)" in default_message.content.text
+    assert "`controldesk_project_manage` with action='create'" in default_message.content.text
+    assert r"C:\Projects\$Team\Example.cdxs" in message.content.text
+    assert "`controldesk_project_open` with name set to the project's name" in message.content.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_recent_projects_can_be_paged_across_roots(mode, monkeypatch):
     from types import SimpleNamespace
 
