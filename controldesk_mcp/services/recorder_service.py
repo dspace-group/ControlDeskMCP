@@ -12,7 +12,7 @@ from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
-from controldesk_mcp.models.measurement import StopConditionSnapshot
+from controldesk_mcp.models.measurement import RecorderConditionSnapshot
 from controldesk_mcp.models.recorder import (
     RecorderMainAddSignalInput,
     RecorderMainAddSignalResult,
@@ -247,13 +247,13 @@ async def get_config() -> RecorderMainGetConfigResult | ErrorEnvelope:
         return build_envelope(exc)
 
 
-async def get_stop_condition() -> StopConditionSnapshot | ErrorEnvelope:
-    """Return the main recorder stop-condition settings."""
+async def get_stop_condition() -> RecorderConditionSnapshot | ErrorEnvelope:
+    """Return the main recorder start and stop conditions."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         result = await com_bridge.dispatch(com_bridge.domains.measurement_com.get_stop_condition, app)
-        return StopConditionSnapshot(**result)
+        return RecorderConditionSnapshot(**result)
     except BridgeError as exc:
         return build_envelope(exc)
 

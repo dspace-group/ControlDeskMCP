@@ -15074,7 +15074,7 @@
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state, settings or stop condition; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns whether the stop condition is enabled, its type and time limit. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state, settings or start/stop conditions; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled state, trigger rule, delay and recording cycles. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15115,6 +15115,30 @@
       },
       "outputSchema": {
         "$defs": {
+          "RecorderConditionSnapshot": {
+            "description": "Main recorder stop-condition settings and start-condition snapshot.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "condition_type": {
+                "type": "string"
+              },
+              "time_limit_seconds": {
+                "type": "number"
+              },
+              "start_condition": {
+                "$ref": "#/$defs/StartConditionSnapshot"
+              }
+            },
+            "required": [
+              "enabled",
+              "condition_type",
+              "time_limit_seconds",
+              "start_condition"
+            ],
+            "type": "object"
+          },
           "RecorderMainGetConfigResult": {
             "additionalProperties": true,
             "properties": {
@@ -15212,23 +15236,34 @@
             ],
             "type": "object"
           },
-          "StopConditionSnapshot": {
-            "description": "Main recorder stop-condition settings.",
+          "StartConditionSnapshot": {
+            "description": "Main recorder start-condition settings.",
             "properties": {
               "enabled": {
                 "type": "boolean"
               },
-              "condition_type": {
-                "type": "string"
+              "trigger_rule_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
-              "time_limit_seconds": {
+              "trigger_delay_seconds": {
                 "type": "number"
+              },
+              "recording_cycles": {
+                "type": "integer"
               }
             },
             "required": [
               "enabled",
-              "condition_type",
-              "time_limit_seconds"
+              "trigger_delay_seconds",
+              "recording_cycles"
             ],
             "type": "object"
           }
@@ -15243,7 +15278,7 @@
                 "$ref": "#/$defs/RecorderMainGetConfigResult"
               },
               {
-                "$ref": "#/$defs/StopConditionSnapshot"
+                "$ref": "#/$defs/RecorderConditionSnapshot"
               }
             ]
           }

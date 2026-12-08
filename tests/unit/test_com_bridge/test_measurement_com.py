@@ -665,11 +665,61 @@ def test_get_stop_condition_reads_existing_settings_without_writing() -> None:
     condition = _RecordingStopCondition()
     object.__setattr__(condition, "Enabled", True)
     object.__setattr__(condition, "TimeLimit", 6.6)
+    start_condition = SimpleNamespace(
+        Enabled=True,
+        RecordingCycles=3,
+        TriggerDelay=0.25,
+        Trigger=SimpleNamespace(Name="StartRule"),
+    )
+    app = _stop_condition_app(condition)
+    app.MeasurementDataManagement.MainRecorder.StartCondition = start_condition
 
-    result = get_stop_condition(_stop_condition_app(condition))
+    result = get_stop_condition(app)
 
-    assert result == {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+    assert result == {
+        "enabled": True,
+        "condition_type": "TimeLimit",
+        "time_limit_seconds": 6.6,
+        "start_condition": {
+            "enabled": True,
+            "trigger_rule_name": "StartRule",
+            "trigger_delay_seconds": 0.25,
+            "recording_cycles": 3,
+        },
+    }
     assert condition.writes == []
+    assert start_condition.__dict__ == {
+        "Enabled": True,
+        "RecordingCycles": 3,
+        "TriggerDelay": 0.25,
+        "Trigger": start_condition.Trigger,
+    }
+
+
+def test_get_stop_condition_reports_start_property_com_failure() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Could not read trigger delay"))
+
+    class StartCondition:
+        Enabled = False
+        RecordingCycles = 1
+        Trigger = None
+
+        def __getattr__(self, name: str) -> object:
+            if name == "TriggerDelay":
+                raise error
+            raise AttributeError(name)
+
+    app = _stop_condition_app(_RecordingStopCondition())
+    app.MeasurementDataManagement.MainRecorder.StartCondition = StartCondition()
+
+    with pytest.raises(BridgeError) as caught:
+        get_stop_condition(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaStartCondition"
+    assert caught.value.com_method == "TriggerDelay"
+    assert "Could not read trigger delay" in str(caught.value)
 
 
 def test_get_stop_condition_reports_when_main_recorder_is_unavailable() -> None:

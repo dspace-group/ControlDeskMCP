@@ -673,17 +673,50 @@ def _read_stop_condition(stop_condition: Any) -> dict[str, Any]:
     }
 
 
+def _read_start_condition(start_condition: Any) -> dict[str, Any]:
+    def read_property(property_name: str) -> Any:
+        try:
+            return getattr(start_condition, property_name)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaStartCondition", method=property_name) from exc
+
+    trigger = read_property("Trigger")
+    if trigger is None:
+        trigger_rule_name = None
+    else:
+        try:
+            trigger_rule_name = str(trigger.Name)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaTriggerRule", method="Name") from exc
+
+    return {
+        "enabled": bool(read_property("Enabled")),
+        "trigger_rule_name": trigger_rule_name,
+        "trigger_delay_seconds": float(read_property("TriggerDelay")),
+        "recording_cycles": int(read_property("RecordingCycles")),
+    }
+
+
 def get_stop_condition(app: Any) -> dict[str, Any]:
-    """Read the main recorder stop-condition settings without changing them."""
+    """Read the main recorder start and stop conditions without changing them."""
     try:
         main_recorder = app.MeasurementDataManagement.MainRecorder
         if main_recorder is None:
             raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
-        return _read_stop_condition(main_recorder.StopCondition)
+        stop_snapshot = _read_stop_condition(main_recorder.StopCondition)
     except BridgeError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaStopCondition", method="") from exc
+
+    try:
+        start_snapshot = _read_start_condition(main_recorder.StartCondition)
+    except BridgeError:
+        raise
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMainRecorder", method="StartCondition") from exc
+
+    return {**stop_snapshot, "start_condition": start_snapshot}
 
 
 def configure_time_limit_condition(

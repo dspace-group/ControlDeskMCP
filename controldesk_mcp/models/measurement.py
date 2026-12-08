@@ -591,12 +591,30 @@ class TriggerRuleRemoveResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class StartConditionSnapshot(BaseModel):
+    """Main recorder start-condition settings."""
+
+    enabled: bool
+    trigger_rule_name: Optional[str] = None
+    trigger_delay_seconds: float
+    recording_cycles: int
+
+
 class StopConditionSnapshot(BaseModel):
     """Main recorder stop-condition settings."""
 
     enabled: bool
     condition_type: str
     time_limit_seconds: float
+
+
+class RecorderConditionSnapshot(BaseModel):
+    """Main recorder stop-condition settings and start-condition snapshot."""
+
+    enabled: bool
+    condition_type: str
+    time_limit_seconds: float
+    start_condition: StartConditionSnapshot
 
 
 class TriggerConditionTimeLimitResult(DictModelMixin, BaseModel):

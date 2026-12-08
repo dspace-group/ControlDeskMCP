@@ -162,7 +162,11 @@ class TestConfigureMeasurementTriggers:
     def test_includes_trigger_based_condition(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers
 
-        assert "condition_trigger_based" in _text(configure_measurement_triggers())
+        text = _text(configure_measurement_triggers())
+        assert "condition_trigger_based" in text
+        assert "get_condition" in text
+        assert "start_condition.trigger_rule_name" in text
+        assert "recording_cycles" in text
 
     def test_signal_path_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers

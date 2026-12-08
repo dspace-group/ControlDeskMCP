@@ -1408,7 +1408,8 @@ async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mo
     from controldesk_mcp.server.app import mcp
 
     condition = SimpleNamespace(Enabled=True, Type=0, TimeLimit=6.6)
-    recorder = SimpleNamespace(StopCondition=condition)
+    start_condition = SimpleNamespace(Enabled=False, RecordingCycles=1, TriggerDelay=0.0, Trigger=None)
+    recorder = SimpleNamespace(StopCondition=condition, StartCondition=start_condition)
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
     monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
 
@@ -1430,11 +1431,18 @@ async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mo
         "enabled": True,
         "condition_type": "TimeLimit",
         "time_limit_seconds": 6.6,
+        "start_condition": {
+            "enabled": False,
+            "trigger_rule_name": None,
+            "trigger_delay_seconds": 0.0,
+            "recording_cycles": 1,
+        },
     }
     assert tool.annotations.read_only_hint is True
     assert len(tool.description) <= 900
     assert "get_condition" in json.dumps(tool.input_schema)
-    assert "StopConditionSnapshot" in json.dumps(tool.output_schema)
+    assert "RecorderConditionSnapshot" in json.dumps(tool.output_schema)
+    assert "StartConditionSnapshot" in json.dumps(tool.output_schema)
 
 
 @pytest.mark.asyncio

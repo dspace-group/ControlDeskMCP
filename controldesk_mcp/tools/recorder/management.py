@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
-from controldesk_mcp.models.measurement import StopConditionSnapshot
+from controldesk_mcp.models.measurement import RecorderConditionSnapshot
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
@@ -184,18 +184,19 @@ async def recorder_main_manage(
     name="controldesk_recorder_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Reads the main recorder state, settings or stop condition; changes nothing. 'get_state' returns "
+        "Reads the main recorder state, settings or start/stop conditions; changes nothing. 'get_state' returns "
         "Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured "
         "output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage "
-        "with action='configure'. 'get_condition' returns whether the stop condition is enabled, its type "
-        "and time limit. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop."
+        "with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled "
+        "state, trigger rule, delay and recording cycles. To start or stop, use "
+        "controldesk_recorder_main_start or controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_query(
     params: RecorderQueryInput,
-) -> RecorderMainGetStateResult | RecorderMainGetConfigResult | StopConditionSnapshot | ErrorEnvelope:
+) -> RecorderMainGetStateResult | RecorderMainGetConfigResult | RecorderConditionSnapshot | ErrorEnvelope:
     if params.action == RecorderQueryAction.get_config:
         return await recorder_service.get_config()
     if params.action == RecorderQueryAction.get_condition:
