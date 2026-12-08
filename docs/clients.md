@@ -143,7 +143,10 @@ retrying a stop or disconnect.
   `null` if those states could not be verified.
 - Platform connect/disconnect report explicit no-ops for already-matching
   states. Disconnect is refused while the platform's calibration or
-  measurement is active or unknown.
+  measurement is active or unknown. Do not retry automatically: the same
+  name may resolve to a different platform if the active experiment changes.
+  After an unconfirmed result, verify the target and its connection state
+  before issuing another call.
 - Variable writes require verified writability; initialization-only writes
   also require a confirmed stopped real-time application. They are refused
   when the named platform has sub-platforms because the owning application

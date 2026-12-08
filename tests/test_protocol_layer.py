@@ -38,6 +38,51 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("operation", "initial", "final"), [("connect", 1, 0), ("disconnect", 0, 1)])
+async def test_platform_repeat_is_no_op_after_an_unconfirmed_change_on_same_target(
+    mode, operation, initial, final, monkeypatch
+):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    platform = MagicMock(ConnectionState=initial, CalibrationState=0, MeasurementState=0)
+    change = getattr(platform, operation.capitalize())
+
+    def lose_response():
+        platform.ConnectionState = final
+        raise RuntimeError("Response lost after the operation took effect")
+
+    change.side_effect = lose_response
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    name = f"controldesk_platform_{operation}"
+    args = {"params": {"platform_name": "Platform"}}
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == name)
+        first = await client.call_tool(name, args)
+        repeated = await client.call_tool(name, args)
+
+    assert first.is_error
+    error = json.loads(first.content[0].text)
+    assert error["error_code"] == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+    assert error["retryable"] is False
+    assert not repeated.is_error
+    assert json.loads(repeated.content[0].text)[f"already_{operation}ed"] is True
+    change.assert_called_once()
+    assert tool.annotations.idempotent_hint is False
+    assert "if the active experiment changes" in tool.description
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_active_project_root_resource_reads_live_state_without_changing_it(mode, monkeypatch):
     from types import SimpleNamespace
     from unittest.mock import MagicMock
