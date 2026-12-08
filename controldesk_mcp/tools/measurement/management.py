@@ -502,7 +502,7 @@ async def trigger_manage(
         "recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires "
         "recording_index, bookmark_index). Get recording_index from 'list_recordings'."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.DATA_EXPORT),
 )
 async def recording_manage(

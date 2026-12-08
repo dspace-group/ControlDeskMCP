@@ -88,7 +88,7 @@ from controldesk_mcp.services import ecu_diagnostics_service
         "database_file_count is the observed total. If an import fails after starting, inspect the "
         "database before retrying. Next: controldesk_ecu_diagnostics_link_setup."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
 )
 async def ecu_diagnostics_setup(
@@ -264,7 +264,7 @@ async def ecu_diagnostics_link_setup(
         "(requires platform_name). DIAG_ODX_FILE_OUTCOME_UNKNOWN means the database may have changed; "
         "inspect it before retrying."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
 )
 async def ecu_diagnostics_db_manage(

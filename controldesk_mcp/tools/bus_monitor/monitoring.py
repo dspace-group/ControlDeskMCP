@@ -325,7 +325,7 @@ async def bus_monitor_save(
         "buffer shows. log_file_section=0 for single-session files; higher values select later sessions. "
         "To save a buffer, use controldesk_bus_monitor_save."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.BUS_MONITOR, ToolGroup.MONITOR_MANAGEMENT),
 )
 async def bus_monitor_load_data(

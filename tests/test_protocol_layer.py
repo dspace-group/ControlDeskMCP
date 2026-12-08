@@ -1368,6 +1368,40 @@ async def test_recorder_start_refusal_is_a_definite_error(mode, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_file_ingestion_tools_advertise_open_world(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    file_ingestion_tools = {
+        "controldesk_bus_monitor_load_data",
+        "controldesk_bus_replay_manage",
+        "controldesk_ecu_diagnostics_db_manage",
+        "controldesk_ecu_diagnostics_setup",
+        "controldesk_layout_io_manage",
+        "controldesk_measurement_recording_manage",
+        "controldesk_platform_manage",
+        "controldesk_project_backup_manage",
+        "controldesk_project_experiment_io_manage",
+        "controldesk_recorder_config_manage",
+    }
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("all"))
+    monkeypatch.setattr(mcp, "read_only", False)
+    async with Client(mcp, mode=mode) as client:
+        annotations = {tool.name: tool.annotations for tool in (await client.list_tools()).tools}
+
+    assert file_ingestion_tools <= annotations.keys()
+    for name in file_ingestion_tools:
+        assert annotations[name].open_world_hint is True, name
+        assert annotations[name].read_only_hint is False, name
+    assert annotations["controldesk_measurement_query"].open_world_hint is False
+
+    monkeypatch.setattr(mcp, "read_only", True)
+    async with Client(mcp, mode=mode) as client:
+        assert file_ingestion_tools.isdisjoint(tool.name for tool in (await client.list_tools()).tools)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_bus_logger_query_reports_write_settings(mode, monkeypatch):
     from types import SimpleNamespace
 

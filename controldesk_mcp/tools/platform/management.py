@@ -160,7 +160,7 @@ async def platform_disconnect(
         "file_path). Not idempotent: 'add' again can create a duplicate, so check action='list' of "
         "controldesk_platform_query first."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
 )
 async def platform_manage(

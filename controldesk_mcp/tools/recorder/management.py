@@ -271,7 +271,7 @@ async def recorder_signal_manage(
         " signal list with the one in the file (requires full_path). Both need the recorder stopped. To "
         "set output options, use controldesk_recorder_main_manage with action='configure'."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_config_manage(

@@ -282,7 +282,7 @@ async def project_manage(
         "autosaving the current project (requires backup_path; project_name optional; overwrite must be "
         "false). Save the current project first with controldesk_project_manage if needed."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
     lazy_loading=True,
 )
@@ -402,7 +402,7 @@ async def experiment_manage(
         "import_path; new_experiment_name optional); 'rename' (requires new_name); 'save_as' — save a "
         "copy under a new name (requires new_name)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
     lazy_loading=True,
 )
