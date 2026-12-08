@@ -161,7 +161,7 @@ change the target between checks. Some lifecycle paths were checked live on
 ### Narrowing the tool list further
 
 The server lists the tools of the enabled [toolsets](#toolsets): 48 with
-`core`, 79 with `all`. Large tool lists use client context and can reduce
+`core`, 80 with `all`. Large tool lists use client context and can reduce
 tool-selection accuracy, so enable only the toolsets you have licensed and
 need; the client's tool picker can narrow the list further.
 

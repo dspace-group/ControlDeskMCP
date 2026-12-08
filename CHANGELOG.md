@@ -49,6 +49,7 @@ What changes for you when you update from 0.1.0:
 - `controldesk_ecu_diagnostics_link_query` reads a named Diagnostic2 link's
   configured protocol and physical connection type without selecting or
   updating the link. It returns raw ControlDesk codes for unrecognized values.
+  The ECU diagnostics setup prompt uses it to verify `configure_link`.
 
 - Read-only `controldesk_recorder_query` action `get_condition` returns the main
   recorder stop condition and, under `start_condition`, its enabled state,
