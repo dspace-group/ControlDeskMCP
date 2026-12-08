@@ -20,25 +20,25 @@ Set up an ECU Diagnostics session in ControlDesk.
    → this also sets DisplayStatusInformation=False to suppress UI dialogs.
 
 3. List available vehicles:
-   `controldesk_ecu_diagnostics_link_setup` with `action='list_vehicles', platform_name='${platform_name}'`
+   `controldesk_ecu_diagnostics_vehicle_manage` with `action='list_vehicles', platform_name='${platform_name}'`
    → pick a vehicle short_name from the response.
 
 4. Select the vehicle:
-   `controldesk_ecu_diagnostics_link_setup` with `action='select_vehicle', platform_name='${platform_name}', vehicle_name='${vehicle_arg}'`
+   `controldesk_ecu_diagnostics_vehicle_manage` with `action='select_vehicle', platform_name='${platform_name}', vehicle_name='${vehicle_arg}'`
 
 5. List logical links:
-   `controldesk_ecu_diagnostics_link_setup` with `action='list_logical_links', platform_name='${platform_name}'`
+   `controldesk_ecu_diagnostics_link_manage` with `action='list_links', platform_name='${platform_name}'`
    → pick a link short_name from the response.
 
 6. Configure the logical link (protocol + physical connection):
-   `controldesk_ecu_diagnostics_link_setup` with `action='configure_logical_link', platform_name='${platform_name}', link_name='${link_arg}', protocol='${protocol}', physical_connection='${physical_connection}'`
+   `controldesk_ecu_diagnostics_link_manage` with `action='configure_link', platform_name='${platform_name}', link_name='${link_arg}', protocol='${protocol}', physical_connection='${physical_connection}'`
 
 7. List available interfaces for the link:
-   `controldesk_ecu_diagnostics_link_setup` with `action='list_interfaces', platform_name='${platform_name}', link_name='${link_arg}'`
+   `controldesk_ecu_diagnostics_link_manage` with `action='list_interfaces', platform_name='${platform_name}', link_name='${link_arg}'`
    → pick vendor_name and interface_name from the response.
 
 8. Select the interface channel:
-   `controldesk_ecu_diagnostics_link_setup` with `action='select_interface', platform_name='${platform_name}', link_name='${link_arg}', vendor_name='${vendor_name}', interface_name='${interface_name}', channel_index=${channel_index}`
+   `controldesk_ecu_diagnostics_link_manage` with `action='select_interface', platform_name='${platform_name}', link_name='${link_arg}', vendor_name='${vendor_name}', interface_name='${interface_name}', channel_index=${channel_index}`
 
 9. Connect the platform:
    `controldesk_platform_connect` with `platform_name='${platform_name}'`

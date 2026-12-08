@@ -657,6 +657,31 @@ async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkey
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_diagnostics_prompts_guide_clients_to_preferred_tools(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core,diagnostics"))
+    legacy_name = "controldesk_ecu_diagnostics_link_setup"
+    vehicle_name = "controldesk_ecu_diagnostics_vehicle_manage"
+    link_name = "controldesk_ecu_diagnostics_link_manage"
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        (setup,) = (await client.get_prompt("ecu_diagnostics_setup_workflow")).messages
+        (link,) = (await client.get_prompt("ecu_diagnostics_link_configuration")).messages
+
+    assert {legacy_name, vehicle_name, link_name} <= tools.keys()
+    description = tools[legacy_name].description
+    assert "one vehicle, logical-link or interface action per call" in description
+    assert vehicle_name in description and link_name in description
+    assert legacy_name not in setup.content.text and legacy_name not in link.content.text
+    assert f"`{vehicle_name}` with `action='select_vehicle'" in setup.content.text
+    assert f"`{link_name}` with `action='configure_link'" in setup.content.text
+    assert f"`{link_name}` with `action='select_link'" in link.content.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
     ("tool", "action"),
     [

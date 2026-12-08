@@ -147,7 +147,7 @@ def _get_logical_link_selection(plat: Any, platform_name: str) -> Any:
             f"Could not access LogicalLinkSelection on platform '{platform_name}'. "
             "Ensure a vehicle has been selected before accessing logical links.",
             error_code="BRIDGE_DIAG_NO_DATABASE",
-            recovery_hint="Select a vehicle first using controldesk_ecu_diagnostics_link_setup with "
+            recovery_hint="Select a vehicle first using controldesk_ecu_diagnostics_vehicle_manage with "
             "action='select_vehicle'.",
         ) from exc
 
@@ -501,7 +501,7 @@ def select_vehicle(app: Any, platform_name: str, vehicle_name: str) -> dict[str,
             f"Vehicle '{vehicle_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_VEHICLE_NOT_FOUND",
             recovery_hint=(
-                "Call controldesk_ecu_diagnostics_link_setup with action='list_vehicles' to see available "
+                "Call controldesk_ecu_diagnostics_vehicle_manage with action='list_vehicles' to see available "
                 "vehicle short names."
             ),
         ) from exc
@@ -602,7 +602,7 @@ def select_logical_link(app: Any, platform_name: str, link_name: str) -> dict[st
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
             recovery_hint=(
-                "Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' to see "
+                "Call controldesk_ecu_diagnostics_link_manage with action='list_links' to see "
                 "available logical link short names."
             ),
         ) from exc
@@ -682,7 +682,7 @@ def configure_logical_link(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
             recovery_hint=(
-                "Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' to "
+                "Call controldesk_ecu_diagnostics_link_manage with action='list_links' to "
                 "see available logical link short names."
             ),
         ) from exc
@@ -741,7 +741,7 @@ def list_interfaces(app: Any, platform_name: str, link_name: str) -> dict[str, A
         raise BridgePreconditionError(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
-            recovery_hint=("Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' first."),
+            recovery_hint="Call controldesk_ecu_diagnostics_link_manage with action='list_links' first.",
         ) from exc
 
     try:
@@ -813,7 +813,7 @@ def select_interface_channel(
         raise BridgePreconditionError(
             f"Logical link '{link_name}' not found on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_LINK_NOT_FOUND",
-            recovery_hint=("Call controldesk_ecu_diagnostics_link_setup with action='list_logical_links' first."),
+            recovery_hint="Call controldesk_ecu_diagnostics_link_manage with action='list_links' first.",
         ) from exc
 
     try:
@@ -824,7 +824,7 @@ def select_interface_channel(
             f"Vendor '{vendor_name}' not found for link '{link_name}' on platform '{platform_name}'.",
             error_code="BRIDGE_DIAG_INTERFACE_NOT_FOUND",
             recovery_hint=(
-                "Call controldesk_ecu_diagnostics_link_setup with action='list_interfaces' to see available "
+                "Call controldesk_ecu_diagnostics_link_manage with action='list_interfaces' to see available "
                 "vendors and interfaces."
             ),
         ) from exc
@@ -836,7 +836,7 @@ def select_interface_channel(
             f"Interface '{interface_name}' not found for vendor '{vendor_name}' on link '{link_name}'.",
             error_code="BRIDGE_DIAG_INTERFACE_NOT_FOUND",
             recovery_hint=(
-                "Call controldesk_ecu_diagnostics_link_setup with action='list_interfaces' to see "
+                "Call controldesk_ecu_diagnostics_link_manage with action='list_interfaces' to see "
                 "available interfaces for this vendor."
             ),
         ) from exc

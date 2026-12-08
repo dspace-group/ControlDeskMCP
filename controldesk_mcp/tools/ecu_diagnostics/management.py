@@ -86,7 +86,7 @@ from controldesk_mcp.services import ecu_diagnostics_service
         "exist (requires platform_name). To suppress blocking dialogs it sets "
         "DisplayStatusInformation=False for the import and restores it. files_added is null; "
         "database_file_count is the observed total. If an import fails after starting, inspect the "
-        "database before retrying. Next: controldesk_ecu_diagnostics_link_setup."
+        "database before retrying. Next: controldesk_ecu_diagnostics_vehicle_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.ECU_DIAGNOSTICS, ToolGroup.DATABASE_MANAGEMENT),
@@ -123,10 +123,11 @@ async def ecu_diagnostics_setup(
     name="controldesk_ecu_diagnostics_link_setup",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Runs the whole diagnostics setup after the ODX database is loaded: vehicle, logical link, "
-        "protocol and interface, in one tool. For only the vehicle or only the link, "
-        "controldesk_ecu_diagnostics_vehicle_manage and controldesk_ecu_diagnostics_link_manage do the "
-        "same with fewer actions. All actions require platform_name: 'list_vehicles'; 'select_vehicle' "
+        "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. "
+        "Deprecated for new callers: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, "
+        "controldesk_ecu_diagnostics_link_manage for links and interfaces, and the "
+        "ecu_diagnostics_setup_workflow prompt for the full sequence. "
+        "All actions require platform_name: 'list_vehicles'; 'select_vehicle' "
         "(vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); "
         "'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); "
         "'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; "

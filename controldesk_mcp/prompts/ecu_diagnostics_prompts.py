@@ -8,10 +8,8 @@ Prompts registered:
 ECU Diagnostics tools used across these prompts:
     Platform:     controldesk_platform_manage, controldesk_platform_connect
     DB setup:     controldesk_ecu_diagnostics_setup
-    Link setup:   controldesk_ecu_diagnostics_link_setup
-    Add-ons:      controldesk_ecu_diagnostics_db_manage,
-                  controldesk_ecu_diagnostics_vehicle_manage,
-                  controldesk_ecu_diagnostics_link_manage
+    Vehicle:      controldesk_ecu_diagnostics_vehicle_manage
+    Logical link: controldesk_ecu_diagnostics_link_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -103,25 +101,25 @@ def ecu_diagnostics_link_configuration(
                 f"- Physical connection: {physical_connection}\n\n"
                 f"**Steps — execute in order:**\n\n"
                 f"1. (If needed) List logical links to find the correct name:\n"
-                f"   `controldesk_ecu_diagnostics_link_setup` with `"
-                f"action='list_logical_links', "
+                f"   `controldesk_ecu_diagnostics_link_manage` with `"
+                f"action='list_links', "
                 f"platform_name='{platform_name}'`\n\n"
                 f"2. Select the logical link:\n"
-                f"   `controldesk_ecu_diagnostics_link_setup` with `"
-                f"action='select_logical_link', "
+                f"   `controldesk_ecu_diagnostics_link_manage` with `"
+                f"action='select_link', "
                 f"platform_name='{platform_name}', link_name='{link_arg}'`\n\n"
                 f"3. Configure protocol and physical connection:\n"
-                f"   `controldesk_ecu_diagnostics_link_setup` with `"
-                f"action='configure_logical_link', "
+                f"   `controldesk_ecu_diagnostics_link_manage` with `"
+                f"action='configure_link', "
                 f"platform_name='{platform_name}', link_name='{link_arg}', "
                 f"protocol='{protocol}', "
                 f"physical_connection='{physical_connection}'`\n\n"
                 f"4. List available interfaces for the link:\n"
-                f"   `controldesk_ecu_diagnostics_link_setup` with `action='list_interfaces', "
+                f"   `controldesk_ecu_diagnostics_link_manage` with `action='list_interfaces', "
                 f"platform_name='{platform_name}', link_name='{link_arg}'`\n"
                 f"   → note vendor names and interface names.\n\n"
                 f"5. Select an interface channel:\n"
-                f"   `controldesk_ecu_diagnostics_link_setup` with `action='select_interface', "
+                f"   `controldesk_ecu_diagnostics_link_manage` with `action='select_interface', "
                 f"platform_name='{platform_name}', link_name='{link_arg}', "
                 f"vendor_name='<vendor>', interface_name='<interface>', channel_index=0`\n\n"
                 f"6. Verify by listing the link again or checking platform state.\n\n"

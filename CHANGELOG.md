@@ -175,6 +175,17 @@ What changes for you when you update from 0.1.0:
   architecture, error-handling and Inspector guides were corrected, and
   `tests/unit/test_docs_error_codes.py` checks the error-code tables.
 
+### Deprecated
+
+- `controldesk_ecu_diagnostics_link_setup` still accepts its existing actions
+  but runs only one setup step per call. For new integrations, use
+  `controldesk_ecu_diagnostics_vehicle_manage` for `list_vehicles` and
+  `select_vehicle`. Use `controldesk_ecu_diagnostics_link_manage` with
+  `list_links`, `select_link`, or `configure_link` instead of
+  `list_logical_links`, `select_logical_link`, or `configure_logical_link`,
+  respectively; `list_interfaces` and `select_interface` keep their names.
+  Use the `ecu_diagnostics_setup_workflow` prompt for the full sequence.
+
 ### Removed
 
 - **Breaking:** the Streamable HTTP transport and `scripts/serve-http.ps1`.
