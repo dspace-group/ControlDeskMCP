@@ -2,7 +2,7 @@
 
 Resources registered (all read-only; none require a live ControlDesk connection):
   controldesk://server/info              — version, tool surface, and COM settings
-  controldesk://server/tool-catalog      — full list of registered tools with descriptions
+  controldesk://server/tool-catalog      — listed tools with descriptions
   controldesk://server/connection-status — live COM bridge state (reads in-memory state only)
 
 Annotations carry audience and priority only. lastModified is omitted: these
@@ -71,8 +71,8 @@ def get_server_info() -> str:
     name="ToolCatalog",
     title="Tool Catalog",
     description=(
-        "Full catalog of all registered MCP tools sorted alphabetically, "
-        "with each tool's name and description. "
+        "Catalog of the MCP tools visible with the current toolsets and read-only setting, "
+        "sorted alphabetically with each tool's name and description. "
         "Always available — no ControlDesk connection required. "
         "Use this to discover available automation capabilities before calling tools."
     ),
@@ -80,7 +80,7 @@ def get_server_info() -> str:
     annotations=Annotations(audience=["assistant"], priority=0.6),
 )
 def get_tool_catalog() -> str:
-    """Return all registered tool names and descriptions as JSON.
+    """Return visible tool names and descriptions as JSON.
 
     Lists the tools this configuration offers (enabled toolsets, read-only
     mode), the same set as ``tools/list``.

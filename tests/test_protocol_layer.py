@@ -38,6 +38,49 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_experiment_catalog_uses_group_metadata_and_visibility(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    group_uri = "controldesk://tools/project/experiment_management"
+    domain_uri = "controldesk://tools/experiment"
+    name = "controldesk_project_experiment_manage"
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core"))
+    monkeypatch.setattr(mcp, "read_only", False)
+
+    async with Client(mcp, mode=mode) as client:
+        templates = {t.uri_template: t.description for t in (await client.list_resource_templates()).resource_templates}
+        assert name in templates["controldesk://tools/{domain}/{group}"]
+        assert "metadata" in templates["controldesk://tools/{domain}"]
+        for uri in (domain_uri, group_uri):
+            (data,) = (await client.read_resource(uri)).contents
+            assert name in {tool["name"] for tool in json.loads(data.text)["tools"]}
+
+    monkeypatch.setattr(mcp, "read_only", True)
+    async with Client(mcp, mode=mode) as client:
+        (data,) = (await client.read_resource(domain_uri)).contents
+        result = json.loads(data.text)
+        assert result["tools"] == []
+        assert "no visible tools" in result["hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_export_prompt_requests_dsa_destination_over_wire(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        prompt = next(p for p in (await client.list_prompts()).prompts if p.name == "export_experiment")
+        assert ".DSA" in prompt.description
+        assert {argument.name for argument in prompt.arguments} == {"experiment_name", "output_path"}
+        result = await client.get_prompt("export_experiment")
+
+    (message,) = result.messages
+    assert "export_path set to the chosen .DSA path" in message.content.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_workflow_template_renders_arguments_as_literal_text(mode):
     from controldesk_mcp.server.app import mcp
 

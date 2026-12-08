@@ -23,9 +23,8 @@ Domain / group taxonomy (set via meta={"domain": X, "group": Y} in each @mcp.too
   tool_window   (window_management)
   variable      (discovery, read, write, variable_descriptions)
 
-Annotations carry audience and priority only. lastModified is omitted because
-the catalogs are fixed once the server starts. They list only the tools this
-configuration offers (CONTROLDESK_TOOLSETS, CONTROLDESK_READ_ONLY).
+Annotations carry audience and priority only. The catalogs follow the current
+toolsets and read-only setting; they can change when a toolset is enabled.
 
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
 No COM calls; all data is read from ``mcp.listed_tools()``.
@@ -109,7 +108,7 @@ def _tools_for_domain(domain: str) -> list[dict]:
     name="DomainList",
     title="Tool Domain List",
     description=(
-        "List of all tool domains available on this server. "
+        "List of domains with tools visible under the current toolsets and read-only setting. "
         "Use a domain name with the resource template "
         "`controldesk://tools/{domain}` to get tools for a specific domain. "
         "Always available — no ControlDesk connection required."
@@ -140,7 +139,7 @@ def get_domain_list() -> str:
         "Tool catalog for a single domain. "
         "Replace {domain} with one of the names from controldesk://server/domains "
         "(e.g., controldesk://tools/measurement). "
-        "Returns all tools whose names match the domain prefix, with descriptions. "
+        "Returns visible tools selected by domain and group metadata, with descriptions. "
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
@@ -159,7 +158,7 @@ def get_domain_tools(domain: str) -> str:
         "tools": tools,
     }
     if not tools:
-        result["hint"] = f"Domain '{domain}' is unknown or has no registered tools. Known domains: {_known_domains()}"
+        result["hint"] = f"Domain '{domain}' is unknown or has no visible tools. Available domains: {_known_domains()}"
     return json.dumps(result)
 
 
@@ -171,7 +170,7 @@ def get_domain_tools(domain: str) -> str:
     name="ToolGroupHierarchy",
     title="Tool Group Hierarchy",
     description=(
-        "Full domain → group → [tool names] hierarchy for all registered tools. "
+        "Domain → group → [tool names] hierarchy for tools visible with the current toolsets and read-only setting. "
         "Each tool carries domain and group metadata (set via meta field). "
         "Use this to understand how tools are organized into logical sub-groups "
         "within each domain. Always available — no ControlDesk connection required."
@@ -213,7 +212,7 @@ def get_tool_group_hierarchy() -> str:
         "Tool catalog for a single domain sub-group. "
         "Replace {domain} and {group} with values from controldesk://server/tool-groups. "
         "Example: controldesk://tools/project/experiment_management "
-        "returns all experiment_* tools. "
+        "can list controldesk_project_experiment_manage when it is visible. "
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",

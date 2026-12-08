@@ -78,7 +78,14 @@ class TestExportExperiment:
     def test_output_path_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.project_prompts import export_experiment
 
-        assert "C:/export.zip" in _text(export_experiment(output_path="C:/export.zip"))
+        assert "export_path='C:/export.DSA'" in _text(export_experiment(output_path="C:/export.DSA"))
+
+    def test_asks_for_dsa_destination_when_path_is_omitted(self) -> None:
+        from controldesk_mcp.prompts.project_prompts import export_experiment
+
+        text = _text(export_experiment())
+        assert "ask for an absolute .DSA destination" in text
+        assert "export_path set to the chosen .DSA path" in text
 
     def test_includes_list_and_activate_steps(self) -> None:
         from controldesk_mcp.prompts.project_prompts import export_experiment

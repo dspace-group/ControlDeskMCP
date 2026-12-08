@@ -66,7 +66,7 @@ def start_automation_session(
     name="diagnose_connection",
     description=(
         "Diagnostic guide for troubleshooting ControlDesk COM / connection failures. "
-        "Use when tools return BridgeError, RPC errors, or unexpected disconnections. "
+        "Use when a tool returns a connection error such as COM_DISCONNECTED or COM_SERVER_UNAVAILABLE. "
         "Accepts an optional error message and the failing tool name for context."
     ),
 )
@@ -92,9 +92,8 @@ def diagnose_connection(
                 f"   ControlDesk target version are configured.\n"
                 f"4. If state is NOT_STARTED or DISCONNECTED: call `controldesk_app_start_or_attach` "
                 f"   and repeat step 2.\n"
-                f"5. If the error mentions HRESULT / RPC_E_DISCONNECTED: "
-                f"   ControlDesk may have crashed. Advise restarting ControlDesk manually, "
-                f"   then calling `controldesk_app_start_or_attach` again.\n"
+                "5. Check error_code and recovery_hint in the tool error. For COM_DISCONNECTED or "
+                "COM_SERVER_UNAVAILABLE, check whether ControlDesk is running before trying to attach again.\n"
                 f"6. Call `controldesk_platform_query` with action='list' to see registered platforms; call "
                 f"   it with action='get_connection_state' for each platform.\n"
                 f"7. Provide a concise root-cause assessment and the recommended fix."

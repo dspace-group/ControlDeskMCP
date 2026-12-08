@@ -12,7 +12,7 @@
     },
     {
       "name": "configure_bus_logging",
-      "description": "Step-by-step guide for setting up ControlDesk bus logging: create a logger, configure it, activate, start capturing, and stop. Accepts an optional logger name and log file path (database_path).",
+      "description": "Step-by-step guide for setting up ControlDesk bus logging: create a logger, configure it, activate, start capturing, and stop. Accepts logger_name and database_path; database_path is the output log path, passed as log_file_full_path.",
       "arguments": [
         {
           "name": "logger_name",
@@ -36,7 +36,7 @@
     },
     {
       "name": "diagnose_connection",
-      "description": "Diagnostic guide for troubleshooting ControlDesk COM / connection failures. Use when tools return BridgeError, RPC errors, or unexpected disconnections. Accepts an optional error message and the failing tool name for context.",
+      "description": "Diagnostic guide for troubleshooting ControlDesk COM / connection failures. Use when a tool returns a connection error such as COM_DISCONNECTED or COM_SERVER_UNAVAILABLE. Accepts an optional error message and the failing tool name for context.",
       "arguments": [
         {
           "name": "error_message",
@@ -128,7 +128,7 @@
     },
     {
       "name": "export_experiment",
-      "description": "Guided workflow for exporting a ControlDesk experiment to a zip archive: select the experiment, export it, and verify the output file. Accepts optional experiment name and output path.",
+      "description": "Guided workflow for exporting a ControlDesk experiment to a .DSA archive: select the experiment, export it, and verify the output file. Accepts optional experiment name and output path.",
       "arguments": [
         {
           "name": "experiment_name",
@@ -142,7 +142,7 @@
     },
     {
       "name": "manage_application_window",
-      "description": "Guided workflow for controlling the ControlDesk application window: check visibility, show/hide, resize, reposition, and set fullscreen. Use before running automated workflows to ensure ControlDesk is visible and correctly positioned on screen. Accepts optional position and state parameters.",
+      "description": "Guided workflow for controlling the ControlDesk application window: check visibility, show/hide, resize, reposition, and set fullscreen. Use before running automated workflows to ensure ControlDesk is visible and correctly positioned on screen. Accepts optional window_state and fullscreen arguments. Set exact placement in the window tool itself.",
       "arguments": [
         {
           "name": "window_state",

@@ -2,7 +2,7 @@
 
 Prompts registered:
   manage_project_workflow — create or open a project, add platforms, create experiments
-  export_experiment       — export an experiment to a zip archive for sharing or backup
+  export_experiment       — export an experiment to a .DSA archive for sharing or backup
   manage_project_roots    — register, activate, list, and remove project root folders
   manage_experiments      — full experiment lifecycle: create, rename, import, save-as, remove
 
@@ -76,7 +76,7 @@ def manage_project_workflow(
 @mcp.prompt(
     name="export_experiment",
     description=(
-        "Guided workflow for exporting a ControlDesk experiment to a zip archive: "
+        "Guided workflow for exporting a ControlDesk experiment to a .DSA archive: "
         "select the experiment, export it, and verify the output file. "
         "Accepts optional experiment name and output path."
     ),
@@ -87,7 +87,7 @@ def export_experiment(
 ) -> list[dict]:
     """Generate an experiment export workflow prompt."""
     exp_arg = f", name='{experiment_name}'" if experiment_name else ""
-    path_arg = f", export_path='{output_path}'" if output_path else ""
+    path_arg = f", export_path='{output_path}'" if output_path else ", export_path set to the chosen .DSA path"
 
     return [
         {
@@ -96,7 +96,7 @@ def export_experiment(
                 f"Export a ControlDesk experiment to a file.\n\n"
                 f"**Parameters:**\n"
                 f"- Experiment name: {experiment_name or '(use active experiment)'}\n"
-                f"- Output path: {output_path or '(auto-generated)'}\n\n"
+                f"- Output path: {output_path or '(ask for an absolute .DSA destination)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_project_experiment_manage` with action='list' to see available experiments.\n"
                 "2. If a specific experiment was named: call `controldesk_project_experiment_manage` with "
