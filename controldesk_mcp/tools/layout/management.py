@@ -3,12 +3,11 @@
 Tools implemented (domain: layout management):
 
   MAIN (always loaded):
-    layout_list    — Enumerate all layouts in the active experiment
+    layout_list    — Enumerate currently open layouts in the active experiment
     layout_manage  — Combined lifecycle operations: create, open, save, close, activate,
                      get_info, configure
-    layout_discover — Returns catalogue of all lazy add-on tools and their actions
 
-  ADD_ON lazy (access via layout_discover):
+  Additional operations:
     GROUP: LAYOUT_IO
       layout_io_manage — Export/import layouts and connection files
 
@@ -20,16 +19,12 @@ All orchestration is delegated to controldesk_mcp.services.layout_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.layout import (
     LayoutActivateResult,
     LayoutCloseResult,
     LayoutConfigureResult,
     LayoutCreateResult,
-    LayoutDiscoverResult,
     LayoutExportConnectionFileResult,
     LayoutExportResult,
     LayoutGetInfoResult,
@@ -44,7 +39,6 @@ from controldesk_mcp.models.layout import (
     LayoutOpenResult,
     LayoutQueryInput,
     LayoutSaveResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -63,11 +57,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_layout_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates all layouts in the currently open ControlDesk experiment. "
-        "Returns name, file path, open state, active state, and editing mode for each layout. "
-        "Use this as the first step to discover which layouts exist and their exact names. "
-        "Layout names returned are the exact strings to pass to layout_manage and layout_io_manage. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called and an experiment must be open."
+        "Lists the layouts open in the active experiment with name, file path, active state and editing "
+        "mode. The names are the exact values for controldesk_layout_manage, controldesk_layout_query and"
+        " controldesk_layout_io_manage. Before calling: ControlDesk is attached and an experiment is "
+        "open."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -86,10 +79,8 @@ async def layout_list(params: LayoutListInput) -> LayoutListResult | ErrorEnvelo
     name="controldesk_layout_query",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for ControlDesk layouts (readOnlyHint=true). "
-        "'get_info' — retrieve metadata (name, file_path, is_open, is_active, editing_mode) "
-        "for a layout (requires name). "
-        "Use layout_list to discover available layout names."
+        "Reads one open layout's metadata: name, file_path, is_open, is_active and editing_mode (requires"
+        " name); changes nothing. To list open layouts and their names, use controldesk_layout_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -100,7 +91,7 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message="name is required for action='get_info'.",
-            recovery_hint="Set name to the layout name (use layout_list to discover available names).",
+            recovery_hint="Set name to the layout name (use controldesk_layout_list to discover available names).",
         )
     return await layout_service.layout_get_info(params.name)
 
@@ -112,20 +103,13 @@ async def layout_query(params: LayoutQueryInput) -> LayoutGetInfoResult | ErrorE
     name="controldesk_layout_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages the lifecycle and configuration of ControlDesk layouts (mutating operations only). "
-        "Set 'action' to specify what to do: "
-        "'create' — create a new empty layout (requires name; replay risk: calling "
-        "'create' again with the same name returns an error and does not create a second layout); "
-        "'open' — open an existing layout and make it visible (requires name); "
-        "'save' — save a layout to its .cdl file (requires name); "
-        "'close' — close an open layout; save_before_close defaults to True (requires name); "
-        "'activate' — bring a layout to the foreground (requires name); "
-        "'configure' — set the editing mode of a layout "
-        "(requires name and editing_mode: Design, Runtime, Hybrid). "
-        "Use layout_query to get layout metadata. "
-        "Use layout_list to discover available layout names. "
-        "Use layout_discover to access export/import operations. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called."
+        "Creates, opens, saves, closes, activates or sets the editing mode of a layout. Use "
+        "controldesk_layout_list for names, controldesk_layout_query for metadata and "
+        "controldesk_layout_io_manage to export or import. Actions (all require name): 'create' — new "
+        "empty layout; 'open' — open and show a layout; 'save' — save to its .cdl file; 'close' — close "
+        "it (save_before_close defaults to true); 'activate' — bring it to the foreground; 'configure' — "
+        "set editing_mode to Design, Runtime or Hybrid. Not idempotent: repeating 'create' with the same "
+        "name is not guaranteed safe, so check controldesk_layout_list before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
@@ -160,7 +144,7 @@ async def layout_manage(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
             message=f"name is required for action='{action.value}'.",
-            recovery_hint=("Set name to the layout name (use layout_list to discover available names)."),
+            recovery_hint=("Set name to the layout name (use controldesk_layout_list to discover available names)."),
         )
 
     if action == LayoutManageAction.create:
@@ -190,7 +174,7 @@ async def layout_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via layout_discover
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: LAYOUT_IO ──────────────────────────────────────────────────────────
@@ -202,17 +186,14 @@ async def layout_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Performs layout file I/O operations. "
-        "Set 'action' to specify what to do: "
-        "'export' — export the currently active layout to a .lax file (requires export_path); "
-        "'import' — import a .lax layout file into the active experiment (requires import_path); "
-        "'import_connection_file' — import a .cdx signal connection file into the experiment "
-        "(requires connection_file_path); "
-        "'export_connection_file' — export signal connections from the active layout "
-        "to a .cdx file (requires connection_file_path). "
-        "Call layout_discover first to activate this tool."
+        "Exports or imports layout files (.lax) and signal connection files (.cdx). Actions: 'export' — "
+        "the active layout to a .lax file (requires export_path); 'import' — a .lax file into the active "
+        "experiment (requires import_path); 'export_connection_file' — the active layout's signal "
+        "connections to a .cdx file (requires connection_file_path); 'import_connection_file' — a .cdx "
+        "file into the experiment (requires connection_file_path). To open or save layouts, use "
+        "controldesk_layout_manage."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
 )
 async def layout_io_manage(
@@ -265,44 +246,3 @@ async def layout_io_manage(
             recovery_hint="Provide the full file path for the .cdx export file.",
         )
     return await layout_service.layout_export_connection_file(params.connection_file_path)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 3 — layout_discover ──────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_layout_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available layout operations "
-        "that are not loaded by default. Call this tool first when you need to "
-        "export or import layouts or connection files. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_MANAGEMENT),
-)
-async def layout_discover(ctx: Context) -> LayoutDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.LAYOUT, ctx)
-    return LayoutDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_layout_io_manage",
-                purpose=("Export/import layouts (.lax) and signal connection files (.cdx) for the active experiment."),
-                actions=["export", "import", "import_connection_file", "export_connection_file"],
-                required_params_per_action={
-                    "export": ["export_path"],
-                    "import": ["import_path"],
-                    "import_connection_file": ["connection_file_path"],
-                    "export_connection_file": ["connection_file_path"],
-                },
-            ),
-        ]
-    )

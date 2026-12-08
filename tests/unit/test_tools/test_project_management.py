@@ -30,7 +30,6 @@ from controldesk_mcp.models.project import (
     ProjectCloseResult,
     ProjectConfigureSettingsResult,
     ProjectCreateResult,
-    ProjectDiscoverResult,
     ProjectExistsResult,
     ProjectGetInfoResult,
     ProjectListRecentInput,
@@ -446,6 +445,19 @@ class TestProjectBackupManage:
 
 class TestExperimentManage:
     @pytest.mark.asyncio
+    async def test_inactive_creation_is_rejected_without_service_call(self) -> None:
+        with _patch_svc("experiment_create", return_value=None) as svc:
+            from controldesk_mcp.tools.project.management import experiment_manage
+
+            result = await experiment_manage(
+                ExperimentManageInput(action=ExperimentManageAction.create, name="Exp1", activate=False)
+            )
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.error_code == "EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED"
+        svc.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_create_returns_ok(self) -> None:
         mock_result = ExperimentCreateResult(name="Exp1", created=True, is_active=True, timestamp_utc=_TS)
         with _patch_svc("experiment_create", return_value=mock_result):
@@ -656,32 +668,3 @@ class TestExperimentIoManage:
 
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
-
-
-# ── project_discover (META / SEARCH) ─────────────────────────────────────────
-
-
-class TestProjectDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_catalogue_with_all_tools(self) -> None:
-        from controldesk_mcp.tools.project.management import project_discover
-
-        result = await project_discover(AsyncMock())
-
-        assert isinstance(result, ProjectDiscoverResult)
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_project_root_manage" in tool_names
-        assert "controldesk_project_manage" in tool_names
-        assert "controldesk_project_backup_manage" in tool_names
-        assert "controldesk_project_experiment_manage" in tool_names
-        assert "controldesk_project_experiment_io_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_required_params_populated(self) -> None:
-        from controldesk_mcp.tools.project.management import project_discover
-
-        result = await project_discover(AsyncMock())
-
-        root_entry = next(t for t in result["tools"] if t["tool_name"] == "controldesk_project_root_manage")
-        assert root_entry["required_params_per_action"]["add"] == ["path"]
-        assert root_entry["required_params_per_action"]["list"] == []

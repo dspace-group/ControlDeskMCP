@@ -210,4 +210,5 @@ Write-Host "    .\scripts\quality-gate.ps1 # lint + format + tests" -ForegroundC
 Write-Host "    .\scripts\inspect.ps1      # MCP Inspector UI (browser)" -ForegroundColor Gray
 Write-Host ""
 Write-Host "  Build the Windows executable for distribution:" -ForegroundColor White
-Write-Host "    .\scripts\build\build-exe.ps1" -ForegroundColor Gray
+Write-Host "    uv sync --extra packaging" -ForegroundColor Gray
+Write-Host "    uv run pyinstaller packaging/ControlDeskMCP.spec --distpath dist-exe" -ForegroundColor Gray

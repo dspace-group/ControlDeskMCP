@@ -51,7 +51,7 @@ async def list_windows() -> ToolWindowListResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_list failed: %s", exc)
+        _log.warning("controldesk_tool_window_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -67,7 +67,7 @@ async def show_window(params: ToolWindowShowInput) -> ToolWindowShowResult | Err
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_show('%s') failed: %s", params.window_name, exc)
+        _log.warning("controldesk_tool_window_show failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -88,7 +88,7 @@ async def close_window(params: ToolWindowCloseInput) -> ToolWindowCloseResult | 
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_close('%s') failed: %s", params.window_name, exc)
+        _log.warning("tool_window_close failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -106,7 +106,7 @@ async def get_window_state(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_get_state('%s') failed: %s", params.window_name, exc)
+        _log.warning("tool_window_get_state failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -129,12 +129,7 @@ async def set_window_dock_state(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning(
-            "tool_window_set_dock_state('%s', '%s') failed: %s",
-            params.window_name,
-            params.dock_state,
-            exc,
-        )
+        _log.warning("tool_window_set_dock_state failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -152,7 +147,7 @@ async def check_window_exists(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_check_exists('%s') failed: %s", params.window_name, exc)
+        _log.warning("tool_window_check_exists failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -174,5 +169,5 @@ async def get_window_geometry(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("tool_window_get_geometry('%s') failed: %s", params.window_name, exc)
+        _log.warning("tool_window_get_geometry failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)

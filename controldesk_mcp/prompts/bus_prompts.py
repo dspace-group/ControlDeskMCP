@@ -8,13 +8,12 @@ Prompts registered:
 
 Bus-domain tools used across these prompts:
     Logger:  controldesk_bus_logger_create, controldesk_bus_logger_configure,
-                     controldesk_bus_logger_manage, controldesk_bus_logger_query,
-                     controldesk_bus_logging_discover
+                     controldesk_bus_logger_manage, controldesk_bus_logger_query
     Monitor: controldesk_bus_monitor_create, controldesk_bus_monitor_configure,
-                     controldesk_bus_monitor_manage, controldesk_bus_monitor_discover,
+                     controldesk_bus_monitor_manage,
                      controldesk_bus_monitor_save
     Replay:  controldesk_bus_replay_create, controldesk_bus_replay_configure,
-                     controldesk_bus_replay_manage, controldesk_bus_replay_discover
+                     controldesk_bus_replay_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -31,8 +30,7 @@ from controldesk_mcp.server.app import mcp
     description=(
         "Step-by-step guide for setting up ControlDesk bus logging: "
         "create a logger, configure it, activate, start capturing, and stop. "
-        "Covers logger lifecycle including clear-all and remove operations. "
-        "Accepts optional logger name and database path for context."
+        "Accepts an optional logger name and log file path (database_path)."
     ),
 )
 def configure_bus_logging(
@@ -40,8 +38,8 @@ def configure_bus_logging(
     database_path: str = "",
 ) -> list[dict]:
     """Generate a bus logging setup and capture workflow prompt."""
-    name_arg = f", name='{logger_name}'" if logger_name else ""
-    db_arg = f", database_path='{database_path}'" if database_path else ""
+    name_arg = f", logger_name='{logger_name}'" if logger_name else ""
+    file_arg = f", log_file_full_path='{database_path}'" if database_path else ""
 
     return [
         {
@@ -49,18 +47,20 @@ def configure_bus_logging(
             "content": (
                 f"Configure and run a ControlDesk bus logging session.\n\n"
                 f"**Parameters:**\n"
-                f"- Logger name: {logger_name or '(auto-generated)'}\n"
-                f"- Database path: {database_path or '(not specified)'}\n\n"
+                f"- Logger name: {logger_name or '(choose a name unique on the bus access)'}\n"
+                f"- Log file: {database_path or '(choose an .asc or .blf path)'}\n\n"
+                "Every bus tool identifies the physical bus access with bus_type and system_index "
+                "(bus_platform_index and physical_bus_access_index default to the first).\n\n"
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_bus_logger_query` with action='list' to check existing loggers.\n"
                 f"2. Call `controldesk_bus_logger_create`{name_arg} to create a new logger.\n"
-                f"3. Call `controldesk_bus_logger_configure`{db_arg} to set the database and options.\n"
-                f"4. Call `controldesk_bus_logging_discover` to activate logger administration and filter tools.\n"
-                f"5. Call `controldesk_bus_logger_admin_manage` with action='set_activated'.\n"
-                f"6. Call `controldesk_bus_logger_manage` with action='start' to begin bus data capture.\n"
-                f"7. When done, call `controldesk_bus_logger_manage` with action='stop'.\n"
-                f"8. Call `controldesk_bus_logger_query` with action='get_state' to confirm the logger stopped.\n"
-                f"9. Report: logger name, database path, capture duration, and final state."
+                f"3. Call `controldesk_bus_logger_configure`{name_arg}{file_arg} to set the log file and options.\n"
+                f"4. Call `controldesk_bus_logger_manage` with action='start'{name_arg} to activate the logger and "
+                f"   begin bus data capture.\n"
+                f"5. When done, call `controldesk_bus_logger_manage` with action='stop'{name_arg}.\n"
+                f"6. Call `controldesk_bus_logger_query` with action='get_state'{name_arg} to confirm the logger "
+                f"   stopped.\n"
+                f"7. Report: logger name, log file path, capture duration, and final state."
             ),
         }
     ]
@@ -74,7 +74,6 @@ def configure_bus_logging(
     description=(
         "Guided workflow for creating a ControlDesk bus monitor, starting live capture, "
         "and saving the captured data to a file. "
-        "Covers monitor lifecycle including clear-all and remove operations. "
         "Accepts optional monitor name and output file path."
     ),
 )
@@ -83,8 +82,8 @@ def run_bus_monitor(
     output_path: str = "",
 ) -> list[dict]:
     """Generate a bus monitor capture and save workflow prompt."""
-    name_arg = f", name='{monitor_name}'" if monitor_name else ""
-    path_arg = f", file_path='{output_path}'" if output_path else ""
+    name_arg = f", monitor_name='{monitor_name}'" if monitor_name else ""
+    path_arg = f", output_file_path='{output_path}'" if output_path else ""
 
     return [
         {
@@ -92,18 +91,19 @@ def run_bus_monitor(
             "content": (
                 f"Capture bus traffic using the ControlDesk Bus Monitor.\n\n"
                 f"**Parameters:**\n"
-                f"- Monitor name: {monitor_name or '(auto-generated)'}\n"
-                f"- Output path: {output_path or '(auto-generated)'}\n\n"
+                f"- Monitor name: {monitor_name or '(choose a name unique on the bus access)'}\n"
+                f"- Output path: {output_path or '(choose a file path)'}\n\n"
+                "Every bus tool identifies the physical bus access with bus_type and system_index "
+                "(bus_platform_index and physical_bus_access_index default to the first).\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_bus_monitor_discover` to activate monitor query and save tools.\n"
-                f"2. Call `controldesk_bus_monitor_query` with action='list' to check existing monitors.\n"
-                f"3. Call `controldesk_bus_monitor_create`{name_arg} to create a new monitor.\n"
-                f"4. Call `controldesk_bus_monitor_configure` to set capture options.\n"
-                f"5. Call `controldesk_bus_monitor_manage` with action='start' to begin capture.\n"
-                f"6. When enough data has been captured, call `controldesk_bus_monitor_manage` with action='stop'.\n"
-                f"7. Call `controldesk_bus_monitor_save`{path_arg} to write the captured data to a file.\n"
-                f"8. Call `controldesk_bus_monitor_query` with action='get_state' to confirm the save.\n"
-                f"9. Report: monitor name, output file path, number of frames captured."
+                f"1. Call `controldesk_bus_monitor_query` with action='list' to check existing monitors.\n"
+                f"2. Call `controldesk_bus_monitor_create`{name_arg} to create a new monitor.\n"
+                f"3. Call `controldesk_bus_monitor_configure`{name_arg} to set capture options.\n"
+                f"4. Call `controldesk_bus_monitor_manage` with action='start'{name_arg} to begin capture.\n"
+                f"5. When enough data has been captured, call `controldesk_bus_monitor_manage` with "
+                f"   action='stop'{name_arg}.\n"
+                f"6. Call `controldesk_bus_monitor_save`{name_arg}{path_arg} to write the captured data to a file.\n"
+                f"7. Report: monitor name, output file path and the monitor's final state."
             ),
         }
     ]
@@ -117,7 +117,6 @@ def run_bus_monitor(
     description=(
         "Guided workflow for replaying previously recorded bus data in ControlDesk: "
         "create a replay session, configure the source file, and play back. "
-        "Covers replay lifecycle including clear-all and remove operations. "
         "Accepts optional replay name and source file path."
     ),
 )
@@ -126,8 +125,8 @@ def replay_bus_data(
     source_path: str = "",
 ) -> list[dict]:
     """Generate a bus replay workflow prompt."""
-    name_arg = f", name='{replay_name}'" if replay_name else ""
-    path_arg = f", file_path='{source_path}'" if source_path else ""
+    name_arg = f", replay_name='{replay_name}'" if replay_name else ""
+    path_arg = f", log_file_full_path='{source_path}'" if source_path else ""
 
     return [
         {
@@ -135,19 +134,20 @@ def replay_bus_data(
             "content": (
                 f"Replay recorded bus data in ControlDesk.\n\n"
                 f"**Parameters:**\n"
-                f"- Replay name: {replay_name or '(auto-generated)'}\n"
+                f"- Replay name: {replay_name or '(choose a name unique on the bus access)'}\n"
                 f"- Source file: {source_path or '(not specified — must configure)'}\n\n"
+                "Every bus tool identifies the physical bus access with bus_type and system_index "
+                "(bus_platform_index and physical_bus_access_index default to the first).\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_bus_replay_discover` to activate replay query and administration tools.\n"
-                f"2. Call `controldesk_bus_replay_query` with action='list' to check existing replay sessions.\n"
-                f"3. Call `controldesk_bus_replay_create`{name_arg} to create a new replay.\n"
-                f"4. Call `controldesk_bus_replay_configure`{path_arg} to set the source file and "
-                f"   replay options.\n"
-                f"5. Call `controldesk_bus_replay_admin_manage` with action='set_activated' to arm the replay.\n"
-                f"6. Call `controldesk_bus_replay_manage` with action='start' to begin playback.\n"
-                f"7. When playback is complete, call `controldesk_bus_replay_manage` with action='stop'.\n"
-                f"8. Call `controldesk_bus_replay_query` with action='get_state' to confirm completion.\n"
-                f"9. Report: replay name, source file, playback duration, and final state."
+                f"1. Call `controldesk_bus_replay_query` with action='list' to check existing replay sessions.\n"
+                f"2. Call `controldesk_bus_replay_create`{name_arg} to create a new replay.\n"
+                f"3. Call `controldesk_bus_replay_configure`{name_arg}{path_arg} to set the source file and "
+                f"   replay mode.\n"
+                f"4. Call `controldesk_bus_replay_manage` with action='start'{name_arg} to activate the replay and "
+                f"   begin playback; it transmits frames onto the bus.\n"
+                f"5. When playback is complete, call `controldesk_bus_replay_manage` with action='stop'{name_arg}.\n"
+                f"6. Call `controldesk_bus_replay_query` with action='get_state'{name_arg} to confirm it stopped.\n"
+                f"7. Report: replay name, source file, playback duration, and final state."
             ),
         }
     ]
@@ -169,7 +169,7 @@ def manage_bus_filters(
     filter_name: str = "",
 ) -> list[dict]:
     """Generate a bus filter management workflow prompt."""
-    name_arg = f", name='{filter_name}'" if filter_name else ""
+    name_arg = f", filter_name='{filter_name}'" if filter_name else ""
 
     return [
         {
@@ -177,17 +177,18 @@ def manage_bus_filters(
             "content": (
                 f"Create and manage a ControlDesk bus message filter.\n\n"
                 f"**Parameters:**\n"
-                f"- Filter name: {filter_name or '(auto-generated)'}\n\n"
+                f"- Filter name: {filter_name or '(choose a name unique on the bus access)'}\n\n"
+                "Every bus tool identifies the physical bus access with bus_type and system_index "
+                "(bus_platform_index and physical_bus_access_index default to the first).\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_bus_logging_discover` to activate filter tools.\n"
-                f"2. Call `controldesk_bus_filter_manage` with action='list' to see existing filters.\n"
-                f"3. Call `controldesk_bus_filter_create`{name_arg} to create a new filter.\n"
-                f"4. Call `controldesk_bus_filter_configure` to set which message IDs, CAN channels, "
-                f"   or frame types to include or exclude.\n"
-                f"5. Call `controldesk_bus_filter_manage` with action='start' to activate the filter.\n"
-                f"6. When filtering is complete, call `controldesk_bus_filter_manage` with action='stop'.\n"
-                f"7. When no longer needed, call `controldesk_bus_filter_manage` with action='remove'.\n"
-                f"8. Report: filter name, configured frame IDs, and capture statistics."
+                f"1. Call `controldesk_bus_filter_manage` with action='list' to see existing filters.\n"
+                f"2. Call `controldesk_bus_filter_create`{name_arg} to create a new filter.\n"
+                f"3. Call `controldesk_bus_filter_configure`{name_arg} to set the direction (pass or block) and "
+                f"   the message IDs or ID ranges.\n"
+                f"4. Call `controldesk_bus_filter_manage` with action='start'{name_arg} to activate the filter.\n"
+                f"5. When filtering is complete, call `controldesk_bus_filter_manage` with action='stop'{name_arg}.\n"
+                f"6. When no longer needed, call `controldesk_bus_filter_manage` with action='remove'{name_arg}.\n"
+                f"7. Report: filter name, direction and configured message IDs."
             ),
         }
     ]

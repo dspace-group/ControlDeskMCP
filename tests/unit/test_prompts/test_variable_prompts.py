@@ -54,7 +54,7 @@ class TestReadWriteVariables:
 
         text = _text(read_write_variables())
         assert "instrument hint -> bounded `controldesk_variable_find` name attempts" in text
-        assert "`controldesk_variable_list(action='list_all')` fallback" in text
+        assert "`controldesk_variable_list with action='list_all'` fallback" in text
 
     def test_includes_ambiguity_candidate_selection_guidance(self) -> None:
         from controldesk_mcp.prompts.variable_prompts import read_write_variables

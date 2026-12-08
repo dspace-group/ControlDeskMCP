@@ -7,23 +7,11 @@ Domain: ControlDesk Measurement (signal management, lifecycle, trigger rules,
 from __future__ import annotations
 
 from enum import Enum
-from pathlib import Path
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from controldesk_mcp.models.base import DictModelMixin  # noqa: TCH002
-
-
-def _validate_abs_path(field_name: str, v: str) -> str:
-    """Reject relative paths and directory-traversal segments."""
-    p = Path(v)
-    if not p.is_absolute():
-        raise ValueError(f"{field_name} must be an absolute path.")
-    if ".." in p.parts:
-        raise ValueError(f"{field_name} must not contain '..' segments.")
-    return v
-
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, validate_absolute_path
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -56,14 +44,6 @@ class ConditionType(str, Enum):
 
     start = "start"
     stop = "stop"
-
-
-class DataLoggerFileFormat(str, Enum):
-    """Output file format for data loggers."""
-
-    MF4 = "MF4"
-    ASC = "ASC"
-    CSV = "CSV"
 
 
 class AutoSaveFormat(str, Enum):
@@ -121,18 +101,19 @@ class RecordingManageAction(str, Enum):
 class DataLoggerManageAction(str, Enum):
     """Actions for data_logger_manage consolidated tool."""
 
+    list = "list"
     create = "create"
-    configure = "configure"
+    activate = "activate"
+    deactivate = "deactivate"
     start = "start"
     stop = "stop"
-    list = "list"
     remove = "remove"
 
 
 # ── Input models ────────────────────────────────────────────────────────────────
 
 
-class MeasurementSignalAddInput(BaseModel):
+class MeasurementSignalAddInput(ToolInput):
     """Input for measurement_signal_add."""
 
     connection_path: str = Field(
@@ -144,7 +125,7 @@ class MeasurementSignalAddInput(BaseModel):
     )
 
 
-class MeasurementSignalRemoveInput(BaseModel):
+class MeasurementSignalRemoveInput(ToolInput):
     """Input for measurement_signal_remove."""
 
     connection_path: str = Field(
@@ -157,7 +138,7 @@ class MeasurementSignalRemoveInput(BaseModel):
     )
 
 
-class MeasurementListSignalsInput(BaseModel):
+class MeasurementListSignalsInput(ToolInput):
     """Input for measurement_list_signals."""
 
     limit: int = Field(
@@ -173,7 +154,7 @@ class MeasurementListSignalsInput(BaseModel):
     )
 
 
-class MeasurementConfigureBufferInput(BaseModel):
+class MeasurementConfigureBufferInput(ToolInput):
     """Input for measurement_configure_buffer."""
 
     buffer_size_seconds: float = Field(
@@ -197,23 +178,41 @@ class MeasurementConfigureBufferInput(BaseModel):
     )
 
 
-class MeasurementGetConfigurationInput(BaseModel):
+class MeasurementGetConfigurationInput(ToolInput):
     """Input for measurement_get_configuration (no parameters required)."""
 
 
-class MeasurementStartInput(BaseModel):
-    """Input for measurement_start (no parameters required)."""
+class MeasurementStartInput(ToolInput):
+    """Input for measurement_start."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, runs the read-only state and precondition checks and returns a preview "
+            "without starting measurement. For example, set dry_run=True to preview a start."
+        ),
+        examples=[True],
+    )
 
 
-class MeasurementStopInput(BaseModel):
-    """Input for measurement_stop (no parameters required)."""
+class MeasurementStopInput(ToolInput):
+    """Input for measurement_stop."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "When True, reports whether measurement is running without stopping it. "
+            "For example, set dry_run=True to preview a stop."
+        ),
+        examples=[True],
+    )
 
 
-class MeasurementGetStateInput(BaseModel):
+class MeasurementGetStateInput(ToolInput):
     """Input for measurement_get_state (no parameters required)."""
 
 
-class TriggerRuleCreateInput(BaseModel):
+class TriggerRuleCreateInput(ToolInput):
     """Input for trigger_rule_create."""
 
     rule_name: str = Field(
@@ -237,7 +236,7 @@ class TriggerRuleCreateInput(BaseModel):
     )
 
 
-class TriggerRuleRemoveInput(BaseModel):
+class TriggerRuleRemoveInput(ToolInput):
     """Input for trigger_rule_remove."""
 
     rule_name: str = Field(
@@ -246,7 +245,7 @@ class TriggerRuleRemoveInput(BaseModel):
     )
 
 
-class TriggerConditionTimeLimitInput(BaseModel):
+class TriggerConditionTimeLimitInput(ToolInput):
     """Input for trigger_condition_time_limit."""
 
     enabled: bool = Field(
@@ -259,7 +258,7 @@ class TriggerConditionTimeLimitInput(BaseModel):
     )
 
 
-class TriggerConditionTriggerBasedInput(BaseModel):
+class TriggerConditionTriggerBasedInput(ToolInput):
     """Input for trigger_condition_trigger_based."""
 
     condition_type: ConditionType = Field(
@@ -296,7 +295,7 @@ class TriggerConditionTriggerBasedInput(BaseModel):
     )
 
 
-class MeasurementListRecordingsInput(BaseModel):
+class MeasurementListRecordingsInput(ToolInput):
     """Input for measurement_list_recordings."""
 
     limit: int = Field(
@@ -312,10 +311,11 @@ class MeasurementListRecordingsInput(BaseModel):
     )
 
 
-class MeasurementExportRecordingInput(BaseModel):
+class MeasurementExportRecordingInput(ToolInput):
     """Input for measurement_export_recording."""
 
     recording_index: int = Field(
+        ge=0,
         description=("Zero-based index of the recording in the data pool (e.g., 0 for the first recording)."),
         examples=[0, 1],
     )
@@ -334,10 +334,10 @@ class MeasurementExportRecordingInput(BaseModel):
     @field_validator("export_path")
     @classmethod
     def _validate_export_path(cls, v: str) -> str:
-        return _validate_abs_path("export_path", v)
+        return validate_absolute_path("export_path", v)
 
 
-class MeasurementImportRecordingInput(BaseModel):
+class MeasurementImportRecordingInput(ToolInput):
     """Input for measurement_import_recording."""
 
     import_path: str = Field(
@@ -348,10 +348,10 @@ class MeasurementImportRecordingInput(BaseModel):
     @field_validator("import_path")
     @classmethod
     def _validate_import_path(cls, v: str) -> str:
-        return _validate_abs_path("import_path", v)
+        return validate_absolute_path("import_path", v)
 
 
-class MeasurementBookmarkAddInput(BaseModel):
+class MeasurementBookmarkAddInput(ToolInput):
     """Input for measurement_bookmark_add."""
 
     title: str = Field(
@@ -365,10 +365,11 @@ class MeasurementBookmarkAddInput(BaseModel):
     )
 
 
-class MeasurementBookmarkListInput(BaseModel):
+class MeasurementBookmarkListInput(ToolInput):
     """Input for measurement_bookmark_list."""
 
     recording_index: int = Field(
+        ge=0,
         description=("Zero-based index of the recording in the data pool (e.g., 0 for the first recording)."),
         examples=[0, 1],
     )
@@ -385,61 +386,13 @@ class MeasurementBookmarkListInput(BaseModel):
     )
 
 
-class DataLoggerCreateInput(BaseModel):
-    """Input for data_logger_create."""
+class DataLoggerListInput(ToolInput):
+    """Input for listing on-platform data loggers."""
 
-    logger_name: str = Field(
-        description="Unique name for the data logger (e.g., 'CAN_Logger', 'HighRateLogger').",
-        examples=["CAN_Logger", "HighRateLogger"],
+    platform_name: Optional[str] = Field(
+        default=None,
+        description="Data-logging platform name; omit to list all data-logging platforms.",
     )
-
-
-class DataLoggerConfigureInput(BaseModel):
-    """Input for data_logger_configure."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to configure (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-    output_file_path: str = Field(
-        description=(
-            "Absolute file path for the output MF4 file (e.g., 'C:\\\\Logs\\\\can_log.mf4'). Directory must exist."
-        ),
-        examples=["C:\\Logs\\can_log.mf4"],
-    )
-    file_format: DataLoggerFileFormat = Field(
-        default=DataLoggerFileFormat.MF4,
-        description="File format: 'MF4' (default), 'ASC', 'CSV'.",
-        examples=["MF4", "ASC", "CSV"],
-    )
-    overwrite_existing: bool = Field(
-        default=True,
-        description="If True, overwrite existing output file. Defaults to True.",
-        examples=[True, False],
-    )
-
-
-class DataLoggerStartInput(BaseModel):
-    """Input for data_logger_start."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to start (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-
-
-class DataLoggerStopInput(BaseModel):
-    """Input for data_logger_stop."""
-
-    logger_name: str = Field(
-        description="Name of the data logger to stop (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
-
-
-class DataLoggerListInput(BaseModel):
-    """Input for data_logger_list."""
-
     limit: int = Field(
         default=200,
         ge=1,
@@ -453,16 +406,14 @@ class DataLoggerListInput(BaseModel):
     )
 
 
-class DataLoggerRemoveInput(BaseModel):
-    """Input for data_logger_remove."""
+class DataLoggerTargetInput(ToolInput):
+    """Input identifying one data logger on one data-logging platform."""
 
-    logger_name: str = Field(
-        description="Name of the data logger to remove (e.g., 'CAN_Logger').",
-        examples=["CAN_Logger"],
-    )
+    platform_name: str = Field(description="Data-logging platform name.")
+    logger_name: str = Field(description="Data logger name on that platform.")
 
 
-class MeasurementRasterAddInput(BaseModel):
+class MeasurementRasterAddInput(ToolInput):
     """Input for measurement_raster_add."""
 
     platform_name: str = Field(
@@ -475,7 +426,7 @@ class MeasurementRasterAddInput(BaseModel):
     )
 
 
-class MeasurementRasterListInput(BaseModel):
+class MeasurementRasterListInput(ToolInput):
     """Input for measurement_raster_list."""
 
     limit: int = Field(
@@ -491,7 +442,7 @@ class MeasurementRasterListInput(BaseModel):
     )
 
 
-class MeasurementRasterRemoveInput(BaseModel):
+class MeasurementRasterRemoveInput(ToolInput):
     """Input for measurement_raster_remove."""
 
     platform_name: str = Field(
@@ -504,7 +455,7 @@ class MeasurementRasterRemoveInput(BaseModel):
     )
 
 
-class MeasurementConfigureSettingsInput(BaseModel):
+class MeasurementConfigureSettingsInput(ToolInput):
     """Input for measurement_configure_settings."""
 
     data_pool_path: Optional[str] = Field(
@@ -527,14 +478,16 @@ class MeasurementConfigureSettingsInput(BaseModel):
     )
 
 
-class MeasurementBookmarkRemoveInput(BaseModel):
+class MeasurementBookmarkRemoveInput(ToolInput):
     """Input for measurement_bookmark_remove."""
 
     recording_index: int = Field(
+        ge=0,
         description="Zero-based index of the recording in the data pool.",
         examples=[0, 1],
     )
     bookmark_index: int = Field(
+        ge=0,
         description="Zero-based index of the bookmark within the recording's bookmark list.",
         examples=[0, 1],
     )
@@ -550,7 +503,9 @@ class MeasurementSignalAddResult(DictModelMixin, BaseModel):
     variable_name: str
     platform_name: str
     raster_name: str
-    is_connected: bool
+    is_connected: bool = Field(
+        description="Whether the signal is used in an instrument on a layout, not whether its platform is connected."
+    )
     active: bool
     recording_enabled: bool
     timestamp_utc: str
@@ -566,7 +521,10 @@ class MeasurementSignalRemoveResult(DictModelMixin, BaseModel):
 class MeasurementListSignalsResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     total_count: int
-    signals: list[dict] = []
+    signals: list[dict] = Field(
+        default_factory=list,
+        description="Configured signals; is_connected means used by an instrument on a layout.",
+    )
 
 
 class MeasurementConfigureBufferResult(DictModelMixin, BaseModel):
@@ -583,20 +541,29 @@ class MeasurementGetConfigurationResult(DictModelMixin, BaseModel):
     buffer: dict = {}
     signal_count: int
     signals: list[dict] = []
-    platforms_connected: list[str] = []
+    platforms_connected: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Legacy name for measurement-platform names. This list does not indicate platform connection state."
+        ),
+    )
     timestamp_utc: str
 
 
 class MeasurementStartResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    started: bool
-    platforms_measuring: list[str] = []
+    started: bool = Field(description="Whether the global measurement state was observed running after the request.")
+    platforms_measuring: list[str] | None = Field(
+        default=None,
+        description="Platforms observed measuring after the start, or null if individual states could not be verified.",
+    )
+    warnings: list[str] = Field(default_factory=list)
     timestamp_utc: str
 
 
 class MeasurementStopResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    stopped: bool
+    stopped: bool = Field(description="Whether the global measurement state was observed stopped after the request.")
     timestamp_utc: str
 
 
@@ -624,12 +591,24 @@ class TriggerRuleRemoveResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class StopConditionSnapshot(BaseModel):
+    """Main recorder stop-condition settings observed before a change."""
+
+    enabled: bool
+    condition_type: str
+    time_limit_seconds: float
+
+
 class TriggerConditionTimeLimitResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     configured: bool
     condition_type: str
     enabled: bool
     time_limit_seconds: float
+    previous: Optional[StopConditionSnapshot] = Field(
+        default=None,
+        description="Stop-condition settings before this change; use them to restore the recorder configuration.",
+    )
     timestamp_utc: str
 
 
@@ -683,46 +662,38 @@ class MeasurementBookmarkListResult(DictModelMixin, BaseModel):
     bookmarks: list[dict] = []
 
 
-class DataLoggerCreateResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    created: bool
+class DataLoggerInfo(DictModelMixin, BaseModel):
+    """Observed IXaDataLogger properties."""
+
+    platform_name: str
     logger_name: str
-    timestamp_utc: str
-
-
-class DataLoggerConfigureResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    configured: bool
-    logger_name: str
-    output_file_path: str
-    file_format: str
-    overwrite_existing: bool
-
-
-class DataLoggerStartResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    started: bool
-    logger_name: str
-    timestamp_utc: str
-
-
-class DataLoggerStopResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    stopped: bool
-    logger_name: str
-    timestamp_utc: str
+    guid: str
+    is_active: bool = Field(description="True when the logger is written to the RTA file and platform (Activate).")
+    is_known: bool = Field(description="False when the logger exists only on the platform, not in the experiment.")
 
 
 class DataLoggerListResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
+    total_platforms: int
     total_loggers: int
-    loggers: list[dict] = []
+    loggers: list[DataLoggerInfo] = []
 
 
-class DataLoggerRemoveResult(DictModelMixin, BaseModel):
-    model_config = {"extra": "allow"}
-    removed: bool
+class DataLoggerCreateResult(DictModelMixin, BaseModel):
+    created: bool
+    logger: DataLoggerInfo
+    timestamp_utc: str
+
+
+class DataLoggerActionResult(DictModelMixin, BaseModel):
+    action: Literal["activate", "deactivate", "start", "stop", "remove"]
+    platform_name: str
     logger_name: str
+    is_active: Optional[bool] = Field(
+        default=None,
+        description="IsActive read after the call; null after remove or when it could not be read.",
+    )
+    warnings: list[str] = []
     timestamp_utc: str
 
 
@@ -769,7 +740,7 @@ class MeasurementBookmarkRemoveResult(DictModelMixin, BaseModel):
 # ── Consolidated manage input models ─────────────────────────────────────────
 
 
-class MeasurementQueryInput(BaseModel):
+class MeasurementQueryInput(ToolInput):
     """Input for measurement_query (read-only actions)."""
 
     action: MeasurementQueryAction = Field(
@@ -780,7 +751,7 @@ class MeasurementQueryInput(BaseModel):
     offset: int = Field(default=0, ge=0, description="Pagination offset (for list_signals).")
 
 
-class MeasurementManageInput(BaseModel):
+class MeasurementManageInput(ToolInput):
     """Input for measurement_manage consolidated tool (mutating actions only)."""
 
     action: MeasurementManageAction = Field(
@@ -819,11 +790,20 @@ class MeasurementManageInput(BaseModel):
         description="Auto-save file format (for configure_settings).",
         examples=["MF4", "ASC"],
     )
-    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
-    offset: int = Field(default=0, ge=0, description="Pagination offset.")
+    limit: int = Field(
+        default=200,
+        ge=1,
+        le=1000,
+        description="Not used by any controldesk_measurement_manage action; accepted for compatibility and ignored.",
+    )
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any controldesk_measurement_manage action; accepted for compatibility and ignored.",
+    )
 
 
-class MeasurementRasterManageInput(BaseModel):
+class MeasurementRasterManageInput(ToolInput):
     """Input for measurement_raster_manage consolidated tool."""
 
     action: MeasurementRasterManageAction = Field(
@@ -849,7 +829,7 @@ class MeasurementRasterManageInput(BaseModel):
     offset: int = Field(default=0, ge=0, description="Pagination offset.")
 
 
-class TriggerManageInput(BaseModel):
+class TriggerManageInput(ToolInput):
     """Input for trigger_manage consolidated tool."""
 
     action: TriggerManageAction = Field(
@@ -898,7 +878,7 @@ class TriggerManageInput(BaseModel):
     )
 
 
-class RecordingManageInput(BaseModel):
+class RecordingManageInput(ToolInput):
     """Input for recording_manage consolidated tool."""
 
     action: RecordingManageAction = Field(
@@ -909,8 +889,9 @@ class RecordingManageInput(BaseModel):
         examples=["list_recordings", "bookmark_add"],
     )
     recording_index: Optional[int] = Field(
+        ge=0,
         default=None,
-        description="Recording index in data pool (for export_recording, bookmark_list, bookmark_remove).",
+        description="Zero-based recording index in the data pool (export_recording, bookmark_list, bookmark_remove).",
         examples=[0, 1],
     )
     export_path: Optional[str] = Field(
@@ -937,58 +918,31 @@ class RecordingManageInput(BaseModel):
         description="Bookmark description (for bookmark_add).",
     )
     bookmark_index: Optional[int] = Field(
+        ge=0,
         default=None,
-        description="Bookmark index (for bookmark_remove).",
+        description="Zero-based bookmark index within the recording (for bookmark_remove).",
         examples=[0, 1],
     )
     limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
     offset: int = Field(default=0, ge=0, description="Pagination offset.")
 
 
-class DataLoggerManageInput(BaseModel):
+class DataLoggerManageInput(ToolInput):
     """Input for data_logger_manage consolidated tool."""
 
     action: DataLoggerManageAction = Field(
-        description="Action to perform: create, configure, start, stop, list, or remove.",
-        examples=["create", "start"],
+        description="Action to perform: list, create, activate, deactivate, start, stop, or remove.",
+        examples=["list", "start"],
+    )
+    platform_name: Optional[str] = Field(
+        default=None,
+        description=("Data-logging platform name (required for every action except list; optional filter for list)."),
+        examples=["MicroAutoBox III"],
     )
     logger_name: Optional[str] = Field(
         default=None,
-        description="Data logger name (required for all except list).",
-        examples=["CAN_Logger", "HighRateLogger"],
+        description="Data logger name on the platform (required for every action except list).",
+        examples=["DataLogger1"],
     )
-    output_file_path: Optional[str] = Field(
-        default=None,
-        description="Absolute output file path (for configure).",
-        examples=["C:\\Logs\\can_log.mf4"],
-    )
-    file_format: DataLoggerFileFormat = Field(
-        default=DataLoggerFileFormat.MF4,
-        description="Output file format (for configure).",
-        examples=["MF4", "ASC", "CSV"],
-    )
-    overwrite_existing: bool = Field(
-        default=True,
-        description="Overwrite existing output file (for configure).",
-    )
-    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
-    offset: int = Field(default=0, ge=0, description="Pagination offset.")
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the measurement domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class MeasurementDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from measurement_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]
+    limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit (list only).")
+    offset: int = Field(default=0, ge=0, description="Pagination offset (list only).")

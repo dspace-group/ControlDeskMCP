@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, PropertyMock
+import sys
+from types import ModuleType, SimpleNamespace
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
 from controldesk_mcp.com_bridge.domains.application_com import (
+    get_running_version,
+    get_running_versions,
     get_version,
     get_window_state,
     get_window_visible,
@@ -19,6 +23,88 @@ from controldesk_mcp.com_bridge.domains.application_com import (
     show_window,
 )
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgePreconditionError, BridgeTimeoutError
+
+
+class TestGetRunningVersion:
+    def test_returns_version_of_registered_running_instance(self) -> None:
+        client = ModuleType("win32com.client")
+
+        def get_active_object(prog_id: str) -> object:
+            if prog_id.endswith("2026-B"):
+                raise Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+            if prog_id.endswith("2026-A"):
+                return object()
+            raise AssertionError(f"Unexpected ProgID: {prog_id}")
+
+        client.GetActiveObject = get_active_object  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B", "ControlDeskNG.Application.2026-A"],
+            ),
+        ):
+            assert get_running_version() == "2026-A"
+
+    def test_lists_every_running_instance_in_registration_order(self) -> None:
+        client = ModuleType("win32com.client")
+
+        def get_active_object(prog_id: str) -> object:
+            if prog_id.endswith("2025-B"):
+                raise Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+            return object()
+
+        client.GetActiveObject = get_active_object  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        prog_ids = [f"ControlDeskNG.Application.{v}" for v in ("2026-B", "2026-A", "2025-B")]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=prog_ids,
+            ),
+        ):
+            assert get_running_versions() == ["2026-B", "2026-A"]
+
+    def test_returns_empty_when_no_registered_instance_is_running(self) -> None:
+        client = ModuleType("win32com.client")
+        client.GetActiveObject = lambda _prog_id: (_ for _ in ()).throw(  # type: ignore[attr-defined]
+            Exception(-2147221021, "Operation unavailable")  # noqa: TRY002
+        )
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B"],
+            ),
+        ):
+            assert get_running_version() == ""
+
+    def test_surfaces_unexpected_active_object_errors(self) -> None:
+        error = Exception(-2147467259, "Access denied")  # noqa: TRY002
+        client = ModuleType("win32com.client")
+        client.GetActiveObject = lambda _prog_id: (_ for _ in ()).throw(error)  # type: ignore[attr-defined]
+        win32com = ModuleType("win32com")
+        win32com.client = client  # type: ignore[attr-defined]
+        with (
+            patch.dict(sys.modules, {"win32com": win32com, "win32com.client": client}),
+            patch(
+                "controldesk_mcp.com_bridge.domains.application_com.registered_versioned_prog_ids",
+                return_value=["ControlDeskNG.Application.2026-B"],
+            ),
+            pytest.raises(BridgeError) as caught,
+        ):
+            get_running_version()
+
+        assert caught.value.__cause__ is error
+        assert caught.value.com_interface == "IApplication"
+        assert caught.value.com_method == "GetActiveObject"
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -132,6 +218,18 @@ class TestSetGetWindowVisible:
         assert isinstance(result, bool)
         assert result is True
 
+    @pytest.mark.parametrize(("raw", "expected"), [(False, False), (0, False), (1, True), (-1, True)])
+    def test_get_window_visible_accepts_com_boolean_representations(self, raw: object, expected: bool) -> None:
+        app = SimpleNamespace(MainWindow=SimpleNamespace(Visible=raw))
+        assert get_window_visible(app) is expected
+
+    @pytest.mark.parametrize("raw", [None, "False", 2])
+    def test_get_window_visible_rejects_unknown_values(self, raw: object) -> None:
+        app = SimpleNamespace(MainWindow=SimpleNamespace(Visible=raw))
+        with pytest.raises(BridgeError) as caught:
+            get_window_visible(app)
+        assert caught.value.error_code == "WINDOW_VISIBILITY_UNKNOWN"
+
     def test_get_window_visible_raises_on_com_error(self) -> None:
         app = MagicMock()
         type(app.MainWindow).Visible = PropertyMock(side_effect=Exception("com error"))
@@ -198,14 +296,14 @@ class TestSetWindowPosition:
         with pytest.raises(BridgePreconditionError) as exc_info:
             set_window_position(app, 0, 0, 800, 600)
         assert exc_info.value.error_code == "BRIDGE_WINDOW_NOT_NORMAL"
-        assert "app_set_window_state" in exc_info.value.recovery_hint
+        assert "controldesk_app_window_manage with action='set_state'" in exc_info.value.recovery_hint
 
     def test_raises_precondition_when_fullscreen(self) -> None:
         app = _make_app(main_window_state=0)  # Normal state but fullscreen
         type(app.MainWindow).FullScreenModeEnabled = PropertyMock(return_value=True)
         with pytest.raises(BridgePreconditionError) as exc_info:
             set_window_position(app, 0, 0, 800, 600)
-        assert "app_set_fullscreen" in exc_info.value.recovery_hint
+        assert "controldesk_app_window_manage with action='set_fullscreen'" in exc_info.value.recovery_hint
 
     def test_raises_on_com_error(self) -> None:
         app = MagicMock()

@@ -2,7 +2,7 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Open MCP Inspector (connect to running server)",
+            "label": "Open MCP Inspector (starts server over stdio)",
             "type": "shell",
             "command": "npx",
             "args": [

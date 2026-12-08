@@ -2,17 +2,35 @@
 
 from __future__ import annotations
 
+import sys
+from types import ModuleType
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
+from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState, is_connection_lost_error
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
 
 
+class _FakeWin32Client(ModuleType):
+    def __init__(self) -> None:
+        super().__init__("win32com.client")
+        self.GetActiveObject = MagicMock()
+        self.Dispatch = MagicMock()
+
+
+@pytest.fixture
+def fake_win32_client():
+    client = _FakeWin32Client()
+    package = ModuleType("win32com")
+    setattr(package, "client", client)
+    with patch.dict(sys.modules, {"win32com": package, "win32com.client": client}):
+        yield client
+
+
 class TestComConnection:
-    def _make(self, max_retries: int = 3) -> ComConnection:
-        return ComConnection(max_retries=max_retries)
+    def _make(self) -> ComConnection:
+        return ComConnection()
 
     # ── connect ────────────────────────────────────────────────────────────────
 
@@ -33,6 +51,65 @@ class TestComConnection:
             with patch("controldesk_mcp.com_bridge.connection.resolve_prog_id", return_value="CD.App"):
                 with pytest.raises(BridgeConnectionError):
                     conn.connect("")
+
+    def test_attach_only_connects_to_running_object_without_launching(
+        self, fake_win32_client: _FakeWin32Client
+    ) -> None:
+        conn = self._make()
+        app = MagicMock()
+        fake_win32_client.GetActiveObject.return_value = app
+
+        assert conn.connect("2026-B", attach_only=True) is False
+
+        assert conn.get_app() is app
+        fake_win32_client.GetActiveObject.assert_called_once_with("ControlDeskNG.Application.2026-B")
+        fake_win32_client.Dispatch.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("error", "error_code"),
+        [
+            (Exception(-2147221021, "Object unavailable"), "COM_ACTIVE_OBJECT_UNAVAILABLE"),
+            (Exception(-2147312566, "Type library cannot be loaded"), "COM_TYPE_LIBRARY_UNAVAILABLE"),
+        ],
+    )
+    def test_attach_only_lookup_failure_never_launches(
+        self, fake_win32_client: _FakeWin32Client, error: Exception, error_code: str
+    ) -> None:
+        conn = self._make()
+        fake_win32_client.GetActiveObject.side_effect = error
+
+        with pytest.raises(BridgeError) as caught:
+            conn.connect("2026-B", attach_only=True)
+
+        assert caught.value.error_code == error_code
+        assert caught.value.com_method == "GetActiveObject"
+        assert conn.state is ConnectionState.DISCONNECTED
+        fake_win32_client.Dispatch.assert_not_called()
+
+    def test_normal_connect_still_launches_when_running_object_is_unavailable(
+        self, fake_win32_client: _FakeWin32Client
+    ) -> None:
+        conn = self._make()
+        app = MagicMock()
+        fake_win32_client.GetActiveObject.side_effect = Exception(-2147221021, "Object unavailable")
+        fake_win32_client.Dispatch.return_value = app
+
+        assert conn.connect("2026-B") is True
+
+        assert conn.get_app() is app
+        fake_win32_client.Dispatch.assert_called_once_with("ControlDeskNG.Application.2026-B")
+
+    @pytest.mark.parametrize("prog_id", ["ControlDeskNG.Application.2026-A", "Unversioned.Application"])
+    def test_restrict_to_existing_rejects_mismatched_or_unknown_version(self, prog_id: str) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._prog_id = prog_id
+
+        with pytest.raises(BridgeError) as caught:
+            conn.restrict_to_existing("2026-B")
+
+        assert caught.value.error_code == "APP_ATTACH_ONLY_VERSION_CONFLICT"
 
     # ── disconnect ─────────────────────────────────────────────────────────────
 
@@ -76,13 +153,29 @@ class TestComConnection:
 
     def test_get_connected_version_returns_version_token(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "ControlDeskNG.Application.2026-A"
         assert conn.get_connected_version() == "2026-A"
 
     def test_get_connected_version_uppercase_normalised(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "ControlDeskNG.Application.2025-b"
         assert conn.get_connected_version() == "2025-B"
+
+    def test_get_connected_version_ignores_stale_prog_id(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.DISCONNECTED
+        conn._prog_id = "ControlDeskNG.Application.2026-A"
+        assert conn.get_connected_version() == ""
+
+    def test_get_connected_version_requires_an_application_object(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._prog_id = "ControlDeskNG.Application.2026-A"
+        assert conn.get_connected_version() == ""
 
     def test_get_connected_version_empty_when_no_prog_id(self) -> None:
         conn = self._make()
@@ -91,27 +184,74 @@ class TestComConnection:
 
     def test_get_connected_version_empty_for_unversioned_prog_id(self) -> None:
         conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
         conn._prog_id = "SomeOther.Application"
         assert conn.get_connected_version() == ""
 
-    # ── reconnect ─────────────────────────────────────────────────────────────
+    # ── lost connection ───────────────────────────────────────────────────────
 
-    def test_reconnect_succeeds(self) -> None:
+    def test_mark_lost_releases_app_and_disconnects(self) -> None:
         conn = self._make()
-        conn._prog_id = "CD.App"
         conn._state = ConnectionState.CONNECTED
-        mock_app = MagicMock()
-        with patch.object(conn, "_dispatch", return_value=(mock_app, True)):
-            conn.reconnect()
-        assert conn.state is ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn.mark_lost()
+        assert conn.state is ConnectionState.DISCONNECTED
+        assert conn._app is None
 
-    def test_reconnect_raises_after_max_retries(self) -> None:
-        conn = self._make(max_retries=2)
-        conn._prog_id = "CD.App"
-        with patch.object(conn, "_dispatch", side_effect=BridgeConnectionError("fail")):
-            with pytest.raises(BridgeConnectionError):
-                conn.reconnect()
-        assert conn.state is ConnectionState.FAILED
+    def test_mark_lost_leaves_a_disconnected_connection_alone(self) -> None:
+        conn = self._make()
+        app = MagicMock()
+        conn._app = app
+        conn.mark_lost()
+        assert conn.state is ConnectionState.DISCONNECTED
+        assert conn._app is app
+
+    def test_is_alive_true_when_probe_answers(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        assert conn.is_alive() is True
+
+    def test_is_alive_false_when_probe_fails(self) -> None:
+        conn = self._make()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._app._oleobj_.GetTypeInfoCount.side_effect = Exception(-2147023174, "RPC server unavailable")
+        assert conn.is_alive() is False
+
+    def test_is_alive_false_when_disconnected(self) -> None:
+        assert self._make().is_alive() is False
+
+
+class TestIsConnectionLostError:
+    @pytest.mark.parametrize("hresult", [0x80010108, 0x800706BA, 0x800706BE, 0x80010007, 0x80010012])
+    def test_mapped_error_with_lost_hresult(self, hresult: int) -> None:
+        assert is_connection_lost_error(BridgeConnectionError("gone", hresult=hresult)) is True
+
+    def test_raw_com_error_with_signed_hresult(self) -> None:
+        # pywintypes.com_error carries the HRESULT as a signed int in args[0].
+        assert is_connection_lost_error(Exception(-2147023174, "RPC server unavailable")) is True
+
+    def test_error_raised_from_lost_error(self) -> None:
+        try:
+            try:
+                raise Exception(-2147417848, "disconnected")  # RPC_E_DISCONNECTED
+            except Exception as inner:
+                raise BridgeError("wrapped") from inner
+        except BridgeError as exc:
+            assert is_connection_lost_error(exc) is True
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            BridgeConnectionError("server fault", hresult=0x80010105),
+            BridgeConnectionError("not connected"),
+            ValueError("bad value"),
+        ],
+    )
+    def test_other_errors_are_not_lost(self, exc: Exception) -> None:
+        assert is_connection_lost_error(exc) is False
 
 
 # ── domains.application_com ───────────────────────────────────────────────────

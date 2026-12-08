@@ -8,21 +8,22 @@ COM entry points:
   app.LayoutManagement.ActiveLayout         (IXaLayoutDocument)
 
 IXaLayoutManagement properties used:
-  .Layouts       → IXaLayouts  (collection of all layouts in the experiment)
-  .ActiveLayout  → IXaLayoutDocument  (currently active layout)
+  .Layouts       → IXaLayouts  (collection of currently open layouts)
+  .ActiveLayout  → IXaLayoutDocument  (last-activated layout; may not be the active document)
 
 IXaLayouts methods used:
   .Count                        → int
-  .Item(name)                   → IXaLayout
-  .Add(name)                    → IXaLayout
+  .Item(name)                   → IXaLayoutDocument
+  .Contains(name)               → bool
+  .Add(name)                    → IXaLayoutDocument
   .Import(path)                 → void
   .ImportConnectionFile(path)   → void
   .ExportConnectionFile(path)   → void
 
-IXaLayout properties / methods used:
+IXaLayoutDocument properties / methods used:
   .Name          → str   (read-only)
-  .FilePath      → str   (read-only)
-  .IsOpen        → bool  (read-only)
+  .Path          → str   (read-only, full path)
+  .Active        → bool  (read-only, current active-document state)
   .EditingMode   → int   (read/write — LayoutEditingMode enum integer)
   .Open()        → void  (open and display the layout)
   .Close(bool)   → void  (close; bool = save before close)
@@ -89,41 +90,37 @@ def _get_layouts(app: Any) -> Any:
 
 
 def _get_layout_item(layouts: Any, name: str) -> Any:
-    """Return the IXaLayout for *name*; raises BridgePreconditionError if not found."""
+    """Return an open IXaLayoutDocument by name, distinguishing absence from COM errors."""
     try:
         return layouts.Item(name)
-    except Exception as exc:
+    except Exception as item_exc:
+        try:
+            exists = bool(layouts.Contains(name))
+        except Exception as contains_exc:
+            raise map_com_error(contains_exc, interface="IXaLayouts", method="Contains") from contains_exc
+
+        if exists:
+            raise map_com_error(item_exc, interface="IXaLayouts", method="Item") from item_exc
+
         raise BridgePreconditionError(
-            f"Layout '{name}' does not exist in the active experiment. Call layout_list to see available layouts.",
+            f"Layout '{name}' is not open in the active experiment. Call controldesk_layout_list to see open layouts.",
             error_code="BRIDGE_LAYOUT_NOT_FOUND",
-            recovery_hint=("Use layout_list() to enumerate available layout names. Layout names are case-sensitive."),
-        ) from exc
+            recovery_hint=(
+                "Use controldesk_layout_list to enumerate open layout names. Layout names are case-sensitive."
+            ),
+        ) from item_exc
 
 
 # ── layout_list ───────────────────────────────────────────────────────────────
 
 
 def layout_list(app: Any) -> list[dict[str, Any]]:
-    """Return a list of dicts describing every layout in the active experiment.
+    """Return a list of dicts describing currently open layouts in the active experiment.
 
     Each dict has keys: ``name``, ``file_path``, ``is_open``, ``is_active``, ``editing_mode``.
     """
     layouts = _get_layouts(app)
     try:
-        mgmt = _get_layout_management(app)
-        active_layout = None
-        try:
-            active_layout = mgmt.ActiveLayout
-        except Exception:
-            pass
-
-        active_name: str | None = None
-        if active_layout is not None:
-            try:
-                active_name = str(active_layout.Name)
-            except Exception:
-                pass
-
         count = int(layouts.Count)
     except Exception as exc:
         raise map_com_error(exc, interface="IXaLayouts", method="Count") from exc
@@ -132,22 +129,24 @@ def layout_list(app: Any) -> list[dict[str, Any]]:
     for i in range(count):
         try:
             layout = layouts.Item(i)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaLayouts", method="Item") from exc
+
+        try:
             name = str(layout.Name)
-            file_path = str(layout.FilePath) if hasattr(layout, "FilePath") else ""
-            is_open = bool(layout.IsOpen) if hasattr(layout, "IsOpen") else False
-            editing_mode = _parse_editing_mode(layout.EditingMode) if hasattr(layout, "EditingMode") else "Unknown"
-            is_active = name == active_name
+            file_path = str(layout.Path)
+            editing_mode = _parse_editing_mode(layout.EditingMode)
             result.append(
                 {
                     "name": name,
                     "file_path": file_path,
-                    "is_open": is_open,
-                    "is_active": is_active,
+                    "is_open": True,
+                    "is_active": bool(layout.Active),
                     "editing_mode": editing_mode,
                 }
             )
         except Exception as exc:
-            raise map_com_error(exc, interface="IXaLayouts", method="Item") from exc
+            raise map_com_error(exc, interface="IXaLayoutDocument", method="properties") from exc
 
     return result
 
@@ -247,36 +246,23 @@ def layout_activate(app: Any, name: str) -> dict[str, Any]:
 
 
 def layout_get_info(app: Any, name: str) -> dict[str, Any]:
-    """Return metadata about a specific layout.
+    """Return metadata about a specific open layout.
 
     Returns dict with: name, file_path, is_open, is_active, editing_mode.
     """
     layouts = _get_layouts(app)
     layout = _get_layout_item(layouts, name)
-    mgmt = _get_layout_management(app)
-
-    active_name: str | None = None
-    try:
-        al = mgmt.ActiveLayout
-        if al is not None:
-            active_name = str(al.Name)
-    except Exception:
-        pass
 
     try:
-        file_path = str(layout.FilePath) if hasattr(layout, "FilePath") else ""
-        is_open = bool(layout.IsOpen) if hasattr(layout, "IsOpen") else False
-        editing_mode = _parse_editing_mode(layout.EditingMode) if hasattr(layout, "EditingMode") else "Unknown"
-        is_active = name == active_name
         return {
-            "name": name,
-            "file_path": file_path,
-            "is_open": is_open,
-            "is_active": is_active,
-            "editing_mode": editing_mode,
+            "name": str(layout.Name),
+            "file_path": str(layout.Path),
+            "is_open": True,
+            "is_active": bool(layout.Active),
+            "editing_mode": _parse_editing_mode(layout.EditingMode),
         }
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaLayout", method="properties") from exc
+        raise map_com_error(exc, interface="IXaLayoutDocument", method="properties") from exc
 
 
 # ── layout_configure ──────────────────────────────────────────────────────────
@@ -317,7 +303,8 @@ def layout_export(app: Any, export_path: str) -> dict[str, Any]:
         active_layout = mgmt.ActiveLayout
         if active_layout is None:
             raise BridgePreconditionError(
-                "No active layout open. Call layout_open or layout_activate first.",
+                "No active layout. Call controldesk_layout_manage with action='open' or "
+                "controldesk_layout_manage with action='activate' first.",
                 error_code="BRIDGE_NO_ACTIVE_LAYOUT",
                 recovery_hint="Open and activate a layout before exporting.",
             )

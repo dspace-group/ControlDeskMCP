@@ -3,13 +3,13 @@
 Prompts registered:
   run_measurement_workflow        — configure raster, add signals, record, export
   add_measurement_bookmark        — annotate a running recording with a named bookmark
-  manage_data_loggers             — create, configure, run, and remove data loggers
+  manage_data_loggers             — list, create, activate, run, and remove on-platform data loggers
   configure_measurement_triggers  — create trigger rules with time or signal conditions
 
 Measurement tools used across these prompts:
     Core:        controldesk_measurement_start, controldesk_measurement_stop,
                              controldesk_measurement_manage, controldesk_measurement_query
-    Lazy tools:  controldesk_measurement_discover, controldesk_measurement_raster_manage,
+    Other tools:  controldesk_measurement_raster_manage,
                              controldesk_measurement_recording_manage, controldesk_measurement_trigger_manage,
                              controldesk_measurement_data_logger_manage
 
@@ -43,7 +43,7 @@ def run_measurement_workflow(
         if signals
         else "   Call `controldesk_measurement_query` with action='list_signals' first to browse signals."
     )
-    export_hint = f" with recording_name='{recording_name}'" if recording_name else ""
+    recording_hint = f" named '{recording_name}'" if recording_name else ""
 
     return [
         {
@@ -58,17 +58,17 @@ def run_measurement_workflow(
                 f"1. Call `controldesk_measurement_query` with action='get_state' — if already running, call "
                 f"   `controldesk_measurement_stop` first.\n"
                 f"2. Call `controldesk_measurement_query` with action='get_configuration'.\n"
-                f"3. Call `controldesk_measurement_discover` to activate raster and recording tools.\n"
-                f"4. Call `controldesk_measurement_raster_manage` with action='raster_list'. "
+                f"3. Call `controldesk_measurement_raster_manage` with action='raster_list'. "
                 f"   If `{raster_name}` is missing, use action='raster_add' with "
                 f"   raster_interval_ms={sample_time_ms}.\n"
-                f"5. {signal_step}\n"
-                f"6. Call `controldesk_measurement_manage` to configure signals and settings{export_hint}.\n"
-                f"7. Call `controldesk_measurement_start` to begin recording.\n"
-                f"8. After the desired duration, call `controldesk_measurement_stop`.\n"
-                f"9. Call `controldesk_measurement_recording_manage` with "
-                f"action='list_recordings' to confirm the file.\n"
-                f"10. Report: raster used, signals captured, recording path, and duration."
+                f"4. {signal_step}\n"
+                f"5. Call `controldesk_measurement_manage` with action='signal_add' and connection_path for each "
+                f"   signal, and with action='configure_settings' for the data pool path and auto-save.\n"
+                f"6. Call `controldesk_measurement_start` to begin recording.\n"
+                f"7. After the desired duration, call `controldesk_measurement_stop`.\n"
+                f"8. Call `controldesk_measurement_recording_manage` with "
+                f"action='list_recordings' to confirm the recording{recording_hint}.\n"
+                f"9. Report: raster used, signals captured, recording path, and duration."
             ),
         }
     ]
@@ -102,12 +102,11 @@ def add_measurement_bookmark(
                 f"**Steps — execute in order:**\n\n"
                 f"1. Call `controldesk_measurement_query` with action='get_state' to confirm a recording is running. "
                 f"   If not running, start one first (see `run_measurement_workflow` prompt).\n"
-                f"2. Call `controldesk_measurement_discover` to activate recording tools.\n"
-                f"3. Call `controldesk_measurement_recording_manage` with "
+                f"2. Call `controldesk_measurement_recording_manage` with "
                 f"action='bookmark_add'{label_arg} to insert the bookmark "
                 f"   at the current timestamp.\n"
-                f"4. Use action='bookmark_list' to confirm the bookmark; use action='bookmark_remove' to remove one.\n"
-                f"5. Report: bookmark label, timestamp, and total bookmark count."
+                f"3. Use action='bookmark_list' to confirm the bookmark; use action='bookmark_remove' to remove one.\n"
+                f"4. Report: bookmark label, timestamp, and total bookmark count."
             ),
         }
     ]
@@ -119,39 +118,37 @@ def add_measurement_bookmark(
 @mcp.prompt(
     name="manage_data_loggers",
     description=(
-        "Guided workflow for creating and managing ControlDesk data loggers: "
-        "create a named logger, configure its output file, start/stop logging, "
-        "list all loggers, and remove when done. "
-        "Data loggers capture signals to external files independently of the main "
-        "measurement recording."
+        "Guided workflow for on-platform data loggers (MicroAutoBox III, MicroLabBox II, "
+        "SCALEXIO DS6001): list, create, activate, start/stop, and remove a logger. "
+        "Data loggers record on the platform; they are neither the PC-side recorder "
+        "nor a Bus Navigator bus logger and have no output-file settings."
     ),
 )
 def manage_data_loggers(
     logger_name: str = "",
-    output_file: str = "",
+    platform_name: str = "",
 ) -> list[dict]:
     """Generate a data logger management workflow prompt."""
-    name_arg = f", name='{logger_name}'" if logger_name else ""
-    file_arg = f", output_file_path='{output_file}'" if output_file else ""
+    target = f"platform_name='{platform_name or '<platform>'}', logger_name='{logger_name or '<logger>'}'"
 
     return [
         {
             "role": "user",
             "content": (
-                f"Create and run a ControlDesk data logger.\n\n"
+                f"Manage a ControlDesk on-platform data logger.\n\n"
                 f"**Parameters:**\n"
-                f"- Logger name: {logger_name or '(auto-generated)'}\n"
-                f"- Output file: {output_file or '(auto-generated)'}\n\n"
-                f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_measurement_discover` to activate data logger tools.\n"
-                f"2. Call `controldesk_measurement_data_logger_manage` with action='list' to see existing loggers.\n"
-                f"3. Call `controldesk_measurement_data_logger_manage` with action='create'{name_arg}.\n"
-                f"4. Call `controldesk_measurement_data_logger_manage` with action='configure'{file_arg}.\n"
-                f"5. Call `controldesk_measurement_start` to start the measurement (required before "
-                f"   data loggers can record).\n"
-                f"6. Use action='start' to begin writing and action='stop' to flush and close the file.\n"
-                f"7. When no longer needed, use action='remove'.\n"
-                f"8. Report: logger name, output file path, capture duration."
+                f"- Platform: {platform_name or '(choose from the list result)'}\n"
+                f"- Logger name: {logger_name or '(choose a new name)'}\n\n"
+                f"**Steps — execute in order and ask before each state change:**\n\n"
+                f"1. Call `controldesk_measurement_data_logger_manage` with action='list'. "
+                f"An empty list means the experiment has no data-logging platform; stop and report that. "
+                f"For PC-side MF4 files use the recorder tools instead.\n"
+                f"2. If the logger does not exist, call action='create' with {target}.\n"
+                f"3. Call action='activate' with {target} to write it to the RTA file and platform.\n"
+                f"4. Use action='start' and later action='stop' with {target}.\n"
+                f"5. When no longer needed, call action='deactivate' and then action='remove'.\n"
+                f"6. After each step, call action='list' and report is_active and is_known. "
+                f"On DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN, list before any retry."
             ),
         }
     ]
@@ -183,22 +180,21 @@ def configure_measurement_triggers(
                 f"**Parameters:**\n"
                 f"- Trigger signal: {signal_path or '(to be selected)'}\n\n"
                 f"**Trigger types available:**\n\n"
-                f"**Time-limit trigger** (stops recording after a fixed duration):\n"
-                f"1. Call `controldesk_measurement_discover` to activate trigger tools.\n"
-                f"2. Call `controldesk_measurement_trigger_manage` with action='rule_create' to create a rule.\n"
-                f"3. Call `controldesk_measurement_trigger_manage` with "
-                f"action='condition_time_limit' to configure the duration "
-                f"   (e.g., stop_after_seconds=60).\n\n"
+                f"**Time-limit stop condition** (stops recording after a                 fixed duration):\n"
+                f"1. Call `controldesk_measurement_trigger_manage` with "
+                f"action='condition_time_limit', enabled=true and time_limit_seconds "
+                f"   (e.g., 60). No trigger rule is needed. Keep the returned                 `previous` settings.\n\n"
                 f"**Signal-based trigger** (starts or stops on a variable threshold):\n"
                 f"1. Call `controldesk_measurement_trigger_manage` with action='rule_create' to create a rule.\n"
                 f"2. Call `controldesk_measurement_trigger_manage` with "
                 f"action='condition_trigger_based' to configure the condition "
                 f"   {signal_hint}: set the signal path, threshold, and direction "
                 f"   (rising/falling/either).\n\n"
-                f"**Common steps after creating trigger rules:**\n"
-                f"3. Call `controldesk_measurement_start` — the trigger will control recording.\n"
-                f"4. When done testing, call `controldesk_measurement_trigger_manage` with "
-                f"action='rule_remove' to delete rules no "
+                f"**Common steps after configuring conditions:**\n"
+                f"3. Call `controldesk_measurement_start`, then `controldesk_recorder_main_start` with "
+                f"with_trigger=true. ControlDesk ignores start/stop conditions when with_trigger=false.\n"
+                f"4. When done testing, restore the previous stop-condition settings and call "
+                f"`controldesk_measurement_trigger_manage` with action='rule_remove' to delete rules no "
                 f"   longer needed.\n"
                 f"5. Report: trigger rule names, condition types, and configured thresholds."
             ),

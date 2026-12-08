@@ -511,41 +511,6 @@ class TestBusReplayAdminManage:
         assert result["error_code"] == "MISSING_PARAM"
 
 
-# ── bus_replay_discover ───────────────────────────────────────────────────────
-
-
-class TestBusReplayDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_one_tool(self) -> None:
-        from controldesk_mcp.tools.bus_replay.management import bus_replay_discover
-
-        result = await bus_replay_discover(AsyncMock())
-
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 2
-
-    @pytest.mark.asyncio
-    async def test_discover_has_admin_manage_tool(self) -> None:
-        from controldesk_mcp.tools.bus_replay.management import bus_replay_discover
-
-        result = await bus_replay_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_bus_replay_admin_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_admin_manage_actions(self) -> None:
-        from controldesk_mcp.tools.bus_replay.management import bus_replay_discover
-
-        result = await bus_replay_discover(AsyncMock())
-
-        admin_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_bus_replay_admin_manage")
-        assert "remove" in admin_tool["actions"]
-        assert "clear_all" in admin_tool["actions"]
-        assert "set_activated" in admin_tool["actions"]
-        assert "rename" in admin_tool["actions"]
-
-
 class TestBusReplayInputModels:
     """Test input model validation and serialization."""
 

@@ -12,9 +12,9 @@ class TestAnnotationInfo:
     def test_defaults(self):
         ann = AnnotationInfo()
         assert ann == {
-            "readOnlyHint": True,
-            "destructiveHint": False,
-            "idempotentHint": True,
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": False,
             "openWorldHint": False,
         }
 
@@ -30,8 +30,8 @@ class TestAnnotationInfo:
     def test_read_only_false(self):
         ann = AnnotationInfo(read_only=False)
         assert ann["readOnlyHint"] is False
-        assert ann["destructiveHint"] is False
-        assert ann["idempotentHint"] is True
+        assert ann["destructiveHint"] is True
+        assert ann["idempotentHint"] is False
         assert ann["openWorldHint"] is False
 
     def test_destructive_and_not_idempotent(self):

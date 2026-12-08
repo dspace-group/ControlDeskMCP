@@ -1,9 +1,12 @@
 """MCP resources exposing server metadata for the MCP Inspector and LLM context.
 
 Resources registered (all read-only; none require a live ControlDesk connection):
-  controldesk://server/info              — version, transport, and COM settings
+  controldesk://server/info              — version, tool surface, and COM settings
   controldesk://server/tool-catalog      — full list of registered tools with descriptions
   controldesk://server/connection-status — live COM bridge state (reads in-memory state only)
+
+Annotations carry audience and priority only. lastModified is omitted: these
+values are fixed at startup or reflect live in-memory state.
 
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
 All config access goes through controldesk_mcp.config.settings.
@@ -14,8 +17,11 @@ from __future__ import annotations
 
 import json
 
+from mcp.types import Annotations
+
 import controldesk_mcp.com_bridge as com_bridge
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.config.toolsets import TOOLSET_DOMAINS
 from controldesk_mcp.server.app import mcp
 
 # ── Resource 1 — Server Info ──────────────────────────────────────────────────
@@ -26,26 +32,33 @@ from controldesk_mcp.server.app import mcp
     name="ServerInfo",
     title="Server Info",
     description=(
-        "Server version, transport configuration, and COM timeout settings. "
-        "Always available — no ControlDesk connection required. "
-        "Use this to verify which server instance is running and its configuration."
+        "Server version, enabled toolsets, read-only mode, output schemas, transport and COM timeout "
+        "settings. Always available — no ControlDesk connection required. "
+        "Use this to verify which server instance is running and which tools it offers."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["user", "assistant"], priority=0.3),
 )
 def get_server_info() -> str:
-    """Return server configuration as a JSON string."""
+    """Return server configuration as a JSON string.
+
+    ``toolsets`` is the live set, including toolsets enabled during the session
+    with ``controldesk_toolset_enable``, in canonical order.
+    """
     cfg = get_settings()
     return json.dumps(
         {
             "server_version": cfg.server_version,
+            "toolsets": [name for name in TOOLSET_DOMAINS if name in mcp.toolsets],
+            "read_only": mcp.read_only,
+            "output_schemas": mcp.output_schemas,
             "transport": cfg.mcp_transport,
             "host": cfg.mcp_host,
             "port": cfg.mcp_port,
             "controldesk_version_target": cfg.controldesk_version or "auto-detect",
             "com_timeout_ms": cfg.com_timeout_ms,
             "com_launch_timeout_ms": cfg.com_launch_timeout_ms,
-            "com_reconnect_attempts": cfg.com_reconnect_attempts,
+            "com_state_change_timeout_ms": cfg.com_state_change_timeout_ms,
         }
     )
 
@@ -64,16 +77,15 @@ def get_server_info() -> str:
         "Use this to discover available automation capabilities before calling tools."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.6),
 )
 def get_tool_catalog() -> str:
     """Return all registered tool names and descriptions as JSON.
 
-    Uses mcp._tool_manager.list_tools() — a synchronous method on the internal
-    ToolManager — because FastMCP provides no public non-protocol API for this.
-    The tool list is stable after startup so this is safe to call at any time.
+    Lists the tools this configuration offers (enabled toolsets, read-only
+    mode), the same set as ``tools/list``.
     """
-    tools = [{"name": t.name, "description": t.description or ""} for t in mcp._tool_manager.list_tools()]
+    tools = [{"name": t.name, "description": t.description or ""} for t in mcp.listed_tools()]
     tools.sort(key=lambda t: t["name"])
     return json.dumps({"count": len(tools), "tools": tools})
 
@@ -92,7 +104,7 @@ def get_tool_catalog() -> str:
         "Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": False},
+    annotations=Annotations(audience=["user", "assistant"], priority=0.8),
 )
 def get_connection_status() -> str:
     """Return the current COM bridge state as JSON."""

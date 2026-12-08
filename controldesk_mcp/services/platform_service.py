@@ -9,9 +9,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from controldesk_mcp import com_bridge
-from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError
+from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.config.settings import get_settings
-from controldesk_mcp.models.envelope_builder import build_envelope
+from controldesk_mcp.models.envelope_builder import build_envelope, unexpected_error_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.platform import (
     PlatformAddInput,
@@ -80,11 +80,11 @@ async def list_platforms() -> PlatformListResult | ErrorEnvelope:
         platforms = await com_bridge.dispatch(com_bridge.domains.platform_com.list_platforms, app)
         return PlatformListResult(platforms=platforms, count=len(platforms))
     except BridgeError as exc:
-        _log.warning("platform_list failed: %s", exc)
+        _log.warning("platform_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_list unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_list unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def get_platform_info(params: PlatformGetInfoInput) -> PlatformGetInfoResult | ErrorEnvelope:
@@ -93,11 +93,11 @@ async def get_platform_info(params: PlatformGetInfoInput) -> PlatformGetInfoResu
         info = await com_bridge.dispatch(com_bridge.domains.platform_com.get_platform_info, app, params.platform_name)
         return PlatformGetInfoResult(**info)
     except BridgeError as exc:
-        _log.warning("platform_get_info failed: %s", exc)
+        _log.warning("platform_get_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_get_info unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_get_info unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def add_platform(params: PlatformAddInput) -> PlatformAddResult | ErrorEnvelope:
@@ -108,11 +108,11 @@ async def add_platform(params: PlatformAddInput) -> PlatformAddResult | ErrorEnv
         )
         return PlatformAddResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_add failed: %s", exc)
+        _log.warning("platform_add failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_add unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_add unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def add_registered_platform(
@@ -125,11 +125,11 @@ async def add_registered_platform(
         )
         return PlatformAddRegisteredResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_add_registered failed: %s", exc)
+        _log.warning("platform_add_registered failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_add_registered unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_add_registered unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def remove_platform(params: PlatformRemoveInput) -> PlatformRemoveResult | ErrorEnvelope:
@@ -138,11 +138,11 @@ async def remove_platform(params: PlatformRemoveInput) -> PlatformRemoveResult |
         result = await com_bridge.dispatch(com_bridge.domains.platform_com.remove_platform, app, params.platform_name)
         return PlatformRemoveResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_remove failed: %s", exc)
+        _log.warning("platform_remove failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_remove unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_remove unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def register_hardware_platform(
@@ -159,11 +159,11 @@ async def register_hardware_platform(
         )
         return PlatformRegisterHardwareResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_register_hardware failed: %s", exc)
+        _log.warning("platform_register_hardware failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_register_hardware unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_register_hardware unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def clear_registered_platforms(
@@ -184,11 +184,11 @@ async def clear_registered_platforms(
             message="All registered platforms have been removed from PlatformManagement.",
         )
     except BridgeError as exc:
-        _log.warning("platform_clear_registered failed: %s", exc)
+        _log.warning("platform_clear_registered failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_clear_registered unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_clear_registered unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def refresh_platform_configuration(  # noqa: ARG001
@@ -199,11 +199,11 @@ async def refresh_platform_configuration(  # noqa: ARG001
         result = await com_bridge.dispatch(com_bridge.domains.platform_com.refresh_platform_configuration, app)
         return PlatformRefreshConfigurationResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_refresh_configuration failed: %s", exc)
+        _log.warning("platform_refresh_configuration failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_refresh_configuration unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_refresh_configuration unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def refresh_interface_connections(
@@ -218,11 +218,11 @@ async def refresh_interface_connections(
         )
         return PlatformRefreshInterfaceConnectionsResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_refresh_interface_connections failed: %s", exc)
+        _log.warning("platform_refresh_interface_connections failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_refresh_interface_connections unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_refresh_interface_connections unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def set_platform_enabled(
@@ -238,11 +238,11 @@ async def set_platform_enabled(
         )
         return PlatformSetEnabledResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_set_enabled failed: %s", exc)
+        _log.warning("platform_set_enabled failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_set_enabled unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_set_enabled unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def add_variable_description(
@@ -258,11 +258,11 @@ async def add_variable_description(
         )
         return PlatformAddVariableDescriptionResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_add_variable_description failed: %s", exc)
+        _log.warning("platform_add_variable_description failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_add_variable_description unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_add_variable_description unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def configure_calibration_behavior(
@@ -279,11 +279,11 @@ async def configure_calibration_behavior(
         )
         return PlatformConfigureCalibrationBehaviorResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_configure_calibration_behavior failed: %s", exc)
+        _log.warning("platform_configure_calibration_behavior failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_configure_calibration_behavior unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_configure_calibration_behavior unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def set_api_version(
@@ -294,11 +294,11 @@ async def set_api_version(
         result = await com_bridge.dispatch(com_bridge.domains.platform_com.set_api_version, app, params.version.value)
         return PlatformSetApiVersionResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_set_api_version failed: %s", exc)
+        _log.warning("platform_set_api_version failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_set_api_version unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_set_api_version unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def configure_transport(
@@ -317,11 +317,11 @@ async def configure_transport(
         )
         return PlatformConfigureTransportResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_configure_transport failed: %s", exc)
+        _log.warning("platform_configure_transport failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_configure_transport unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_configure_transport unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def list_interfaces(
@@ -332,11 +332,11 @@ async def list_interfaces(
         result = await com_bridge.dispatch(com_bridge.domains.platform_com.list_interfaces, app, params.platform_name)
         return PlatformListInterfacesResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_list_interfaces failed: %s", exc)
+        _log.warning("platform_list_interfaces failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_list_interfaces unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_list_interfaces unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def select_interface_manual(
@@ -354,25 +354,30 @@ async def select_interface_manual(
         )
         return PlatformSelectInterfaceManualResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_select_interface_manual failed: %s", exc)
+        _log.warning("platform_select_interface_manual failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_select_interface_manual unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_select_interface_manual unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def connect_platform(params: PlatformConnectInput) -> PlatformConnectResult | ErrorEnvelope:
     try:
         app = await com_bridge.dispatch(_get_app_lambda())
-        result = await com_bridge.dispatch(com_bridge.domains.platform_com.connect_platform, app, params.platform_name)
+        result = await com_bridge.dispatch(
+            com_bridge.domains.platform_com.connect_platform,
+            app,
+            params.platform_name,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
+        )
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformConnectResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_connect failed: %s", exc)
+        _log.warning("controldesk_platform_connect failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_connect unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("controldesk_platform_connect unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def disconnect_platform(
@@ -381,16 +386,19 @@ async def disconnect_platform(
     try:
         app = await com_bridge.dispatch(_get_app_lambda())
         result = await com_bridge.dispatch(
-            com_bridge.domains.platform_com.disconnect_platform, app, params.platform_name
+            com_bridge.domains.platform_com.disconnect_platform,
+            app,
+            params.platform_name,
+            timeout_ms=get_settings().com_state_change_timeout_ms,
         )
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformDisconnectResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_disconnect failed: %s", exc)
+        _log.warning("controldesk_platform_disconnect failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_disconnect unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("controldesk_platform_disconnect unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def get_connection_state(
@@ -404,11 +412,11 @@ async def get_connection_state(
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformGetConnectionStateResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_get_connection_state failed: %s", exc)
+        _log.warning("platform_get_connection_state failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_get_connection_state unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_get_connection_state unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def list_platform_types() -> PlatformListTypesResult | ErrorEnvelope:
@@ -416,8 +424,8 @@ async def list_platform_types() -> PlatformListTypesResult | ErrorEnvelope:
         result = com_bridge.domains.platform_com.list_platform_types()
         return PlatformListTypesResult(**result)
     except Exception as exc:
-        _log.exception("platform_list_types unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_list_types unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def configure_platform(
@@ -438,11 +446,11 @@ async def configure_platform(
         )
         return PlatformConfigureResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_configure failed: %s", exc)
+        _log.warning("platform_configure failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_configure unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_configure unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def rename_platform(params: PlatformRenameInput) -> PlatformRenameResult | ErrorEnvelope:
@@ -457,11 +465,11 @@ async def rename_platform(params: PlatformRenameInput) -> PlatformRenameResult |
         result.setdefault("timestamp_utc", _now_utc())
         return PlatformRenameResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_rename failed: %s", exc)
+        _log.warning("platform_rename failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_rename unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_rename unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def list_hardware_types() -> PlatformListHardwareTypesResult:
@@ -482,40 +490,58 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                     {
                         "type": "SCALEXIO",
                         "description": "dSPACE SCALEXIO real-time processor",
-                        "registration_method": ("IP-based (platform_register_hardware + platform_activate_registered)"),
+                        "registration_method": (
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
+                        ),
                         "typical_use": "Real-time hardware-in-the-loop testing",
                     },
                     {
                         "type": "DS1202",
                         "description": "dSPACE MicroLabBox data acquisition unit",
-                        "registration_method": ("IP-based (platform_register_hardware + platform_activate_registered)"),
+                        "registration_method": (
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
+                        ),
                         "typical_use": "Hardware data logging and measurement",
                     },
                     {
                         "type": "DS1203",
                         "description": "dSPACE MicroLabBox II multi-processor system",
-                        "registration_method": ("IP-based (platform_register_hardware + platform_activate_registered)"),
+                        "registration_method": (
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
+                        ),
                         "typical_use": "Multi-processor real-time systems",
                     },
                     {
                         "type": "DS1403",
                         "description": "dSPACE MicroAutoBox III (DS1403) multi-function platform",
-                        "registration_method": ("IP-based (platform_register_hardware + platform_activate_registered)"),
+                        "registration_method": (
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
+                        ),
                         "typical_use": "Automated testing and calibration",
                     },
                     {
                         "type": "MABX",
                         "description": "dSPACE MicroAutoBox II (original) automation platform",
-                        "registration_method": ("IP-based (platform_register_hardware + platform_activate_registered)"),
+                        "registration_method": (
+                            "IP-based (controldesk_platform_hardware_manage with action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
+                        ),
                         "typical_use": "Network-connected automation and testing",
                     },
                     {
                         "type": "VEOS",
                         "description": (
-                            "Virtual ECU OS (remote VEOS). For local VEOS (same host), use platform_add directly."
+                            "Virtual ECU OS (remote VEOS). For local VEOS (same host), use "
+                            "controldesk_platform_manage with action='add' directly."
                         ),
                         "registration_method": (
-                            "IP-based for remote VEOS (platform_register_hardware + platform_activate_registered)"
+                            "IP-based for remote VEOS (controldesk_platform_hardware_manage with "
+                            "action='register_hardware' + "
+                            "controldesk_platform_manage with action='activate_registered')"
                         ),
                         "typical_use": "Remote virtual ECU simulation and testing",
                     },
@@ -524,7 +550,8 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                         "description": "ASAM XIL API MAPort simulation platform",
                         "registration_method": (
                             "Config-file-based via ControlDesk Register Platform dialog "
-                            "(not supported via platform_register_hardware tool)"
+                            "(not supported via controldesk_platform_hardware_manage with "
+                            "action='register_hardware' tool)"
                         ),
                         "typical_use": "Third-party simulation tool integration via XIL API",
                     },
@@ -533,16 +560,19 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
                     {
                         "type": "DS1104",
                         "description": "dSPACE DS1104 R&D Controller Board (legacy)",
-                        "registration_method": "Direct add (platform_add, no registration)",
+                        "registration_method": "Direct add (controldesk_platform_manage with action='add', no "
+                        "registration)",
                         "typical_use": "Local real-time control systems",
                     },
                     {
                         "type": "VEOS",
                         "description": (
                             "Virtual ECU OS (local VEOS, same host as ControlDesk). "
-                            "For remote VEOS (different host), use platform_register_hardware."
+                            "For remote VEOS (different host), use "
+                            "controldesk_platform_hardware_manage with action='register_hardware'."
                         ),
-                        "registration_method": "Direct add (platform_add, no registration)",
+                        "registration_method": "Direct add (controldesk_platform_manage with action='add', no "
+                        "registration)",
                         "typical_use": "Local virtual ECU simulation and offline testing",
                     },
                 ],
@@ -550,9 +580,9 @@ async def list_hardware_types() -> PlatformListHardwareTypesResult:
             "total_hardware_types": 8,
             "note": (
                 "VEOS supports two paths: "
-                "local VEOS uses platform_add directly; "
-                "remote VEOS uses platform_register_hardware(ip_address) "
-                "+ platform_activate_registered. "
+                "local VEOS uses controldesk_platform_manage with action='add' directly; "
+                "remote VEOS uses controldesk_platform_hardware_manage with action='register_hardware', ip_address=... "
+                "+ controldesk_platform_manage with action='activate_registered'. "
                 "XILAPIMAPort registration must be done via the ControlDesk UI (config-file-based)."
             ),
         },
@@ -572,11 +602,11 @@ async def list_registered_hardware() -> PlatformListRegisteredHardwareResult | E
         )
         return PlatformListRegisteredHardwareResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_list_registered_hardware failed: %s", exc)
+        _log.warning("platform_list_registered_hardware failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_list_registered_hardware unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_list_registered_hardware unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
 
 
 async def get_registered_info(index: int) -> PlatformGetRegisteredInfoResult | ErrorEnvelope:
@@ -593,8 +623,8 @@ async def get_registered_info(index: int) -> PlatformGetRegisteredInfoResult | E
         )
         return PlatformGetRegisteredInfoResult(**result)
     except BridgeError as exc:
-        _log.warning("platform_get_registered_info failed: %s", exc)
+        _log.warning("platform_get_registered_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
     except Exception as exc:
-        _log.exception("platform_get_registered_info unexpected error")
-        return build_envelope(BridgeOperationError(f"Unexpected error: {exc}", error_code="BRIDGE_UNKNOWN"))
+        _log.error("platform_get_registered_info unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)

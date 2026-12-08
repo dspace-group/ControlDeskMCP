@@ -7,46 +7,41 @@ Provides low-level COM interface wrappers for:
 - Trigger rules (create/remove/configure conditions)
 - Recordings (list/export/import)
 - Bookmarks (add/list/remove)
-- Data loggers (create/configure/start/stop/list/remove)
+- On-platform data loggers (list/create/activate/deactivate/start/stop/remove)
 - Rasters (add/list/remove)
 - Global settings
 
 All functions run on the STA thread via com_bridge.dispatch().
 
 Key considerations:
-- _measurement_data_mgmt is cached from measurement_start to measurement_stop
 - _trigger_rules_cache keyed by rule_name (persistent until removed)
-- _data_loggers_cache keyed by logger_name (persistent until removed)
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
+from math import isfinite
+from typing import Any, Callable
 
-from controldesk_mcp.com_bridge.errors import BridgeOperationError
+from controldesk_mcp.com_bridge.domains.platform_com import (
+    _CONNECTION_STATE_NAME,
+    _MEASUREMENT_STATE_NAME,
+    _known_state,
+)
+from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
+from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
 
 # ── Persistent COM references ─────────────────────────────────────────────────
 
-_measurement_data_mgmt: Any = None
 _trigger_rules_cache: dict[str, Any] = {}
-_data_loggers_cache: dict[str, Any] = {}
 
 
 def _timestamp_utc() -> str:
     """Return current UTC timestamp as ISO 8601 string."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _get_mdm(app: Any) -> Any:
-    """Get MeasurementDataManagement from cache or from app."""
-    global _measurement_data_mgmt
-    if _measurement_data_mgmt is None:
-        _measurement_data_mgmt = app.MeasurementDataManagement
-    return _measurement_data_mgmt
 
 
 # ── Tool 1: signal_add ────────────────────────────────────────────────────────
@@ -67,7 +62,7 @@ def signal_add(app: Any, connection_path: str) -> dict[str, Any]:
         return {
             "added": True,
             "connection_path": connection_path,
-            "variable_name": str(signal.Name),
+            "variable_name": str(signal.VariableName),
             "platform_name": str(signal.PlatformName),
             "raster_name": str(signal.RasterName),
             "is_connected": bool(signal.IsConnected),
@@ -128,8 +123,8 @@ def list_signals(app: Any) -> dict[str, Any]:
             if sig:
                 signals_list.append(
                     {
-                        "connection_path": str(sig.ConnectionPath),
-                        "variable_name": str(sig.Name),
+                        "connection_path": str(sig.Identifier.Path),
+                        "variable_name": str(sig.VariableName),
                         "platform_name": str(sig.PlatformName),
                         "raster_name": str(sig.RasterName),
                         "is_connected": bool(sig.IsConnected),
@@ -191,31 +186,52 @@ def get_configuration(app: Any) -> dict[str, Any]:
     """
     try:
         mdm = app.MeasurementDataManagement
-        config = mdm.MeasurementConfiguration
-        buffer = config.Buffer
-        signals = config.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
 
+    try:
+        config = mdm.MeasurementConfiguration
+    except Exception as exc:
+        raise _measurement_configuration_com_error(
+            exc, "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        ) from exc
+
+    try:
+        buffer = config.Buffer
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Buffer") from exc
+
+    try:
+        signals = config.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Signals") from exc
+
+    try:
         signals_summary = []
-        for i in range(signals.Count):
+        for i in range(int(signals.Count)):
             sig = signals.Item(i)
             if sig:
                 signals_summary.append(
                     {
-                        "connection_path": str(sig.ConnectionPath),
+                        "connection_path": str(sig.Identifier.Path),
                         "platform_name": str(sig.PlatformName),
                         "raster_name": str(sig.RasterName),
                     }
                 )
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementSignals", "Enumerate") from exc
 
+    try:
+        platforms_collection = config.Platforms
         platforms = []
-        try:
-            for i in range(config.Platforms.Count):
-                p = config.Platforms.Item(i)
-                if p:
-                    platforms.append(str(p.Name))
-        except Exception:
-            pass
+        for i in range(int(platforms_collection.Count)):
+            p = platforms_collection.Item(i)
+            if p:
+                platforms.append(str(p.Name))
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Platforms") from exc
 
+    try:
         return {
             "buffer": {
                 "size_seconds": float(buffer.Size),
@@ -227,95 +243,338 @@ def get_configuration(app: Any) -> dict[str, Any]:
             "platforms_connected": platforms,
             "timestamp_utc": _timestamp_utc(),
         }
-    except Exception:
-        raise BridgeOperationError("Failed to get measurement configuration. Ensure online calibration is running.")
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Buffer") from exc
 
 
-# ── Tool 6: start_measurement ─────────────────────────────────────────────────
+# ── Tools 6–8: measurement lifecycle ──────────────────────────────────────────
 
 
-def start_measurement(app: Any) -> dict[str, Any]:
-    """Start measurement on all connected platforms.
+def _measurement_state_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
+    _log.warning("Measurement state query failed on %s.%s (exception_type=%s)", interface, method, type(exc).__name__)
+    error = map_com_error(exc, interface=interface, method=method)
+    if error.error_code == "BRIDGE_UNKNOWN":
+        error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
+    error.com_interface = interface
+    error.com_method = method
+    return error
 
-    Caches the MeasurementDataManagement reference for the session.
 
-    Returns: dict with started=True and timestamp
-    Raises: BridgeOperationError on COM error
-    """
-    global _measurement_data_mgmt
+def _current_measurement_management(app: Any) -> Any:
     try:
-        mdm = app.MeasurementDataManagement
-        _measurement_data_mgmt = mdm
-        mdm.Start()
+        return app.MeasurementDataManagement
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaApplication", "MeasurementDataManagement") from exc
 
-        platforms = []
-        try:
-            for i in range(app.ActiveExperiment.Platforms.Count):
-                p = app.ActiveExperiment.Platforms.Item(i)
-                if p:
-                    platforms.append(str(p.Name))
-        except Exception:
-            pass
 
-        return {
-            "started": True,
-            "platforms_measuring": platforms,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
+def _is_measuring(mdm: Any) -> bool:
+    try:
+        state_val = mdm.IsMeasuring
+    except Exception as exc:
+        raise _measurement_state_com_error(exc, "IXaMeasurementDataManagement", "IsMeasuring") from exc
+
+    if isinstance(state_val, bool):
+        return state_val
+    if type(state_val) is int and state_val in (0, 1, -1):
+        # COM Boolean true can be represented as -1; some wrappers use 1.
+        return state_val != 0
+    raise BridgeOperationError(
+        f"Unrecognized IsMeasuring value: {state_val!r}; expected a Boolean.",
+        error_code="MEASUREMENT_STATE_UNKNOWN",
+        recovery_hint="Verify measurement state in ControlDesk before performing dependent operations.",
+    )
+
+
+def _change_measurement_state(
+    mdm: Any,
+    *,
+    start: bool,
+    precondition_check: Callable[[], None] | None = None,
+) -> None:
+    method = "Start" if start else "Stop"
+    if _is_measuring(mdm) == start:
+        raise BridgePreconditionError(
+            f"Measurement is already {'running' if start else 'stopped'}; {method} was not attempted.",
+            error_code="MEASUREMENT_ALREADY_RUNNING" if start else "MEASUREMENT_NOT_RUNNING",
+            recovery_hint="Check measurement, platform, and recorder states before taking further action.",
+        )
+    if precondition_check is not None:
+        precondition_check()
+
+    recovery = (
+        "Measurement, calibration, or recording state may have changed or may still change. "
+        "Inspect those states in ControlDesk before retrying."
+    )
+    try:
+        getattr(mdm, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaMeasurementDataManagement", method=method)
+        error = BridgeOperationError(
+            f"Measurement {method} did not return a confirmed result: {mapped}",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
+            hresult=mapped.hresult,
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+
+    try:
+        observed = _is_measuring(mdm)
+    except BridgeError as exc:
+        error = BridgeOperationError(
+            f"Measurement {method} returned, but the resulting state could not be read: {exc}",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
+            hresult=exc.hresult,
+        )
+        error.com_interface, error.com_method = exc.com_interface, exc.com_method
+        raise error from exc
+    if observed != start:
         raise BridgeOperationError(
-            "Failed to start measurement. Ensure online calibration is running and at least one platform is connected."
+            f"Measurement {method} returned, but the requested state was not confirmed.",
+            error_code="MEASUREMENT_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint=recovery,
         )
 
 
-# ── Tool 7: stop_measurement ──────────────────────────────────────────────────
-
-
-def stop_measurement(app: Any) -> dict[str, Any]:  # noqa: ARG001
-    """Stop measurement on all platforms.
-
-    Releases the cached MeasurementDataManagement reference.
-
-    Returns: dict with stopped=True and timestamp
-    Raises: BridgeOperationError on COM error
-    """
-    global _measurement_data_mgmt
+def _check_measurement_start_preconditions(app: Any, mdm: Any) -> None:
     try:
-        mdm = _measurement_data_mgmt
-        if mdm is None:
-            mdm = app.MeasurementDataManagement
-        mdm.Stop()
+        configuration = mdm.MeasurementConfiguration
+    except Exception as exc:
+        raise _measurement_configuration_com_error(
+            exc, "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        ) from exc
+
+    try:
+        signals = configuration.Signals
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementConfiguration", "Signals") from exc
+
+    try:
+        signal_count = signals.Count
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaMeasurementSignals", "Count") from exc
+
+    if type(signal_count) is not int or signal_count < 0:
+        raise BridgePreconditionError(
+            f"Cannot establish the measurement signal count; Start was not attempted (count={signal_count!r}).",
+            error_code="MEASUREMENT_CONFIGURATION_UNKNOWN",
+            recovery_hint="Query the measurement configuration and signal list in ControlDesk before starting.",
+        )
+    if signal_count == 0:
+        raise BridgePreconditionError(
+            "The measurement signal list is empty; Start was not attempted.",
+            error_code="MEASUREMENT_SIGNAL_LIST_EMPTY",
+            recovery_hint="Add at least one signal to the measurement signal list, then retry.",
+        )
+
+    try:
+        experiment = app.ActiveExperiment
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaApplication", "ActiveExperiment") from exc
+
+    if experiment is None:
+        raise BridgePreconditionError(
+            "There is no active experiment; Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Activate an experiment, then query its platform list before starting.",
+        )
+
+    try:
+        platforms = experiment.Platforms
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaActiveExperiment", "Platforms") from exc
+
+    try:
+        platform_count = platforms.Count
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaExperimentPlatforms", "Count") from exc
+
+    if type(platform_count) is not int or platform_count < 0:
+        raise BridgePreconditionError(
+            f"Cannot establish the active experiment platform count; Start was not attempted "
+            f"(count={platform_count!r}).",
+            error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Query the active experiment's platform list and connection states before starting.",
+        )
+    if platform_count == 0:
+        raise BridgePreconditionError(
+            "The active experiment has no platforms; Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_NOT_CONNECTED",
+            recovery_hint="Connect the hardware or load the corresponding VPU, then retry.",
+        )
+
+    disconnected: list[str] = []
+    for index in range(platform_count):
+        try:
+            platform = platforms.Item(index)
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatforms", "Item") from exc
+
+        try:
+            name = platform.Name
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatform", "Name") from exc
+
+        if not isinstance(name, str) or not name:
+            raise BridgePreconditionError(
+                f"Cannot establish the name of experiment platform at index {index}; Start was not attempted.",
+                error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Query the active experiment's platform list before starting.",
+            )
+
+        try:
+            raw_state = platform.ConnectionState
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, "IXaExperimentPlatform", "ConnectionState") from exc
+
+        state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+        if state is None:
+            raise BridgePreconditionError(
+                f"Cannot establish the connection state of platform '{name}'; Start was not attempted.",
+                error_code="MEASUREMENT_PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Query the platform connection state in ControlDesk before starting.",
+            )
+        if state != "Connected":
+            disconnected.append(name)
+
+    if disconnected:
+        names = ", ".join(disconnected)
+        raise BridgePreconditionError(
+            f"Experiment platforms are not connected ({names}); Start was not attempted.",
+            error_code="MEASUREMENT_PLATFORM_NOT_CONNECTED",
+            recovery_hint=(
+                "Connect each platform's hardware or load its VPU in VEOS. "
+                "The MCP tool cannot confirm ControlDesk's partial-readiness dialog."
+            ),
+        )
+
+
+def _measuring_platforms(app: Any) -> tuple[list[str] | None, list[str]]:
+    measuring: list[str] = []
+    stopped: list[str] = []
+    try:
+        platforms = app.ActiveExperiment.Platforms
+        count = platforms.Count
+        if type(count) is not int or count < 0:
+            raise ValueError(f"Unrecognized platform count: {count!r}.")
+        for index in range(count):
+            platform = platforms.Item(index)
+            name = platform.Name
+            if not isinstance(name, str) or not name:
+                raise ValueError(f"Platform at index {index} has no readable name.")
+            state = _known_state(platform.MeasurementState, _MEASUREMENT_STATE_NAME)
+            if state is None:
+                raise ValueError(f"Measurement state of platform '{name}' is unrecognized.")
+            (measuring if state == "Running" else stopped).append(name)
+    except Exception as exc:
+        _log.warning("Could not verify platform measurement states after Start (exception_type=%s)", type(exc).__name__)
+        return None, [
+            "Measurement was observed running, but individual platform states could not be verified. "
+            "Query platform states; do not retry Start solely because this list is unavailable."
+        ]
+    warnings = []
+    if stopped:
+        warnings.append(
+            f"These platforms were not measuring when checked: {', '.join(stopped)}. "
+            "Query platform states before attempting another start."
+        )
+    return measuring, warnings
+
+
+def start_measurement(app: Any) -> dict[str, Any]:
+    """Request measurement and report observed global and individual platform states."""
+    mdm = _current_measurement_management(app)
+    _change_measurement_state(
+        mdm,
+        start=True,
+        precondition_check=lambda: _check_measurement_start_preconditions(app, mdm),
+    )
+    platforms, warnings = _measuring_platforms(app)
+    return {
+        "started": True,
+        "platforms_measuring": platforms,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
+
+
+def stop_measurement(app: Any) -> dict[str, Any]:
+    """Request measurement stop and confirm the observed global state."""
+    mdm = _current_measurement_management(app)
+    _change_measurement_state(mdm, start=False)
+    return {"stopped": True, "timestamp_utc": _timestamp_utc()}
+
+
+def preview_start_measurement(app: Any) -> dict[str, Any]:
+    """Run start_measurement's read-only checks without calling Start."""
+    mdm = _current_measurement_management(app)
+    if _is_measuring(mdm):
         return {
-            "stopped": True,
-            "timestamp_utc": _timestamp_utc(),
+            "measuring": True,
+            "would_execute": False,
+            "blocked_by": "MEASUREMENT_ALREADY_RUNNING",
+            "message": "Measurement is already running; Start would not be called.",
         }
-    except Exception:
-        raise BridgeOperationError("Failed to stop measurement. Ensure measurement is currently running.")
-    finally:
-        _measurement_data_mgmt = None
+    try:
+        _check_measurement_start_preconditions(app, mdm)
+    except BridgePreconditionError as exc:
+        return {
+            "measuring": False,
+            "would_execute": False,
+            "blocked_by": exc.error_code,
+            "message": str(exc).replace("Start was not attempted", "Start would not be called"),
+        }
+    return {
+        "measuring": False,
+        "would_execute": True,
+        "blocked_by": None,
+        "message": (
+            "Measurement is stopped, the signal list is not empty, and every platform reports Connected; "
+            "Start would be called. ControlDesk may still show dialogs or start online calibration."
+        ),
+    }
 
 
-# ── Tool 8: get_measurement_state ─────────────────────────────────────────────
+def preview_stop_measurement(app: Any) -> dict[str, Any]:
+    """Run stop_measurement's read-only state check without calling Stop."""
+    measuring = _is_measuring(_current_measurement_management(app))
+    return {
+        "measuring": measuring,
+        "would_execute": measuring,
+        "blocked_by": None if measuring else "MEASUREMENT_NOT_RUNNING",
+        "message": (
+            "Measurement is running; Stop would be called. Stop and verify recorders first."
+            if measuring
+            else "Measurement is stopped; Stop would not be called."
+        ),
+    }
+
+
+def _measurement_configuration_com_error(exc: Exception, interface: str, method: str) -> BridgeError:
+    _log.warning(
+        "Measurement configuration query failed on %s.%s (exception_type=%s)", interface, method, type(exc).__name__
+    )
+    error = map_com_error(exc, interface=interface, method=method)
+    if error.error_code == "BRIDGE_UNKNOWN":
+        error.recovery_hint = "Inspect the reported COM error and ControlDesk version before retrying."
+    error.com_interface = interface
+    error.com_method = method
+    return error
 
 
 def get_measurement_state(app: Any) -> dict[str, Any]:
     """Query current measurement state (transient lookup).
 
     Returns: dict with state, is_measuring, timestamp_utc
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or an unrecognized state
     """
-    try:
-        mdm = app.MeasurementDataManagement
-        state_val = str(mdm.State)
-        is_measuring = "measuring" in state_val.lower() and "not" not in state_val.lower()
-
-        return {
-            "state": "Measuring" if is_measuring else "NotMeasuring",
-            "is_measuring": is_measuring,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to get measurement state.")
+    is_measuring = _is_measuring(_current_measurement_management(app))
+    return {
+        "state": "Measuring" if is_measuring else "NotMeasuring",
+        "is_measuring": is_measuring,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 9: create_trigger_rule ───────────────────────────────────────────────
@@ -395,34 +654,70 @@ def remove_trigger_rule(app: Any, rule_name: str) -> dict[str, Any]:
 # ── Tool 11: configure_time_limit_condition ───────────────────────────────────
 
 
+# Enums.StopConditionType in the ControlDesk automation interface.
+_STOP_CONDITION_TYPE_NAMES = {0: "TimeLimit", 1: "Trigger"}
+_STOP_CONDITION_TYPE_TIME_LIMIT = 0
+
+
+def _read_stop_condition(stop_condition: Any) -> dict[str, Any]:
+    raw_type = stop_condition.Type
+    return {
+        "enabled": bool(stop_condition.Enabled),
+        "condition_type": _STOP_CONDITION_TYPE_NAMES.get(raw_type, str(raw_type)),
+        "time_limit_seconds": float(stop_condition.TimeLimit),
+    }
+
+
 def configure_time_limit_condition(
     app: Any,
     enabled: bool,
     time_limit_seconds: float,
 ) -> dict[str, Any]:
-    """Configure time-limit stop condition on the main recorder.
+    """Configure the time-limit stop condition on the main recorder.
 
-    Returns: dict with configured=True and condition settings
-    Raises: BridgeOperationError on COM error
+    ControlDesk evaluates the condition only when the recorder is started with
+    ``WithTrigger=True``. The type and limit are written before ``Enabled`` so a
+    partially applied request never enables a stale limit.
+
+    Returns: dict with configured=True, the requested settings and the previous settings
+    Raises: BridgeOperationError on COM error; non-retryable when a write may have taken effect
     """
     try:
-        mdm = app.MeasurementDataManagement
-        recorder = mdm.MainRecorder
-        stop_condition = recorder.StopCondition
-        stop_condition.Enabled = enabled
-        if enabled:
-            stop_condition.Type = "TimeLimit"
-            stop_condition.TimeLimit = time_limit_seconds
+        stop_condition = app.MeasurementDataManagement.MainRecorder.StopCondition
+        previous = _read_stop_condition(stop_condition)
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaStopCondition", method="")
+        raise BridgeOperationError(
+            f"Failed to read the main recorder stop condition: {mapped}",
+            hresult=mapped.hresult,
+        ) from exc
 
-        return {
-            "configured": True,
-            "condition_type": "TimeLimit",
-            "enabled": enabled,
-            "time_limit_seconds": time_limit_seconds,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to configure time-limit stop condition. Ensure recording is stopped.")
+    try:
+        if enabled:
+            stop_condition.Type = _STOP_CONDITION_TYPE_TIME_LIMIT
+            stop_condition.TimeLimit = time_limit_seconds
+        stop_condition.Enabled = enabled
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaStopCondition", method="")
+        raise BridgeOperationError(
+            f"Time-limit stop condition was only partially configured: {mapped}",
+            error_code="RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN",
+            recovery_hint=(
+                "The stop condition may have changed. Ensure the recorder is idle, inspect the "
+                f"stop condition, and restore the previous settings if needed: {previous}."
+            ),
+            retryable=False,
+            hresult=mapped.hresult,
+        ) from exc
+
+    return {
+        "configured": True,
+        "condition_type": "TimeLimit",
+        "enabled": enabled,
+        "time_limit_seconds": time_limit_seconds,
+        "previous": previous,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 12: configure_trigger_based_condition ────────────────────────────────
@@ -482,45 +777,64 @@ def configure_trigger_based_condition(
 
 
 def list_recordings(app: Any) -> dict[str, Any]:
-    """List all recordings in the measurement data pool.
+    """List opened recordings in the measurement data pool.
 
     Returns: dict with total_count and recordings array
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or unavailable collection items
     """
+    interface, member = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
+        interface, member = "IXaMeasurementDataManagement", "Measurements"
         measurements = mdm.Measurements
+        interface, member = "IXaMeasurements", "Count"
+        count = int(measurements.Count)
 
         recordings_list = []
-        for i in range(measurements.Count):
+        for i in range(count):
+            interface, member = "IXaMeasurements", "Item"
             m = measurements.Item(i)
-            if m:
-                sig_paths = []
-                try:
-                    for j in range(m.Signals.Count):
-                        s = m.Signals.Item(j)
-                        if s:
-                            sig_paths.append(str(s.ConnectionPath))
-                except Exception:
-                    pass
+            if m is None:
+                raise BridgeOperationError(f"Measurement at index {i} is unavailable.")
 
-                recordings_list.append(
-                    {
-                        "index": i,
-                        "filename": str(m.FileName),
-                        "recording_date_time": str(m.RecordingDateTime),
-                        "length_seconds": float(m.Length),
-                        "signal_count": len(sig_paths),
-                        "signals": sig_paths,
-                    }
-                )
+            interface, member = "IXaMeasurement", "Signals"
+            identifiers = m.Signals
+            interface, member = "IXaMeasurementSignalIdentifiers", "Count"
+            signal_count = int(identifiers.Count)
+            sig_paths = []
+            for j in range(signal_count):
+                interface, member = "IXaMeasurementSignalIdentifiers", "Item"
+                identifier = identifiers.Item(j)
+                if identifier is None:
+                    raise BridgeOperationError(f"Signal identifier at index {j} in measurement {i} is unavailable.")
+                interface, member = "IXaVariableIdentifier", "Path"
+                sig_paths.append(str(identifier.Path))
+
+            interface, member = "IXaMeasurement", "FileName"
+            filename = str(m.FileName)
+            interface, member = "IXaMeasurement", "RecordingDateTime"
+            recording_date_time = str(m.RecordingDateTime)
+            interface, member = "IXaMeasurement", "Length"
+            length = float(m.Length)
+            recordings_list.append(
+                {
+                    "index": i,
+                    "filename": filename,
+                    "recording_date_time": recording_date_time,
+                    "length_seconds": length,
+                    "signal_count": len(sig_paths),
+                    "signals": sig_paths,
+                }
+            )
 
         return {
             "total_count": len(recordings_list),
             "recordings": recordings_list,
         }
-    except Exception:
-        raise BridgeOperationError("Failed to list recordings.")
+    except BridgeError:
+        raise
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=member) from exc
 
 
 # ── Tool 14: export_recording ─────────────────────────────────────────────────
@@ -660,183 +974,221 @@ def list_bookmarks(app: Any, recording_index: int) -> dict[str, Any]:
         )
 
 
-# ── Tool 18: create_data_logger ───────────────────────────────────────────────
+# ── Tools 18–23: on-platform data loggers ─────────────────────────────────────
+#
+# Documented object model: MeasurementConfiguration.DataLoggingPlatforms
+# (IXaDataLoggerPlatforms) -> Item(name).DataLoggers (IXaDataLoggers) ->
+# IXaDataLogger. Loggers have no file or format properties; output is written
+# on the platform.
+
+_DATA_LOGGER_ACTIONS: dict[str, str] = {
+    "activate": "Activate",
+    "deactivate": "Deactivate",
+    "start": "Start",
+    "stop": "Stop",
+    "remove": "Remove",
+}
 
 
-def create_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Create a new data logger and cache it.
+def _read_bool(value: Any) -> bool:
+    if type(value) is not bool:
+        raise ValueError("Expected a boolean data logger property")
+    return value
 
-    Returns: dict with created=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
+
+def _read_count(value: Any) -> int:
+    if type(value) is not int or value < 0:
+        raise ValueError("Invalid data logging collection count")
+    return value
+
+
+def _data_logging_platforms(app: Any) -> Any:
+    interface, method = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-        logger = data_loggers.Add(logger_name)
-        _data_loggers_cache[logger_name] = logger
-
-        return {
-            "created": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to create data logger '{logger_name}'. Logger name may already exist.")
+        interface, method = "IXaMeasurementDataManagement", "MeasurementConfiguration"
+        config = mdm.MeasurementConfiguration
+        interface, method = "IXaMeasurementConfiguration", "DataLoggingPlatforms"
+        return config.DataLoggingPlatforms
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
 
 
-# ── Tool 19: configure_data_logger ────────────────────────────────────────────
-
-
-def configure_data_logger(
-    app: Any,
-    logger_name: str,
-    output_file_path: str,
-    file_format: str = "MF4",
-    overwrite_existing: bool = True,
-) -> dict[str, Any]:
-    """Configure a data logger's output file and format.
-
-    Returns: dict with configured=True and settings
-    Raises: BridgeOperationError on COM error
-    """
+def _logger_info(platform_name: str, logger: Any) -> dict[str, Any]:
+    interface = "IXaDataLogger"
+    method = "Name"
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
+        name = str(logger.Name)
+        method = "GUID"
+        guid = str(logger.GUID)
+        method = "IsActive"
+        is_active = _read_bool(logger.IsActive)
+        method = "IsKnown"
+        is_known = _read_bool(logger.IsKnown)
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    return {
+        "platform_name": platform_name,
+        "logger_name": name,
+        "guid": guid,
+        "is_active": is_active,
+        "is_known": is_known,
+    }
 
-        logger.OutputFile = output_file_path
-        logger.FileFormat = file_format
-        logger.OverwriteExisting = overwrite_existing
 
-        return {
-            "configured": True,
-            "logger_name": logger_name,
-            "output_file_path": output_file_path,
-            "file_format": file_format,
-            "overwrite_existing": overwrite_existing,
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to configure data logger '{logger_name}'. Logger may not exist or is currently running."
+def _resolve_data_loggers(app: Any, platform_name: str) -> Any:
+    platforms = _data_logging_platforms(app)
+    interface, method = "IXaDataLoggerPlatforms", "Contains"
+    try:
+        found = _read_bool(platforms.Contains(platform_name))
+        if found:
+            interface, method = "IXaDataLoggerPlatforms", "Item"
+            platform = platforms.Item(platform_name)
+            interface, method = "IXaDataLoggerPlatform", "DataLoggers"
+            return platform.DataLoggers
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    raise BridgePreconditionError(
+        f"No data-logging platform named '{platform_name}' exists in the active experiment.",
+        error_code="DATA_LOGGER_PLATFORM_NOT_FOUND",
+        recovery_hint=(
+            "Call action='list' to see data-logging platforms. Only MicroAutoBox III, MicroLabBox II, "
+            "and SCALEXIO DS6001 platforms support on-platform data logging."
+        ),
+    )
+
+
+def _resolve_data_logger(loggers: Any, platform_name: str, logger_name: str) -> Any:
+    interface, method = "IXaDataLoggers", "Contains"
+    try:
+        found = _read_bool(loggers.Contains(logger_name))
+        if found:
+            interface, method = "IXaDataLoggers", "Item"
+            return loggers.Item(logger_name)
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    raise BridgePreconditionError(
+        f"Platform '{platform_name}' has no data logger named '{logger_name}'.",
+        error_code="DATA_LOGGER_NOT_FOUND",
+        recovery_hint="Call action='list' with this platform_name to see its data loggers.",
+    )
+
+
+def _data_logger_outcome_unknown(action: str, platform_name: str, logger_name: str) -> BridgeOperationError:
+    return BridgeOperationError(
+        f"Data logger '{logger_name}' on '{platform_name}': {action} failed after the request was sent.",
+        error_code="DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN",
+        retryable=False,
+        recovery_hint=(
+            "The change may have taken effect. Call action='list' with this platform_name "
+            "to check the logger before retrying."
+        ),
+    )
+
+
+def list_data_loggers(app: Any, platform_name: str | None = None) -> dict[str, Any]:
+    """List on-platform data loggers for all data-logging platforms or one platform.
+
+    Returns: dict with total_platforms, total_loggers, and loggers
+    Raises: BridgeError on COM error or when the requested platform does not exist
+    """
+    loggers_list: list[dict[str, Any]] = []
+    if platform_name is not None:
+        platform_entries = [(platform_name, _resolve_data_loggers(app, platform_name))]
+    else:
+        platforms = _data_logging_platforms(app)
+        platform_entries = []
+        interface, method = "IXaDataLoggerPlatforms", "Count"
+        try:
+            for i in range(_read_count(platforms.Count)):
+                interface, method = "IXaDataLoggerPlatforms", "Item"
+                platform = platforms.Item(i)
+                interface, method = "IXaDataLoggerPlatform", "Name"
+                name = str(platform.Name)
+                interface, method = "IXaDataLoggerPlatform", "DataLoggers"
+                platform_entries.append((name, platform.DataLoggers))
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, interface, method) from exc
+
+    for name, loggers in platform_entries:
+        interface, method = "IXaDataLoggers", "Count"
+        try:
+            items = []
+            for j in range(_read_count(loggers.Count)):
+                interface, method = "IXaDataLoggers", "Item"
+                items.append(loggers.Item(j))
+        except Exception as exc:
+            raise _measurement_configuration_com_error(exc, interface, method) from exc
+        loggers_list.extend(_logger_info(name, logger) for logger in items)
+
+    return {
+        "total_platforms": len(platform_entries),
+        "total_loggers": len(loggers_list),
+        "loggers": loggers_list,
+    }
+
+
+def create_data_logger(app: Any, platform_name: str, logger_name: str) -> dict[str, Any]:
+    """Create an on-platform data logger with IXaDataLoggers.Add.
+
+    Returns: dict with created=True, logger info, and timestamp_utc
+    Raises: BridgePreconditionError when the platform is missing or the name exists;
+        non-retryable BridgeOperationError when Add may have taken effect
+    """
+    loggers = _resolve_data_loggers(app, platform_name)
+    try:
+        exists = _read_bool(loggers.Contains(logger_name))
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, "IXaDataLoggers", "Contains") from exc
+    if exists:
+        raise BridgePreconditionError(
+            f"Platform '{platform_name}' already has a data logger named '{logger_name}'.",
+            error_code="DATA_LOGGER_ALREADY_EXISTS",
+            recovery_hint="Choose a different logger_name or use the existing logger.",
         )
-
-
-# ── Tool 20: start_data_logger ────────────────────────────────────────────────
-
-
-def start_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Start a data logger.
-
-    Returns: dict with started=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
-
-        logger.Start()
-
-        return {
-            "started": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to start data logger '{logger_name}'. Ensure measurement is running and the logger is configured."
-        )
+        logger = loggers.Add(logger_name)
+    except Exception as exc:
+        raise _data_logger_outcome_unknown("create", platform_name, logger_name) from exc
+    return {
+        "created": True,
+        "logger": _logger_info(platform_name, logger),
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
-# ── Tool 21: stop_data_logger ─────────────────────────────────────────────────
+def run_data_logger_action(app: Any, platform_name: str, logger_name: str, action: str) -> dict[str, Any]:
+    """Call Activate, Deactivate, Start, Stop, or Remove on a data logger.
 
-
-def stop_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Stop a running data logger and finalize its output file.
-
-    Returns: dict with stopped=True, logger_name
-    Raises: BridgeOperationError on COM error
+    Returns: dict with action, names, observed is_active (null after remove or on read
+        failure), warnings, and timestamp_utc
+    Raises: BridgePreconditionError when the platform or logger is missing;
+        non-retryable BridgeOperationError when the call may have taken effect
     """
+    com_method = _DATA_LOGGER_ACTIONS[action]
+    loggers = _resolve_data_loggers(app, platform_name)
+    logger = _resolve_data_logger(loggers, platform_name, logger_name)
     try:
-        logger = _data_loggers_cache.get(logger_name)
-        if logger is None:
-            mdm = app.MeasurementDataManagement
-            logger = mdm.DataLoggers.Item(logger_name)
-            _data_loggers_cache[logger_name] = logger
+        getattr(logger, com_method)()
+    except Exception as exc:
+        raise _data_logger_outcome_unknown(action, platform_name, logger_name) from exc
 
-        logger.Stop()
-
-        return {
-            "stopped": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to stop data logger '{logger_name}'. Logger may not be running.")
-
-
-# ── Tool 22: list_data_loggers ────────────────────────────────────────────────
-
-
-def list_data_loggers(app: Any) -> dict[str, Any]:
-    """List all data loggers with state and configuration.
-
-    Returns: dict with total_loggers and loggers array
-    Raises: BridgeOperationError on COM error
-    """
-    try:
-        mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-
-        loggers_list = []
-        for i in range(data_loggers.Count):
-            logger = data_loggers.Item(i)
-            if logger:
-                loggers_list.append(
-                    {
-                        "logger_name": str(logger.Name),
-                        "state": str(logger.State),
-                        "output_file_path": str(logger.OutputFile),
-                        "file_format": str(logger.FileFormat),
-                    }
-                )
-
-        return {
-            "total_loggers": len(loggers_list),
-            "loggers": loggers_list,
-        }
-    except Exception:
-        raise BridgeOperationError("Failed to list data loggers.")
-
-
-# ── Tool 23: remove_data_logger ───────────────────────────────────────────────
-
-
-def remove_data_logger(app: Any, logger_name: str) -> dict[str, Any]:
-    """Remove a data logger from the measurement configuration.
-
-    Returns: dict with removed=True, logger_name
-    Raises: BridgeOperationError on COM error
-    """
-    try:
-        mdm = app.MeasurementDataManagement
-        data_loggers = mdm.DataLoggers
-        logger = data_loggers.Item(logger_name)
-        data_loggers.Remove(logger)
-
-        _data_loggers_cache.pop(logger_name, None)
-
-        return {
-            "removed": True,
-            "logger_name": logger_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(f"Failed to remove data logger '{logger_name}'. Logger may be running or not exist.")
+    warnings: list[str] = []
+    is_active: bool | None = None
+    if action != "remove":
+        try:
+            is_active = _read_bool(logger.IsActive)
+        except Exception as exc:
+            _log.warning("Data logger IsActive read failed after %s (exception_type=%s)", action, type(exc).__name__)
+            warnings.append(f"{action} was sent, but IsActive could not be read afterward.")
+    return {
+        "action": action,
+        "platform_name": platform_name,
+        "logger_name": logger_name,
+        "is_active": is_active,
+        "warnings": warnings,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 24: add_raster ───────────────────────────────────────────────────────
@@ -874,23 +1226,47 @@ def add_raster(app: Any, platform_name: str, raster_interval_ms: float) -> dict[
 def list_rasters(app: Any) -> dict[str, Any]:
     """List all measurement rasters for all platforms.
 
-    Returns: dict with total_rasters and rasters array
-    Raises: BridgeOperationError on COM error
+    Returns: dict with total_rasters and rasters array; nonperiodic intervals are null.
+    Raises: BridgeError on COM error or invalid raster metadata
     """
+    interface, method = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
+        interface, method = "IXaMeasurementDataManagement", "MeasurementConfiguration"
         config = mdm.MeasurementConfiguration
-        rasters = config.Rasters
+        interface, method = "IXaMeasurementConfiguration", "Platforms"
+        platforms = config.Platforms
 
         rasters_list = []
-        for i in range(rasters.Count):
-            raster = rasters.Item(i)
-            if raster:
+        interface, method = "IXaMeasurementPlatforms", "Count"
+        platform_count = platforms.Count
+        if type(platform_count) is not int or platform_count < 0:
+            raise ValueError("Invalid measurement platform count")
+        for i in range(platform_count):
+            interface, method = "IXaMeasurementPlatforms", "Item"
+            platform = platforms.Item(i)
+            interface, method = "IXaMeasurementPlatform", "Name"
+            platform_name = str(platform.Name)
+            interface, method = "IXaMeasurementPlatform", "Rasters"
+            rasters = platform.Rasters
+            interface, method = "IXaMeasurementRasters", "Count"
+            raster_count = rasters.Count
+            if type(raster_count) is not int or raster_count < 0:
+                raise ValueError("Invalid measurement raster count")
+            for j in range(raster_count):
+                interface, method = "IXaMeasurementRasters", "Item"
+                raster = rasters.Item(j)
+                interface, method = "IXaMeasurementRaster", "Name"
+                raster_name = str(raster.Name)
+                interface, method = "IXaMeasurementRaster", "SamplingPeriod"
+                period_seconds = float(raster.SamplingPeriod)
+                if not isfinite(period_seconds) or (period_seconds < 0 and period_seconds != -1):
+                    raise ValueError("Invalid measurement raster sampling period")
                 rasters_list.append(
                     {
-                        "platform_name": str(raster.PlatformName),
-                        "raster_name": str(raster.Name),
-                        "raster_interval_ms": float(raster.Interval),
+                        "platform_name": platform_name,
+                        "raster_name": raster_name,
+                        "raster_interval_ms": period_seconds * 1000 if period_seconds > 0 else None,
                     }
                 )
 
@@ -898,8 +1274,8 @@ def list_rasters(app: Any) -> dict[str, Any]:
             "total_rasters": len(rasters_list),
             "rasters": rasters_list,
         }
-    except Exception:
-        raise BridgeOperationError("Failed to list measurement rasters.")
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
 
 
 # ── Tool 26: remove_raster ────────────────────────────────────────────────────
@@ -1007,7 +1383,4 @@ def remove_bookmark(app: Any, recording_index: int, bookmark_index: int) -> dict
 
 def clear_cache() -> None:
     """Clear all cached COM references. Called on shutdown."""
-    global _measurement_data_mgmt
-    _measurement_data_mgmt = None
     _trigger_rules_cache.clear()
-    _data_loggers_cache.clear()

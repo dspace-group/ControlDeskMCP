@@ -6,6 +6,7 @@ Calls: com_bridge.dispatch() exclusively — never imports win32com/comtypes.
 
 from __future__ import annotations
 
+import ntpath
 import os
 from datetime import datetime, timezone
 
@@ -82,7 +83,7 @@ async def project_root_add(params: ProjectRootAddInput) -> ProjectRootAddResult 
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_root_add failed: %s", exc)
+        _log.warning("project_root_add failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -98,7 +99,7 @@ async def project_root_activate(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_root_activate failed: %s", exc)
+        _log.warning("project_root_activate failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -112,7 +113,7 @@ async def project_root_list() -> ProjectRootListResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_root_list failed: %s", exc)
+        _log.warning("project_root_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -128,7 +129,7 @@ async def project_root_remove(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_root_remove failed: %s", exc)
+        _log.warning("project_root_remove failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -143,7 +144,7 @@ async def project_create(params: ProjectCreateInput) -> ProjectCreateResult | Er
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_create failed: %s", exc)
+        _log.warning("project_create failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -158,7 +159,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_open failed: %s", exc)
+        _log.warning("controldesk_project_open failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -171,7 +172,7 @@ async def project_save() -> ProjectSaveResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_save failed: %s", exc)
+        _log.warning("project_save failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -184,7 +185,7 @@ async def project_close(params: ProjectCloseInput) -> ProjectCloseResult | Error
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_close failed: %s", exc)
+        _log.warning("project_close failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -202,7 +203,7 @@ async def project_remove(params: ProjectRemoveInput) -> ProjectRemoveResult | Er
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_remove failed: %s", exc)
+        _log.warning("project_remove failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -216,7 +217,7 @@ async def project_backup(params: ProjectBackupInput) -> ProjectBackupResult | Er
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_backup failed: %s", exc)
+        _log.warning("project_backup failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -238,7 +239,7 @@ async def project_open_from_backup(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_open_from_backup failed: %s", exc)
+        _log.warning("project_open_from_backup failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -252,7 +253,7 @@ async def project_exists(params: ProjectExistsInput) -> ProjectExistsResult | Er
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_exists failed: %s", exc)
+        _log.warning("project_exists failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -268,7 +269,7 @@ async def project_get_info() -> ProjectGetInfoResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_get_info failed: %s", exc)
+        _log.warning("project_get_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -287,7 +288,7 @@ async def experiment_create(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_create failed: %s", exc)
+        _log.warning("experiment_create failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -303,7 +304,7 @@ async def experiment_activate(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_activate failed: %s", exc)
+        _log.warning("experiment_activate failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -317,7 +318,7 @@ async def experiment_list() -> ExperimentListResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_list failed: %s", exc)
+        _log.warning("experiment_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -337,7 +338,7 @@ async def experiment_remove(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_remove failed: %s", exc)
+        _log.warning("experiment_remove failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -351,7 +352,7 @@ async def experiment_get_info() -> ExperimentGetInfoResult | ErrorEnvelope:
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_get_info failed: %s", exc)
+        _log.warning("experiment_get_info failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -367,7 +368,7 @@ async def experiment_export(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_export failed: %s", exc)
+        _log.warning("experiment_export failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -379,7 +380,7 @@ async def experiment_import(
         # Derive experiment name from archive filename when caller leaves it empty
         exp_name = params.new_experiment_name.strip()
         if not exp_name:
-            exp_name = os.path.splitext(os.path.basename(params.import_path))[0]
+            exp_name = ntpath.splitext(ntpath.basename(params.import_path))[0]
         result = await com_bridge.dispatch(
             com_bridge.domains.project_com.experiment_import,
             app,
@@ -392,7 +393,7 @@ async def experiment_import(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_import failed: %s", exc)
+        _log.warning("experiment_import failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -408,7 +409,7 @@ async def experiment_rename(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_rename failed: %s", exc)
+        _log.warning("experiment_rename failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -424,7 +425,7 @@ async def experiment_save_as(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("experiment_save_as failed: %s", exc)
+        _log.warning("experiment_save_as failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -444,7 +445,7 @@ async def project_configure_settings(
             timestamp_utc=_now_utc(),
         )
     except BridgeError as exc:
-        _log.warning("project_configure_settings failed: %s", exc)
+        _log.warning("project_configure_settings failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -453,13 +454,13 @@ async def project_list() -> ProjectListResult | ErrorEnvelope:
         app = await com_bridge.dispatch(_get_app)
         raw_projects = await com_bridge.dispatch(com_bridge.domains.project_com.project_list, app)
     except BridgeError as exc:
-        _log.warning("project_list failed: %s", exc)
+        _log.warning("project_list failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
     enriched: list[dict] = []
     for proj in raw_projects:
         full_path: str = proj.get("full_path", "")
-        proj_dir = os.path.dirname(full_path) if full_path else ""
+        proj_dir = ntpath.dirname(full_path) if full_path else ""
         entry = dict(proj)
         entry["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []
         enriched.append(entry)
@@ -520,13 +521,13 @@ async def project_list_recent(
         app = await com_bridge.dispatch(_get_app)
         raw_projects = await com_bridge.dispatch(com_bridge.domains.project_com.project_list, app)
     except BridgeError as exc:
-        _log.warning("project_list_recent failed: %s", exc)
+        _log.warning("controldesk_project_list_recent failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
     enriched: list[dict] = []
     for proj in raw_projects:
         full_path: str = proj.get("full_path", "")
-        proj_dir = os.path.dirname(full_path) if full_path else ""
+        proj_dir = ntpath.dirname(full_path) if full_path else ""
         entry = dict(proj)
         entry["last_modified_utc"] = _mtime_utc(full_path)
         entry["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []

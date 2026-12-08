@@ -5,6 +5,7 @@ Tests mock com_bridge.dispatch; no real COM is invoked.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,12 +14,8 @@ import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.measurement import (
-    DataLoggerConfigureInput,
-    DataLoggerCreateInput,
     DataLoggerListInput,
-    DataLoggerRemoveInput,
-    DataLoggerStartInput,
-    DataLoggerStopInput,
+    DataLoggerTargetInput,
     MeasurementBookmarkAddInput,
     MeasurementBookmarkListInput,
     MeasurementBookmarkRemoveInput,
@@ -358,6 +355,24 @@ class TestStartMeasurement:
         assert result["started"] is True
 
     @pytest.mark.asyncio
+    async def test_uses_state_change_timeout(self) -> None:
+        conn = _make_connected_bridge()
+        expected = {"started": True, "platforms_measuring": [], "timestamp_utc": "2026-05-04T10:00:00.000Z"}
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[conn.get_app.return_value, expected],
+        ) as dispatch:
+            from controldesk_mcp.config.settings import get_settings
+            from controldesk_mcp.services.measurement_service import start_measurement
+
+            await start_measurement(MeasurementStartInput())
+
+        assert dispatch.await_args_list[1].kwargs["timeout_ms"] == get_settings().com_state_change_timeout_ms
+        assert get_settings().com_state_change_timeout_ms > 8000
+
+    @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:
         _make_connected_bridge()
 
@@ -420,6 +435,46 @@ class TestGetMeasurementState:
 
         assert result["state"] == "Measuring"
         assert result["is_measuring"] is True
+
+    @pytest.mark.asyncio
+    async def test_preserves_com_failure_in_error_envelope(self) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        error = BridgeOperationError("Type library cannot be loaded", hresult=0x80029C4A)
+        error.com_interface = "IXaApplication"
+        error.com_method = "MeasurementDataManagement"
+
+        with patch(
+            "controldesk_mcp.com_bridge.dispatch",
+            new_callable=AsyncMock,
+            side_effect=[app_mock, error],
+        ):
+            from controldesk_mcp.services.measurement_service import get_measurement_state
+
+            result = await get_measurement_state(MeasurementGetStateInput())
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.hresult == 0x80029C4A
+        assert result.com_interface == "IXaApplication"
+        assert result.com_method == "MeasurementDataManagement"
+        assert "Type library cannot be loaded" in result.message
+
+    @pytest.mark.asyncio
+    async def test_unknown_state_from_com_bridge_returns_error(self) -> None:
+        conn = _make_connected_bridge()
+        conn.get_app.return_value = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(IsMeasuring="Unknown"))
+
+        async def dispatch(fn, *args):
+            return fn(*args)
+
+        with patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch):
+            from controldesk_mcp.services.measurement_service import get_measurement_state
+
+            result = await get_measurement_state(MeasurementGetStateInput())
+
+        assert isinstance(result, ErrorEnvelope)
+        assert result.error_code == "MEASUREMENT_STATE_UNKNOWN"
+        assert result.retryable is False
 
 
 # ── Test create_trigger_rule ──────────────────────────────────────────────────
@@ -756,204 +811,84 @@ class TestListBookmarks:
         assert result["total_bookmarks"] == 1
 
 
-# ── Test create_data_logger ───────────────────────────────────────────────────
+# ── Test data loggers ─────────────────────────────────────────────────────────
+
+_LOGGER = {
+    "platform_name": "MABX3",
+    "logger_name": "DL1",
+    "guid": "g-1",
+    "is_active": False,
+    "is_known": True,
+}
 
 
-class TestCreateDataLogger:
+class TestDataLoggerService:
     @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
+    async def test_list_passes_platform_filter(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {
-            "created": True,
-            "logger_name": "CAN_Logger",
-            "timestamp_utc": "2026-05-04T10:00:00.000Z",
-        }
+        dispatch = AsyncMock(side_effect=[app_mock, {"total_platforms": 1, "total_loggers": 1, "loggers": [_LOGGER]}])
 
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
-            from controldesk_mcp.services.measurement_service import create_data_logger
-
-            result = await create_data_logger(DataLoggerCreateInput(logger_name="CAN_Logger"))
-
-        assert result["created"] is True
-        assert result["logger_name"] == "CAN_Logger"
-
-    @pytest.mark.asyncio
-    async def test_returns_error_envelope_on_bridge_error(self) -> None:
-        _make_connected_bridge()
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[MagicMock(), BridgeOperationError("create logger failed")],
-        ):
-            from controldesk_mcp.services.measurement_service import create_data_logger
-
-            result = await create_data_logger(DataLoggerCreateInput(logger_name="CAN_Logger"))
-
-        assert result.get("category") is not None
-
-
-# ── Test configure_data_logger ────────────────────────────────────────────────
-
-
-class TestConfigureDataLogger:
-    @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        expected = {
-            "configured": True,
-            "logger_name": "CAN_Logger",
-            "output_file_path": "C:\\Logs\\can_log.mf4",
-            "file_format": "MF4",
-            "overwrite_existing": True,
-        }
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
-            from controldesk_mcp.services.measurement_service import configure_data_logger
-
-            result = await configure_data_logger(
-                DataLoggerConfigureInput(
-                    logger_name="CAN_Logger",
-                    output_file_path="C:\\Logs\\can_log.mf4",
-                )
-            )
-
-        assert result["configured"] is True
-
-
-# ── Test start_data_logger ────────────────────────────────────────────────────
-
-
-class TestStartDataLogger:
-    @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        expected = {
-            "started": True,
-            "logger_name": "CAN_Logger",
-            "timestamp_utc": "2026-05-04T10:00:00.000Z",
-        }
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
-            from controldesk_mcp.services.measurement_service import start_data_logger
-
-            result = await start_data_logger(DataLoggerStartInput(logger_name="CAN_Logger"))
-
-        assert result["started"] is True
-
-
-# ── Test stop_data_logger ─────────────────────────────────────────────────────
-
-
-class TestStopDataLogger:
-    @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        expected = {
-            "stopped": True,
-            "logger_name": "CAN_Logger",
-            "timestamp_utc": "2026-05-04T10:00:00.000Z",
-        }
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
-            from controldesk_mcp.services.measurement_service import stop_data_logger
-
-            result = await stop_data_logger(DataLoggerStopInput(logger_name="CAN_Logger"))
-
-        assert result["stopped"] is True
-
-
-# ── Test list_data_loggers ────────────────────────────────────────────────────
-
-
-class TestListDataLoggers:
-    @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
-        conn = _make_connected_bridge()
-        app_mock = conn.get_app.return_value
-        expected = {
-            "total_loggers": 1,
-            "loggers": [
-                {
-                    "logger_name": "CAN_Logger",
-                    "state": "Stopped",
-                    "output_file_path": "C:\\Logs\\can_log.mf4",
-                    "file_format": "MF4",
-                }
-            ],
-        }
-
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
+        with patch("controldesk_mcp.com_bridge.dispatch", dispatch):
             from controldesk_mcp.services.measurement_service import list_data_loggers
 
-            result = await list_data_loggers(DataLoggerListInput())
+            result = await list_data_loggers(DataLoggerListInput(platform_name="MABX3"))
 
-        assert result["total_loggers"] == 1
+        assert result["loggers"][0]["guid"] == "g-1"
+        assert dispatch.await_args_list[1].args[1:] == (app_mock, "MABX3")
 
-
-# ── Test remove_data_logger ───────────────────────────────────────────────────
-
-
-class TestRemoveDataLogger:
     @pytest.mark.asyncio
-    async def test_returns_dict_on_success(self) -> None:
+    async def test_create_returns_logger_info(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {
-            "removed": True,
-            "logger_name": "CAN_Logger",
-            "timestamp_utc": "2026-05-04T10:00:00.000Z",
-        }
+        created = {"created": True, "logger": _LOGGER, "timestamp_utc": "2026-05-04T10:00:00.000Z"}
 
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[app_mock, expected],
-        ):
-            from controldesk_mcp.services.measurement_service import remove_data_logger
+        with patch("controldesk_mcp.com_bridge.dispatch", AsyncMock(side_effect=[app_mock, created])):
+            from controldesk_mcp.services.measurement_service import create_data_logger
 
-            result = await remove_data_logger(DataLoggerRemoveInput(logger_name="CAN_Logger"))
+            result = await create_data_logger(DataLoggerTargetInput(platform_name="MABX3", logger_name="DL1"))
 
-        assert result["removed"] is True
+        assert result["logger"]["logger_name"] == "DL1"
 
     @pytest.mark.asyncio
-    async def test_returns_error_envelope_on_bridge_error(self) -> None:
+    async def test_action_passes_action_name(self) -> None:
+        conn = _make_connected_bridge()
+        app_mock = conn.get_app.return_value
+        payload = {
+            "action": "start",
+            "platform_name": "MABX3",
+            "logger_name": "DL1",
+            "is_active": True,
+            "warnings": [],
+            "timestamp_utc": "2026-05-04T10:00:00.000Z",
+        }
+        dispatch = AsyncMock(side_effect=[app_mock, payload])
+
+        with patch("controldesk_mcp.com_bridge.dispatch", dispatch):
+            from controldesk_mcp.services.measurement_service import run_data_logger_action
+
+            result = await run_data_logger_action(
+                DataLoggerTargetInput(platform_name="MABX3", logger_name="DL1"), "start"
+            )
+
+        assert result["is_active"] is True
+        assert dispatch.await_args_list[1].args[1:] == (app_mock, "MABX3", "DL1", "start")
+
+    @pytest.mark.asyncio
+    async def test_bridge_error_becomes_envelope(self) -> None:
         _make_connected_bridge()
+        error = BridgeOperationError("x", error_code="DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN")
 
-        with patch(
-            "controldesk_mcp.com_bridge.dispatch",
-            new_callable=AsyncMock,
-            side_effect=[MagicMock(), BridgeOperationError("remove logger failed")],
-        ):
-            from controldesk_mcp.services.measurement_service import remove_data_logger
+        with patch("controldesk_mcp.com_bridge.dispatch", AsyncMock(side_effect=[MagicMock(), error])):
+            from controldesk_mcp.services.measurement_service import run_data_logger_action
 
-            result = await remove_data_logger(DataLoggerRemoveInput(logger_name="CAN_Logger"))
+            result = await run_data_logger_action(
+                DataLoggerTargetInput(platform_name="MABX3", logger_name="DL1"), "remove"
+            )
 
-        assert result.get("category") is not None
+        assert isinstance(result, ErrorEnvelope)
+        assert result["error_code"] == "DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN"
+        assert result["retryable"] is False
 
 
 # ── Test add_raster ───────────────────────────────────────────────────────────

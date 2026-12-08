@@ -6,15 +6,18 @@ Service functions are mocked to verify integration.
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
+from mcp import Client
+from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
-    RecorderDiscoverResult,
     RecorderMainAddSignalResult,
     RecorderMainConfigureResult,
     RecorderMainExportResult,
@@ -154,6 +157,145 @@ class TestRecorderMainStop:
         mock_stop.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail_stop_metadata", [False, True])
+async def test_recorder_partial_success_warnings_survive_mcp_serialization(fail_stop_metadata: bool) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    recorder = MagicMock(spec_set=["Start", "Stop", "BaseFileName", "State", "LastRecordedFiles"])
+    recorder.State = 0
+    recorder.Start.side_effect = lambda *_args: setattr(recorder, "State", 1)
+    error = Exception(-2147312566, "Type library cannot be loaded")
+    setattr(type(recorder), "BaseFileName", PropertyMock(side_effect=error))
+    if fail_stop_metadata:
+        setattr(type(recorder), "LastRecordedFiles", PropertyMock(side_effect=error))
+    else:
+        recorder.LastRecordedFiles = ("previous.mf4",)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode="legacy") as client:
+            start_result = await client.call_tool("controldesk_recorder_main_start", {"params": {"with_trigger": True}})
+            stop_result = await client.call_tool("controldesk_recorder_main_stop", {"params": {}})
+
+    recorder.Start.assert_called_once_with(True, False)
+    recorder.Stop.assert_called_once_with()
+    assert not start_result.is_error and not stop_result.is_error
+    assert len(start_result.content) == len(stop_result.content) == 1
+    assert isinstance(start_result.content[0], TextContent)
+    assert isinstance(stop_result.content[0], TextContent)
+    start_payload = json.loads(start_result.content[0].text)
+    stop_payload = json.loads(stop_result.content[0].text)
+    assert start_payload["started"] is True and start_payload["state"] == "WaitingForTrigger"
+    assert start_payload["base_filename"] is None
+    assert any("COM_TYPE_LIBRARY_UNAVAILABLE" in warning for warning in start_payload["warnings"])
+    assert stop_payload["stopped"] is True and stop_payload["output_files"] is None
+    if fail_stop_metadata:
+        assert stop_payload["last_recorded_files"] is None
+        assert any("COM_TYPE_LIBRARY_UNAVAILABLE" in warning for warning in stop_payload["warnings"])
+    else:
+        assert stop_payload["last_recorded_files"] == ["previous.mf4"]
+    assert any("not necessarily" in warning for warning in stop_payload["warnings"])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_start_targets_current_experiment_after_configuration(mode: str) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    previous = SimpleNamespace(
+        Start=MagicMock(),
+        BaseFileName="old.mf4",
+        AutomaticNamingEnabled=True,
+        AutomaticNamingStartIndex=7,
+        AutomaticNamingMinimumDigits=3,
+        AddToExperimentEnabled=True,
+        OpenInMeasurementDataPoolEnabled=True,
+        WriteToFileEnabled=True,
+        AutomaticSignalConfigurationEnabled=False,
+        Description="",
+    )
+    current = SimpleNamespace(Start=MagicMock(), BaseFileName="current.mf4", State=0)
+    current.Start.side_effect = lambda *_args: setattr(current, "State", 2)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=previous))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            configured = await client.call_tool(
+                "controldesk_recorder_main_manage",
+                {"params": {"action": "configure", "base_filename": "previous.mf4"}},
+            )
+            app.MeasurementDataManagement.MainRecorder = current
+            result = await client.call_tool("controldesk_recorder_main_start", {"params": {}})
+
+    start_schema = tools["controldesk_recorder_main_start"].input_schema
+    params_schema = start_schema["$defs"]["RecorderMainStartInput"]["properties"]
+    assert params_schema["overwrite_existing"]["default"] is False
+    assert "never appends" in params_schema["overwrite_existing"]["description"]
+    assert not configured.is_error and not result.is_error
+    assert isinstance(result.content[0], TextContent)
+    assert json.loads(result.content[0].text)["base_filename"] == "current.mf4"
+    previous.Start.assert_not_called()
+    current.Start.assert_called_once_with(False, False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_running_recording_stop_reports_its_files_and_duration(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "output_schemas", True)  # this test also covers the opt-in output schemas
+    recorder = SimpleNamespace(State=2, LastRecordedFiles=("previous.mf4",), ElapsedTime=6.6)
+
+    def stop() -> None:
+        recorder.State = 0
+        recorder.LastRecordedFiles = ("rec1_003.mf4",)
+
+    recorder.Stop = MagicMock(side_effect=stop)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    connection = SimpleNamespace(get_app=lambda: app)
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    with (
+        patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
+        patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+    ):
+        async with Client(mcp, mode=mode) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            stop_result = await client.call_tool("controldesk_recorder_main_stop", {"params": {}})
+            state_result = await client.call_tool("controldesk_recorder_query", {"params": {"action": "get_state"}})
+
+    assert "elapsed_time_s" in json.dumps(tools["controldesk_recorder_main_stop"].output_schema)
+    assert "elapsed_time_s" in json.dumps(tools["controldesk_recorder_query"].output_schema)
+    assert not stop_result.is_error and not state_result.is_error
+    stop_payload = stop_result.structured_content["result"]
+    assert stop_payload["output_files"] == ["rec1_003.mf4"]
+    assert stop_payload["elapsed_time_s"] == 6.6
+    assert stop_payload["warnings"] == []
+    state_payload = state_result.structured_content["result"]
+    assert state_payload["state"] == "Idling"
+    assert state_payload["elapsed_time_s"] == 6.6
+
+
 class TestRecorderQuery:
     @pytest.mark.asyncio
     async def test_get_state(self) -> None:
@@ -185,17 +327,18 @@ class TestRecorderQuery:
 class TestRecorderMainManage:
     @pytest.mark.asyncio
     async def test_configure(self) -> None:
-        expected = RecorderMainConfigureResult(
-            configured=True,
-            base_filename="Recording.mf4",
-            automatic_naming_enabled=False,
-            add_to_experiment_enabled=False,
-            open_in_data_pool_enabled=False,
-            write_to_file_enabled=True,
-            automatic_signal_configuration_enabled=True,
-            description="",
-            timestamp_utc=_TS,
-        )
+        settings = {
+            "base_filename": "Recording.mf4",
+            "automatic_naming_enabled": False,
+            "automatic_naming_start_index": 1,
+            "automatic_naming_minimum_digits": 3,
+            "add_to_experiment_enabled": False,
+            "open_in_data_pool_enabled": False,
+            "write_to_file_enabled": True,
+            "automatic_signal_configuration_enabled": True,
+            "description": "",
+        }
+        expected = RecorderMainConfigureResult(configured=True, **settings, previous=settings, timestamp_utc=_TS)
         with _patch_svc("configure_main_recorder", return_value=expected):
             from controldesk_mcp.tools.recorder.management import recorder_main_manage
 
@@ -430,68 +573,6 @@ class TestRecorderConfigManage:
             )
 
         assert isinstance(result, ErrorEnvelope)
-
-
-class TestRecorderDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        assert isinstance(result, RecorderDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 3
-
-    @pytest.mark.asyncio
-    async def test_discover_has_query_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_query" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_signal_manage_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_signal_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_has_config_manage_tool(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        tool_names = [t["tool_name"] for t in result["tools"]]
-        assert "controldesk_recorder_config_manage" in tool_names
-
-    @pytest.mark.asyncio
-    async def test_discover_signal_manage_actions(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        signal_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_recorder_signal_manage")
-        assert "add_signal" in signal_tool["actions"]
-        assert "remove_signal" in signal_tool["actions"]
-        assert "list_signals" in signal_tool["actions"]
-
-    @pytest.mark.asyncio
-    async def test_discover_config_manage_actions(self) -> None:
-        from controldesk_mcp.tools.recorder.management import recorder_discover
-
-        result = await recorder_discover(AsyncMock())
-
-        config_tool = next(t for t in result["tools"] if t["tool_name"] == "controldesk_recorder_config_manage")
-        assert "export" in config_tool["actions"]
-        assert "import_signals" in config_tool["actions"]
-        assert config_tool["required_params_per_action"]["export"] == ["full_path"]
-        assert config_tool["required_params_per_action"]["import_signals"] == ["full_path"]
 
 
 class TestRecorderInputModels:

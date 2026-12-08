@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from controldesk_mcp.com_bridge.errors import (
-    BridgeCircuitOpenError,
     BridgeConnectionError,
     BridgeError,
     BridgeNotInstalledError,
@@ -42,7 +41,6 @@ class TestBridgeError:
             BridgeVersionError,
             BridgeOperationError,
             BridgePreconditionError,
-            BridgeCircuitOpenError,
             BridgeUiBlockedError,
         ):
             exc = cls("test")
@@ -58,12 +56,12 @@ class TestBridgeConnectionError:
     def test_defaults(self) -> None:
         err = BridgeConnectionError("disc")
         assert err.error_code == "COM_DISCONNECTED"
-        assert err.retryable is True
-        assert "ControlDesk" in err.recovery_hint
+        assert err.retryable is False
+        assert "controldesk_app_start_or_attach" in err.recovery_hint
 
     def test_override_retryable(self) -> None:
-        err = BridgeConnectionError("disc", retryable=False)
-        assert err.retryable is False
+        err = BridgeConnectionError("disc", retryable=True)
+        assert err.retryable is True
 
     def test_is_bridge_error(self) -> None:
         assert isinstance(BridgeConnectionError("x"), BridgeError)
@@ -73,7 +71,7 @@ class TestBridgeTimeoutError:
     def test_defaults(self) -> None:
         err = BridgeTimeoutError("slow")
         assert err.error_code == "COM_TIMEOUT"
-        assert err.retryable is True
+        assert err.retryable is False
 
     def test_is_bridge_error(self) -> None:
         assert isinstance(BridgeTimeoutError("x"), BridgeError)
@@ -118,7 +116,7 @@ class TestBridgeUiBlockedError:
     def test_defaults(self) -> None:
         err = BridgeUiBlockedError("dialog")
         assert err.error_code == "COM_UI_BLOCKING"
-        assert err.retryable is True
+        assert err.retryable is False
         hint = err.recovery_hint
         assert "dialog" in hint.lower() or "DisplayStatusInformation" in hint
 
@@ -147,18 +145,3 @@ class TestBridgePreconditionError:
     def test_recovery_hint_passthrough(self) -> None:
         err = BridgePreconditionError("x", recovery_hint="Call experiment_load_and_activate.")
         assert err.recovery_hint == "Call experiment_load_and_activate."
-
-
-class TestBridgeCircuitOpenError:
-    def test_defaults(self) -> None:
-        err = BridgeCircuitOpenError("circuit open")
-        assert err.error_code == "CIRCUIT_OPEN"
-        assert err.retryable is True
-        assert "30" in err.recovery_hint or "start_controldesk" in err.recovery_hint
-
-    def test_is_bridge_error(self) -> None:
-        assert isinstance(BridgeCircuitOpenError("x"), BridgeError)
-
-    def test_custom_cooldown_in_hint(self) -> None:
-        err = BridgeCircuitOpenError("x", recovery_hint="Wait 60 s and retry.")
-        assert "60" in err.recovery_hint

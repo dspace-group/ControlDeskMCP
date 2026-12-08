@@ -30,22 +30,22 @@ function Ensure-UvEnvironment {
     }
 
     Write-Host "Ensuring uv project environment..." -ForegroundColor Yellow
-    uv sync
+    uv sync --extra dev
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: uv sync failed." -ForegroundColor Red
         exit 1
     }
 }
 
-Write-Host "=== ControlDesk MCP Server — Restart ===" -ForegroundColor Cyan
+Write-Host "=== ControlDesk MCP Server - Restart ===" -ForegroundColor Cyan
 Write-Host ""
 
-# ── Kill running MCP server instances ────────────────────────────────────────
+# -- Kill running MCP server instances ----------------------------------------
 $killed = 0
 Get-Process -Name python -ErrorAction SilentlyContinue | ForEach-Object {
     $cmdLine = (Get-WmiObject Win32_Process -Filter "ProcessId=$($_.Id)" -ErrorAction SilentlyContinue).CommandLine
     if ($cmdLine -match "-m controldesk_mcp") {
-        Write-Host "Stopping PID $($_.Id) — $cmdLine" -ForegroundColor Yellow
+        Write-Host "Stopping PID $($_.Id) - $cmdLine" -ForegroundColor Yellow
         Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
         $killed++
     }
@@ -61,10 +61,10 @@ else {
 
 Write-Host ""
 
-# ── Verify dependencies ───────────────────────────────────────────────────────
+# -- Verify dependencies -------------------------------------------------------
 Ensure-UvEnvironment
 
-# ── Environment ───────────────────────────────────────────────────────────────
+# -- Environment ---------------------------------------------------------------
 $env:PYTHONPATH = (Get-Location).Path
 $env:LOG_LEVEL = "INFO"
 
@@ -74,7 +74,7 @@ Write-Host ""
 Write-Host "Press Ctrl+C to stop." -ForegroundColor DarkGray
 Write-Host ""
 
-# ── Launch ────────────────────────────────────────────────────────────────────
+# -- Launch --------------------------------------------------------------------
 if ($Transport -eq "http") {
     uv run python -m controldesk_mcp --transport streamable-http
 }

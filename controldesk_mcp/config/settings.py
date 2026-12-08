@@ -6,9 +6,13 @@ import os
 import re
 import warnings
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
+
+from controldesk_mcp import __version__
+from controldesk_mcp.config.toolsets import CORE, format_toolsets, parse_toolsets
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,11 +42,31 @@ except ModuleNotFoundError:  # pragma: no cover - import-time guard
             super().__init__(**merged)
 
 
+USER_CONFIG_DIR_NAME = "ControlDeskMCP"
+
+
+def env_files() -> tuple[Path, ...]:
+    """Return the .env files to read, lowest precedence first.
+
+    1. ``%APPDATA%\\ControlDeskMCP\\.env`` — per-user settings, found no matter
+       which folder the MCP client starts the server in.
+    2. ``.env`` in the current working directory — overrides the per-user file.
+
+    Environment variables override both. Missing files are skipped.
+    """
+    files: list[Path] = []
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        files.append(Path(appdata) / USER_CONFIG_DIR_NAME / ".env")
+    files.append(Path(".env"))
+    return tuple(files)
+
+
 class Settings(BaseSettings):
-    """Typed, env-var-backed configuration. .env loaded automatically if present."""
+    """Typed configuration from environment variables and .env files (see ``env_files``)."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=env_files(),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",  # unknown env vars do not raise an error
@@ -52,17 +76,25 @@ class Settings(BaseSettings):
 
     mcp_transport: Literal["stdio", "streamable-http"] = Field(
         default="stdio",
-        description="MCP transport to use: 'stdio' for local/VS Code, 'streamable-http' for remote/network access.",
+        description="MCP transport. Only 'stdio' is supported; 'streamable-http' is refused at startup "
+        "with an explanatory message until HTTP support is ready.",
     )
     mcp_host: str = Field(
         default="127.0.0.1",
-        description="Bind host for the HTTP transport. Ignored for stdio.",
+        description="Reserved for the HTTP transport, which is not supported yet.",
     )
     mcp_port: int = Field(
         default=8000,
         ge=1,
         le=65535,
-        description="TCP port for the HTTP transport. Ignored for stdio.",
+        description="Reserved for the HTTP transport, which is not supported yet.",
+    )
+
+    mcp_output_schemas: bool = Field(
+        default=False,
+        description="Publish tool output schemas and return structuredContent. Off by default: tools return "
+        "their result as JSON text, which is what a model reads, and the schemas add about 120 KB to tools/list. "
+        "Turn on for clients that consume structuredContent programmatically.",
     )
 
     # ── Logging ───────────────────────────────────────────────────────────────
@@ -70,10 +102,6 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",
         description="Python logging level for all server-side (stderr) output.",
-    )
-    mcp_debug: bool = Field(
-        default=False,
-        description="When True, enables verbose protocol tracing. Equivalent to log_level=DEBUG for MCP internals.",
     )
 
     # ── COM bridge ────────────────────────────────────────────────────────────
@@ -86,14 +114,15 @@ class Settings(BaseSettings):
         description=(
             "ControlDesk version to connect to, e.g. '2026-A' or '2025-B'. "
             "Empty means auto-detect the latest installed version. "
-            "Set CONTROLDESK_VERSION env var or .env file."
+            "Set CONTROLDESK_VERSION in the client's env block or in a .env file."
         ),
     )
     com_timeout_ms: int = Field(
-        default=120_000,
+        default=8_000,
         ge=500,
         le=120_000,
-        description="Wall-clock timeout (ms) for any single COM method call. "
+        description="Default wall-clock timeout (ms) for a single COM call. "
+        "Launch, state-change and hardware calls use their own timeouts below. "
         "Calls that exceed this budget raise BridgeTimeoutError.",
     )
     com_launch_timeout_ms: int = Field(
@@ -103,6 +132,13 @@ class Settings(BaseSettings):
         description="Max ms to wait for ControlDesk to finish initializing after launch. "
         "ControlDesk may take 10-30s to fully start before its COM objects are ready.",
     )
+    com_state_change_timeout_ms: int = Field(
+        default=60_000,
+        ge=5_000,
+        le=120_000,
+        description="Wall-clock timeout (ms) for platform connect/disconnect and measurement/calibration "
+        "start/stop. These calls can take tens of seconds; a timed-out call may still complete.",
+    )
     com_hardware_timeout_ms: int = Field(
         default=30_000,
         ge=5_000,
@@ -111,40 +147,26 @@ class Settings(BaseSettings):
         "(register_hardware_platform). These operations probe network/USB hardware "
         "and typically take much longer than regular COM calls.",
     )
-    com_reconnect_attempts: int = Field(
-        default=3,
-        ge=1,
-        le=10,
-        description="Maximum number of reconnection attempts after RPC_E_DISCONNECTED before the circuit opens.",
-    )
 
     # ── Server identity ───────────────────────────────────────────────────────
 
     server_version: str = Field(
-        default="0.1.0",
-        description="Semantic version reported in the MCP initialize response.",
+        default=__version__,
+        description="Semantic server version reported through initialization, discovery, and the server-info resource.",
     )
 
-    # ── Tool TTL / lazy eviction ──────────────────────────────────────────────
+    # ── Tool surface ──────────────────────────────────────────────────────────
 
-    tool_ttl_enabled: bool = Field(
-        default=True,
+    controldesk_toolsets: str = Field(
+        default=CORE,
         description=(
-            "Enable lazy TTL eviction of inactive ADD_ON tool domains. "
-            "When True, domains idle longer than tool_ttl_seconds are removed from the "
-            "tool list on the next SEARCH (discover) call, freeing LLM context. "
-            "Stateful domains (bus_logging, bus_monitor, bus_replay, measurement, recorder) "
-            "are never auto-evicted regardless of this setting."
+            "Comma-separated toolsets to list, by ControlDesk licence: core (Main version), ecu (ECU Interface "
+            "Module), bus (Bus Navigator), diagnostics (ECU Diagnostics Module), or all. core is always included."
         ),
     )
-    tool_ttl_seconds: float = Field(
-        default=120.0,
-        ge=30.0,
-        description=(
-            "Inactivity threshold in seconds before an ADD_ON domain is evicted. "
-            "A domain is considered active as long as any of its tools was called within "
-            "this window. Default: 120 (2 minutes)."
-        ),
+    controldesk_read_only: bool = Field(
+        default=False,
+        description="When True, list and run only read-only tools; tools that change ControlDesk state are refused.",
     )
 
     # ── Variable resolution hardening ────────────────────────────────────────
@@ -160,6 +182,28 @@ class Settings(BaseSettings):
     )
 
     # ── Validators ────────────────────────────────────────────────────────────
+
+    @field_validator("server_version")
+    @classmethod
+    def _server_semantic_version(cls, value: str) -> str:
+        match = re.fullmatch(
+            r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+            r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+            r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+            value,
+        )
+        prerelease = match.group(1) if match else None
+        if match is None or (
+            prerelease is not None
+            and any(part.isdigit() and len(part) > 1 and part.startswith("0") for part in prerelease.split("."))
+        ):
+            raise ValueError("server_version must be a semantic version, e.g. 1.2.3 or 1.2.3-rc.1")
+        return value
+
+    @field_validator("controldesk_toolsets")
+    @classmethod
+    def _toolsets_known(cls, value: str) -> str:
+        return format_toolsets(parse_toolsets(value))
 
     @field_validator("mcp_host")
     @classmethod

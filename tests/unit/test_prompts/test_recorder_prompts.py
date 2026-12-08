@@ -24,7 +24,7 @@ class TestRunRecorderMainWorkflow:
     def test_includes_configure_step(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
 
-        assert "controldesk_recorder_config_manage" in _text(run_recorder_main_workflow())
+        assert "`controldesk_recorder_main_manage` with action='configure'" in _text(run_recorder_main_workflow())
 
     def test_includes_add_signal_step(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
@@ -34,12 +34,12 @@ class TestRunRecorderMainWorkflow:
     def test_includes_remove_signal_step(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
 
-        assert "action='remove'" in _text(run_recorder_main_workflow())
+        assert "action='remove_signal'" in _text(run_recorder_main_workflow())
 
     def test_includes_list_signals_step(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
 
-        assert "action='list'" in _text(run_recorder_main_workflow())
+        assert "action='list_signals'" in _text(run_recorder_main_workflow())
 
     def test_includes_start_stop_steps(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
@@ -48,13 +48,13 @@ class TestRunRecorderMainWorkflow:
         assert "recorder_main_start" in text
         assert "recorder_main_stop" in text
 
-    def test_includes_pause_and_resume_steps(self) -> None:
+    def test_names_no_pause_or_resume(self) -> None:
+        """The recorder tools have no pause or resume action."""
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow
 
         text = _text(run_recorder_main_workflow())
-        assert "controldesk_recorder_main_manage" in text
-        assert "action='pause'" in text
-        assert "action='resume'" in text
+        assert "pause" not in text
+        assert "resume" not in text
 
     def test_signal_path_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.recorder_prompts import run_recorder_main_workflow

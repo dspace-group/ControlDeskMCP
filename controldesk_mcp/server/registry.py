@@ -40,6 +40,7 @@ import controldesk_mcp.resources.server_resources  # noqa: E402, F401
 # ── Tools ─────────────────────────────────────────────────────────────────────
 # Tools MUST be registered before Resources so the domain catalog is complete.
 import controldesk_mcp.tools.application.lifecycle  # noqa: F401
+import controldesk_mcp.tools.application.toolsets  # noqa: F401
 import controldesk_mcp.tools.bus_logging.management  # noqa: F401
 import controldesk_mcp.tools.bus_monitor.monitoring  # noqa: F401
 import controldesk_mcp.tools.bus_replay.management  # noqa: F401
@@ -53,11 +54,3 @@ import controldesk_mcp.tools.project.management  # noqa: F401
 import controldesk_mcp.tools.recorder.management  # noqa: F401
 import controldesk_mcp.tools.tool_window.management  # noqa: F401
 import controldesk_mcp.tools.variable_management.management  # noqa: F401
-from controldesk_mcp.server.app import mcp as _mcp  # noqa: E402
-
-# ── Token optimisation ────────────────────────────────────────────────────────
-# outputSchema accounts for 66 % of the MCP wire-format token budget. Strip it
-# after all tools are registered so LLM context usage drops from ~90 % → ~30 %.
-from controldesk_mcp.server.tool_schema_optimizer import strip_output_schemas  # noqa: E402
-
-strip_output_schemas(_mcp)

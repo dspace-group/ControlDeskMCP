@@ -23,13 +23,19 @@ Domain / group taxonomy (set via meta={"domain": X, "group": Y} in each @mcp.too
   tool_window   (window_management)
   variable      (discovery, read, write, variable_descriptions)
 
+Annotations carry audience and priority only. lastModified is omitted because
+the catalogs are fixed once the server starts. They list only the tools this
+configuration offers (CONTROLDESK_TOOLSETS, CONTROLDESK_READ_ONLY).
+
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
-No COM calls; all data is read from the in-process tool manager.
+No COM calls; all data is read from ``mcp.listed_tools()``.
 """
 
 from __future__ import annotations
 
 import json
+
+from mcp.types import Annotations
 
 from controldesk_mcp.server.app import mcp
 
@@ -37,7 +43,7 @@ from controldesk_mcp.server.app import mcp
 def _get_domain_group_catalog() -> dict[str, dict[str, list[str]]]:
     """Build domain→group→[tool_names] catalog from tool meta tags."""
     catalog: dict[str, dict[str, list[str]]] = {}
-    for tool in mcp._tool_manager.list_tools():
+    for tool in mcp.listed_tools():
         meta = tool.meta or {}
         domain = meta.get("domain")
         group = meta.get("group")
@@ -71,7 +77,10 @@ _DOMAIN_FILTERS: dict[str, tuple[str, frozenset[str] | None, frozenset[str]]] = 
     "variable": ("variable", None, frozenset()),
 }
 
-_KNOWN_DOMAINS: list[str] = sorted(_DOMAIN_FILTERS.keys())
+
+def _known_domains() -> list[str]:
+    """Return the domains that have tools in this configuration (enabled toolsets, read-only mode)."""
+    return [domain for domain in sorted(_DOMAIN_FILTERS) if _tools_for_domain(domain)]
 
 
 def _tools_for_domain(domain: str) -> list[dict]:
@@ -80,7 +89,7 @@ def _tools_for_domain(domain: str) -> list[dict]:
     if domain_filter is None:
         return []
     target_domain, included_groups, excluded_groups = domain_filter
-    all_tools = mcp._tool_manager.list_tools()
+    all_tools = mcp.listed_tools()
     matched = [
         {"name": t.name, "description": t.description or ""}
         for t in all_tools
@@ -106,14 +115,15 @@ def _tools_for_domain(domain: str) -> list[dict]:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.5),
 )
 def get_domain_list() -> str:
-    """Return a JSON list of known tool domains."""
+    """Return a JSON list of the tool domains this configuration offers."""
+    domains = _known_domains()
     return json.dumps(
         {
-            "domains": _KNOWN_DOMAINS,
-            "count": len(_KNOWN_DOMAINS),
+            "domains": domains,
+            "count": len(domains),
             "uri_template": "controldesk://tools/{domain}",
         }
     )
@@ -134,7 +144,7 @@ def get_domain_list() -> str:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.5),
 )
 def get_domain_tools(domain: str) -> str:
     """Return tool catalog for a single domain as JSON.
@@ -149,7 +159,7 @@ def get_domain_tools(domain: str) -> str:
         "tools": tools,
     }
     if not tools:
-        result["hint"] = f"Domain '{domain}' is unknown or has no registered tools. Known domains: {_KNOWN_DOMAINS}"
+        result["hint"] = f"Domain '{domain}' is unknown or has no registered tools. Known domains: {_known_domains()}"
     return json.dumps(result)
 
 
@@ -167,7 +177,7 @@ def get_domain_tools(domain: str) -> str:
         "within each domain. Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.4),
 )
 def get_tool_group_hierarchy() -> str:
     """Return the full domain→group→[tool] catalog as JSON."""
@@ -207,11 +217,11 @@ def get_tool_group_hierarchy() -> str:
         "Always available — no ControlDesk connection required."
     ),
     mime_type="application/json",
-    annotations={"readOnlyHint": True, "idempotentHint": True},
+    annotations=Annotations(audience=["assistant"], priority=0.4),
 )
 def get_group_tools(domain: str, group: str) -> str:
     """Return tools for a specific domain/group combination as JSON."""
-    all_tools = mcp._tool_manager.list_tools()
+    all_tools = mcp.listed_tools()
     matched = [
         {"name": t.name, "description": t.description or ""}
         for t in all_tools

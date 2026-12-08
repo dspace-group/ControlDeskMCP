@@ -31,11 +31,6 @@ class TestManageInstrumentWorkflow:
 
         assert "instrument_signal_manage" in _text(manage_instrument_workflow())
 
-    def test_includes_instrument_discover_step(self) -> None:
-        from controldesk_mcp.prompts.instrument_prompts import manage_instrument_workflow
-
-        assert "instrument_discover" in _text(manage_instrument_workflow())
-
     def test_instrument_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.instrument_prompts import manage_instrument_workflow
 

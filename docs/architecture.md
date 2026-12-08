@@ -1,7 +1,7 @@
 # ControlDesk MCP Server — Architecture
 
 > **Scope:** Everything from the MCP host connection down to the COM automation layer.
-> **Language:** Python 3.11+ · **Framework:** FastMCP (official MCP SDK) · **Target:** ControlDesk COM automation (`ControlDeskNG.Application.2026-A`)
+> **Language:** Python 3.11+ · **Framework:** MCP Python SDK 2.3.0 (`MCPServer`, pinned exactly) · **Target:** ControlDesk COM automation (`ControlDeskNG.Application.<version>`)
 
 ---
 
@@ -24,103 +24,70 @@
 ```
 root/
 │
-├── AGENTS.md                          ✅ AI agent context (non-obvious knowledge only)
-├── pyproject.toml                     ✅ PEP 517 project + pip/hatch deps
-├── README.md                          ✅
+├── pyproject.toml                     PEP 621 project, extras: dev, packaging, benchmark
+├── README.md
+├── CHANGELOG.md
+├── ControlDeskMCP.cmd                 Source-checkout launcher (uv run)
 │
-├── controldesk_mcp/                           ✅ Python MCP server package
-│   ├── __init__.py                    ✅
-│   ├── __main__.py                    ✅ `python -m controldesk_mcp` support
-│   ├── main.py                        ✅ Entry point — runs FastMCP via stdio/HTTP
+├── controldesk_mcp/                   Python MCP server package
+│   ├── __init__.py                    __version__
+│   ├── __main__.py                    `python -m controldesk_mcp`
+│   ├── main.py                        Entry point: settings, --version / --list-* inspection, stdio run
 │   │
-│   ├── server/                        ✅ MCP server bootstrap
-│   │   ├── __init__.py                ✅
-│   │   ├── app.py                     ✅ FastMCP instance + lifespan (COM bridge startup/shutdown)
-│   │   └── registry.py                ✅ Single import point for all tools, resources, prompts
+│   ├── server/                        MCP server bootstrap
+│   │   ├── server.py                  MCPServer subclass: toolsets, read-only mode, validation,
+│   │   │                              tool-name suggestions; the only module using SDK internals
+│   │   ├── app.py                     Server instance, instructions, lifespan (STA thread start/stop)
+│   │   ├── registry.py                Imports every tool, resource and prompt module
+│   │   ├── observability.py           Invocation records, W3C trace context, duration metric
+│   │   └── replay.py                  Replays recorded tool calls (read-only and dry_run only)
 │   │
-│   ├── tools/                         ✅ MCP tool adapters (thin @mcp.tool wrappers only)
-│   │   ├── __init__.py                ✅
-│   │   ├── application/               ✅ Domain: app lifecycle (attach, quit, window state)
-│   │   ├── bus_logging/               ✅ Domain: bus logger, filter management
-│   │   ├── bus_monitor/               ✅ Domain: bus monitor management
-│   │   ├── bus_replay/                ✅ Domain: bus replay management
-│   │   ├── calibration/               ✅ Domain: online calibration, proposed calibration
-│   │   ├── measurement/               ✅ Domain: measurement signals, rasters, recorders
-│   │   ├── platform/                  ✅ Domain: platform registration, config, connection
-│   │   ├── project/                   ✅ Domain: project root, project & experiment lifecycle
-│   │   ├── recorder/                  ✅ Domain: main recorder, data loggers, triggers
-│   │   ├── tool_window/               ✅ Domain: ControlDesk panel show/hide/dock
-│   │   └── variable_management/       ✅ Domain: variable read/write/calibration, data sets
-│   │
-│   ├── models/                        ✅ Shared Pydantic models
-│   │   ├── base.py                    ✅ DictModelMixin, pagination helpers
-│   │   ├── errors.py                  ✅ CdError hierarchy + ErrorEnvelope
-│   │   ├── envelope_builder.py        ✅ CdError → CallToolResult
-│   │   ├── requests.py                ✅ Tool input models (BaseModel per tool)
-│   │   └── tooldecorator/
-│   │       └── metainfo.py            ✅ ToolDomain, ToolGroup, MCPToolCategory, MetaInfo
+│   ├── tools/<domain>/                MCP tool adapters: @mcp.tool declarations, per-action
+│   │                                  field checks, delegation to services (14 domains)
+│   ├── services/                      Business orchestration, preconditions, result mapping
+│   ├── models/                        Pydantic input/result models per domain, ErrorEnvelope,
+│   │   │                              envelope builder, toolset models
+│   │   └── tooldecorator/metainfo.py  ToolDomain, ToolGroup, AnnotationInfo, MetaInfo
 │   │
 │   ├── config/
-│   │   └── settings.py                ✅ pydantic-settings: env vars, COM ProgID, timeouts
+│   │   ├── settings.py                pydantic-settings: env vars, .env files, timeouts
+│   │   └── toolsets.py                Toolsets by ControlDesk licence; prompt → toolset map
 │   │
-│   ├── resources/                     ✅ MCP resources (read-only context for the LLM)
-│   │   ├── server_resources.py        ✅ Server-level resources (info, tool catalog, status)
-│   │   └── domain_resources.py        ✅ Domain tool catalog + URI template resource
+│   ├── resources/                     MCP resources (server info, tool catalogue, domains)
+│   ├── prompts/                       Workflow prompts, one module per domain
+│   ├── utils/                         Stderr JSON logger, pagination helpers
 │   │
-│   ├── prompts/                       ✅ Parameterised MCP prompts per domain
-│   │   ├── session_prompts.py         ✅
-│   │   ├── measurement_prompts.py     ✅
-│   │   ├── variable_prompts.py        ✅
-│   │   ├── calibration_prompts.py     ✅
-│   │   ├── bus_prompts.py             ✅
-│   │   └── project_prompts.py         ✅
-│   │
-│   └── com_bridge/                    ✅ The sealed COM layer — all win32com lives here
-│       ├── __init__.py                ✅ Public API: dispatch(), shutdown()
-│       ├── sta_thread.py              ✅ STA thread + asyncio.Queue gateway (THE chokepoint)
-│       ├── connection.py              ✅ COM connection lifecycle: connect, reconnect, health
-│       ├── detector.py                ✅ ControlDesk version/process detection
-│       ├── errors.py                  ✅ CdError subclass definitions
-│       ├── error_handling/            ✅ Error pipeline components
-│       │   ├── hresult.py             ✅ pywintypes.com_error → typed CdError subclass
-│       │   ├── guard.py               ✅ COM Guard: STA executor, timeout, retry
-│       │   ├── circuit_breaker.py     ✅ Per-interface circuit breaker (CLOSED/OPEN/HALF-OPEN)
-│       │   └── preconditions.py       ✅ Domain-state precondition checks
-│       └── domains/                   ✅ Per-domain COM wrappers (synchronous, STA-thread only)
-│           ├── __init__.py            ✅
-│           ├── application_com.py     ✅ IXaApplication / IApplication
-│           ├── bus_logging_com.py     ✅ Bus logger & filter COM wrappers
-│           ├── bus_monitor_com.py     ✅ Bus monitor COM wrappers
-│           ├── bus_replay_com.py      ✅ Bus replay COM wrappers
-│           ├── calibration_com.py     ✅ IXaOnlineCalibration wrappers
-│           ├── measurement_com.py     ✅ IXaMeasurementConfiguration wrappers
-│           ├── platform_com.py        ✅ IXaPlatformManagement wrappers
-│           ├── project_com.py         ✅ IXaProject / IXaExperiment wrappers
-│           ├── recorder_com.py        ✅ Recorder & data logger COM wrappers
-│           ├── tool_window_com.py     ✅ IXaWindows / tool panel wrappers
-│           └── variable_com.py        ✅ IXaVariableManagement wrappers
+│   └── com_bridge/                    The sealed COM layer — all win32com lives here
+│       ├── __init__.py                Public API: startup(), ensure_connected(), dispatch(), shutdown()
+│       ├── sta_thread.py              The single STA thread and its task queue
+│       ├── connection.py              COM connection: connect, liveness, lost connection
+│       ├── detector.py                ControlDesk version detection and ProgID resolution
+│       ├── errors.py                  BridgeError hierarchy
+│       ├── error_handling/
+│       │   ├── hresult.py             pywintypes.com_error → typed BridgeError
+│       │   └── preconditions.py       Domain-state precondition checks
+│       └── domains/                   Per-domain COM wrappers (synchronous, STA thread only)
 │
 ├── tests/
-│   ├── conftest.py                    ✅ Shared fixtures (mock COM bridge stubs)
-│   ├── unit/                          ✅ Pure unit tests — COM mocked at dispatch() boundary
-│   │   ├── test_tools/                ✅
-│   │   ├── test_com_bridge/           ✅
-│   │   ├── test_resources/            ✅
-│   │   └── test_prompts/              ✅
+│   ├── conftest.py                    Shared fixtures; runs with CONTROLDESK_TOOLSETS=all
+│   ├── test_protocol_layer.py         MCP wire tests in both protocol modes
+│   ├── unit/                          COM mocked at the bridge boundary; contract, budget,
+│   │                                  layer and docs tests
+│   └── llm_scenarios/                 Scenario prompts for manual LLM evaluation
 │
-├── scripts/
-│   ├── quality-gate.ps1               ✅ lint + format + layering check + unit tests
-│   ├── inspect.ps1                    ✅ MCP Inspector launcher
+├── scripts/                           quality gate, layer check, Inspector, customer-API generator
+├── benchmark/                         tools/list size and token measurement
+├── packaging/                         PyInstaller spec for ControlDeskMCP.exe
 │
 └── docs/
-    ├── INDEX.md                       ✅ Navigation entry point
-    ├── architecture.md                ✅ (this file)
-    ├── error-handling.md              ✅ Error taxonomy, CdError hierarchy, envelope builder
-    ├── performance.md                 ✅ COM marshaling, STA bottleneck, process overhead
-    ├── tool-design.md                 ✅ Tool consolidation, progressive discovery pattern
-    ├── testing.md                     ✅ Product test setup, LLM-driven test architecture
-    ├── mcp-inspector.md               ✅ Inspector developer guide
-    └── tools/                         ✅ Tool specifications per domain
+    ├── README.md                      Documentation index
+    ├── architecture.md                (this file)
+    ├── clients.md                     Client setup, toolsets, settings
+    ├── error-handling.md              Error layers, codes, envelope
+    ├── mcp-inspector.md               Inspector and F5 debugging
+    ├── release.md                     Release verification
+    ├── variable-resolution.md         Variable resolver behaviour
+    └── customer-api/                  Generated tools/resources/prompts lists (CI-checked)
 ```
 
 ---
@@ -131,42 +98,42 @@ root/
 ┌─────────────────────────────────────────────┐
 │         MCP Host (Claude / VS Code)          │
 └───────────────────┬─────────────────────────┘
-                    │  stdio / Streamable HTTP
+                    │  stdio
 ┌───────────────────▼─────────────────────────┐
 │  Layer 1 — Transport & Protocol              │
-│  server/app.py  — FastMCP Instance           │
+│  server/server.py, server/app.py             │
 │  models/  — Pydantic input/output contracts  │
-│  Handles: handshake, validation, logging     │
+│  Handles: handshake, toolsets, validation,   │
+│  invocation logging                          │
 └───────────────────┬─────────────────────────┘
                     │ tools/
 ┌───────────────────▼─────────────────────────┐
-│  Layer 2 — Tools (thin adapters)             │
-│  controldesk_mcp/tools/<domain>/                     │
-│  Handles: @mcp.tool decorator only           │
-│  Every function body: single-line delegate   │
+│  Layer 2 — Tools (adapters)                  │
+│  controldesk_mcp/tools/<domain>/             │
+│  Handles: @mcp.tool declaration, per-action  │
+│  required fields, delegation to a service    │
 └───────────────────┬─────────────────────────┘
-                    │ calls via com_bridge.dispatch()
+                    │ service call
 ┌───────────────────▼─────────────────────────┐
-│  Layer 3 — Services / Facade                 │
-│  (business logic, COM orchestration,         │
-│   BridgeError handling, result mapping)      │
-│  Note: may be integrated into tools layer    │
-│  or implemented as helpers in com_bridge     │
+│  Layer 3 — Services                          │
+│  controldesk_mcp/services/                   │
+│  Business orchestration, preconditions,      │
+│  BridgeError → ErrorEnvelope, result models  │
 └───────────────────┬─────────────────────────┘
                     │  com_bridge.dispatch()
 ┌───────────────────▼─────────────────────────┐
 │  Layer 4 — Dispatch Gateway                  │
-│  controldesk_mcp/com_bridge/__init__.dispatch()      │
-│  Single async crossing point to STA thread  │
-│  Timeout + enqueue; returns awaitable Future │
+│  controldesk_mcp/com_bridge/__init__.py      │
+│  Single async crossing point to STA thread   │
+│  Timeout + enqueue; awaits the Future        │
 └───────────────────┬─────────────────────────┘
                     │  STA-thread queue
 ┌───────────────────▼─────────────────────────┐
 │  Layer 5 — COM Bridge                        │
-│  com_bridge/sta_thread.py — STA + msg loop   │
+│  com_bridge/sta_thread.py — STA + msg pump   │
 │  com_bridge/domains/      — per-domain COM   │
 │  com_bridge/connection.py — lifecycle        │
-│  com_bridge/error_handling/ — HRESULT maps  │
+│  com_bridge/error_handling/ — HRESULT maps   │
 └───────────────────┬─────────────────────────┘
                     │  COM (pywin32)
            ┌────────▼────────┐
@@ -180,7 +147,7 @@ root/
 | Layer           | Reason                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------- |
 | L1 — Transport  | Separates protocol concerns (Pydantic schema, stderr logging, JSON-RPC) from all domain logic |
-| L2 — Tools      | Keeps `@mcp.tool` declarations thin so schema/description can be read at a glance             |
+| L2 — Tools      | Keeps `@mcp.tool` declarations readable: schema, description and annotations at a glance      |
 | L3 — Services   | Owns business orchestration and maps COM results to Pydantic models without MCP coupling      |
 | L4 — Dispatch   | Single async entry point to the STA thread — enforces the apartment contract in one place     |
 | L5 — COM Bridge | Isolates `win32com` and STA threading; protects upper layers from COM apartment bugs          |
@@ -193,128 +160,152 @@ root/
 
 ```
 Layer 1 (controldesk_mcp/server/, controldesk_mcp/main.py)
-    Must NOT: import com_bridge, call COM, check domain state
+    Must NOT: call COM, check domain state, import com_bridge internals
+    Only server/server.py may use MCP SDK internals
 Layer 2 (controldesk_mcp/tools/)
-    Must NOT: contain business logic, call COM, handle BridgeError
-    Must NOT: import win32com/comtypes or com_bridge internals (only dispatch)
-    Rule: every function body is a single-line service/dispatch delegate
-Layer 3 (service helpers)
+    Must NOT: call COM or handle BridgeError
+    Must NOT: import win32com/comtypes or com_bridge internals
+    May: check that the chosen action has its required fields (MISSING_PARAM)
+Layer 3 (controldesk_mcp/services/)
     Must NOT: import from controldesk_mcp.server or controldesk_mcp.tools
     Must NOT: import win32com/comtypes directly
 Layer 4 (com_bridge dispatch gateway)
-    Single function: com_bridge.dispatch()
+    dispatch(), plus startup(), ensure_connected() and shutdown()
 Layer 5 (com_bridge internals)
-    Must NOT: import mcp, Context, tools, server, or services
+    Must NOT: import mcp, tools, server, or services
     Must NOT: return pywintypes.com_error or COM objects to callers
 ```
 
-### Quality Gate Check
+### Layer Check
 
-```powershell
-# scripts/quality-gate.ps1
-Select-String `
-    -Path "controldesk_mcp/server/*.py","controldesk_mcp/tools/**/*.py" `
-    -Pattern "from controldesk_mcp\.com_bridge\.(connection|domains|error_handling|sta_thread)" `
-    -Recurse
-# Any match = build failure
-```
+`tests/unit/test_layer_boundaries.py` runs with the offline suite on every
+platform; `scripts/check_layer_boundaries.ps1` runs it alone for the quality
+gate and CI. It enforces two rules:
+
+- Server, tool, resource and prompt code does not import
+  `controldesk_mcp.com_bridge.connection`, `domains`, `error_handling` or
+  `sta_thread`; it goes through services and `com_bridge.dispatch`.
+- Only `controldesk_mcp/server/server.py` uses MCP SDK internals (private
+  managers, the low-level server, function metadata, the middleware order).
+  The SDK is pinned exactly because of them, so an upgrade touches one file.
+  Other modules use its methods: `listed_tools()`, `listed_prompts()`,
+  `is_registered_tool()`, `add_outer_middleware()`.
+
+The other rules above are conventions, checked in review.
 
 ---
 
 ## 4. Transport & Protocol Layer (L1)
 
-Layer 1 owns exactly three concerns: handshake, input validation, and protocol logging.
+Layer 1 owns the handshake, which tools and prompts are offered, input
+validation, and invocation logging.
 
 ### MCP Initialization Handshake
 
 ```
 Host → Server:  initialize(protocolVersion, capabilities, clientInfo)
-Server → Host:  initialize result(protocolVersion, capabilities, serverInfo)
+Server → Host:  initialize result(protocolVersion, capabilities, serverInfo, instructions)
 Host → Server:  initialized (notification)
 ```
 
-Server capabilities declared:
+Both the legacy handshake and the 2026-07-28 `server/discover` flow are
+supported. All tools are registered before the server accepts requests.
+`tools/list` holds the tools of the enabled toolsets (`CONTROLDESK_TOOLSETS`,
+default `core`), sorted by name; in read-only mode
+(`CONTROLDESK_READ_ONLY=true`) only read-only tools. The list stays the same
+for the whole process, except for 2026-07-28 clients that open
+`subscriptions/listen` with `toolsListChanged`: they also get
+`controldesk_toolset_enable`, which adds a toolset and sends tool- and
+prompt-list change notifications. The server instructions explain the
+tool-name suffixes (`_query`, `_list`, `_manage`, `_io_manage`,
+`_admin_manage`, `_create`, `_configure`, `_start`, `_stop`).
 
-```json
-{
-    "protocolVersion": "2024-11-05",
-    "capabilities": {
-        "tools": { "listChanged": false },
-        "logging": {}
-    },
-    "serverInfo": { "name": "ControlDesk MCP Server", "version": "0.1.0" }
-}
-```
+### Startup Validation
 
-`listChanged: false` — the tool list is static at startup; no dynamic registration at runtime.
+`controldesk_mcp/main.py` reads the settings before importing the server. An
+invalid setting prints one line per problem
+(`controldesk-mcp: invalid setting NAME: problem`) and exits with code 2, as
+does `MCP_TRANSPORT=streamable-http`.
 
-### Startup Validation (lifespan hook)
+The lifespan in `controldesk_mcp/server/app.py` then verifies:
 
-Before accepting any tool call, `controldesk_mcp/server/app.py` verifies:
+1. Python ≥ 3.11
+2. Process bitness = 64-bit on Windows (ControlDesk's COM automation objects are 64-bit only)
 
-1. Python ≥ 3.11 (required for `tomllib`, `asyncio.TaskGroup`)
-2. Process bitness = 64-bit (COM automation objects are 64-bit only)
-3. All required settings present (`controldesk_mcp/config/settings.py`)
-
-Failure raises `RuntimeError` during lifespan startup — server exits before accepting connections.
+Failure raises `RuntimeError` during lifespan startup — the server exits
+before accepting requests. The lifespan starts only the STA thread; the COM
+connection is made by the first tool that needs it, so `initialize` answers
+immediately.
 
 ### Input Validation Pipeline
 
 ```
 Host sends tool call
-    → 1. Schema presence check (unknown field → protocol error -32601)
-    → 2. Pydantic type coercion (type mismatch → ValidationError -32602)
-    → 3. Pydantic field validators (constraint violated → ValidationError -32602)
+    → 1. Unknown tool → JSON-RPC invalid params (-32602), with a
+         "did you mean" suggestion for a missing prefix or a small typo
+         (typos match read-only tools only; removed *_discover names
+         are reported as removed)
+    → 2. Tool outside the enabled toolsets → TOOLSET_DISABLED;
+         state-changing tool in read-only mode → READ_ONLY_MODE
+    → 3. Read-only tools only: flat arguments or a JSON-string params
+         are rewrapped into {"params": {...}}
+    → 4. Pydantic validation in strict JSON mode
+         (invalid input → non-retryable INVALID_ARGUMENT tool error)
     → Tool logic runs (Layer 2+)
 ```
 
-Required shape for every tool input model:
+Unknown outer and model fields are rejected. Arguments are
+validated in strict JSON mode against the published schema before the SDK's
+lenient validation, so wrongly typed values (for example `"false"` for a
+boolean, `"5"` for an integer, or a JSON-encoded string in place of a nested
+object) are rejected instead of coerced. Enum value strings, integers for
+numbers, and `null` for nullable fields remain valid.
+
+Input models follow this shape (from `models/variable.py`):
 
 ```python
-class ReadVariableInput(BaseModel):
-    variable_path: str = Field(
-        description="Full signal path, e.g. 'Model Root/Engine/Speed'.",
-        min_length=1,
-        examples=["Model Root/Engine/Speed"],
+class VariableReadScalarInput(ToolInput):
+    variable_name: str = Field(
+        description="Name or connection path of the variable (e.g., 'control_out', 'XCP(5ms)://control_out').",
+        examples=["control_out", "f_Kp_1"],
     )
-    data_type: str = Field(
-        default="auto",
-        description="Expected data type: 'float', 'int', 'bool', or 'auto'.",
-        pattern=r"^(float|int|bool|auto)$",
-    )
+    value_format: ValueFormat = Field(default=ValueFormat.Converted, description="...")
 ```
 
 Rules:
 
-- Every `Field` MUST have a `description` with a concrete example.
-- `min_length`, `max_length`, `ge`, `le`, `pattern` must be set wherever applicable.
-- No `Optional[X]` without a default value.
+- Every `Field` has a `description`; give a concrete example where it helps.
+- `min_length`, `max_length`, `ge`, `le`, `pattern` are set wherever applicable.
+- Tool inputs inherit `ToolInput`, which forbids unknown fields.
+- Time and size parameters state their unit (checked by `tests/unit/test_server/test_tool_contract.py`).
 
 ### Logging — Non-Negotiable Rule
 
 **The stdio transport uses stdout exclusively for JSON-RPC messages. Any non-JSON byte corrupts the stream.**
 
-- All server-side logging → **stderr only** via structured JSON logger.
-- `print()` in production code is a build error — ruff `T201` catches it.
+- All server-side logging → **stderr only** via the JSON logger in `controldesk_mcp/utils/logger.py`.
+- `print()` in production code is a lint error — ruff `T201` catches it.
 - `logging.basicConfig()` must never be called (defaults to stdout).
-- `ctx.info()` / `ctx.warning()` / `ctx.error()` → `notifications/message` channel (safe, JSON-RPC).
+- The server does not use MCP logging notifications (`ctx.info()` and similar); that capability is deprecated in protocol 2026-07-28.
+- Every tool call writes one invocation record to stderr (see the README's Invocation Logs).
 
 ```python
 # controldesk_mcp/utils/logger.py pattern
 handler = logging.StreamHandler(sys.stderr)  # ← stderr, NOT stdout
 ```
 
-### Argument Naming Rules (enforced)
+### Argument Naming Rules
 
-Every tool argument must be **descriptive, unambiguous snake_case**:
+Every tool argument should be **descriptive, unambiguous snake_case**. This
+is a review convention; no check enforces it.
 
-| Forbidden         | Correct                                          |
+| Avoid             | Prefer                                           |
 | ----------------- | ------------------------------------------------ |
 | `arg1`, `p1`, `v` | `variable_path`, `platform_name`, `target_value` |
-| `name` (bare)     | `experiment_name`, `project_name`                |
+| `name` (bare)     | `experiment_name`, `logger_name`, `window_name`  |
 | `data` (bare)     | `measurement_data`, `calibration_value`          |
-| `type`            | `data_type`, `signal_type`                       |
-| `file`            | `project_file_path`, `sdf_file_path`             |
+| `type`            | `data_type`, `bus_type`                          |
+| `file`            | `log_file_full_path`, `output_file_path`         |
 | `id` (bare)       | `experiment_id`, `platform_id`                   |
 | `cfg`, `val`      | `recorder_config`, `current_value`               |
 
@@ -324,99 +315,65 @@ Every tool argument must be **descriptive, unambiguous snake_case**:
 | ------------- | ---------------- | ----------------------------- |
 | `-32700`      | Parse error      | Malformed JSON                |
 | `-32600`      | Invalid Request  | Not valid JSON-RPC 2.0        |
-| `-32601`      | Method not found | Unknown tool name             |
-| `-32602`      | Invalid params   | Pydantic `ValidationError`    |
+| `-32601`      | Method not found | Unknown JSON-RPC method       |
+| `-32602`      | Invalid params   | Unknown tool, malformed tool-call parameters, unknown or disabled prompt, invalid prompt argument |
 | `-32603`      | Internal error   | Unhandled exception in server |
 
 Domain errors (COM failures, preconditions) are **never** protocol errors — they use `isError: true` in the `result` body. See [error-handling.md](error-handling.md).
+Known-tool input validation failures also use `isError: true` with an
+`INVALID_ARGUMENT` JSON envelope.
 
 ### Transport Configuration
 
 | Setting         | Default     | Description                                  |
 | --------------- | ----------- | -------------------------------------------- |
-| `MCP_TRANSPORT` | `stdio`     | Transport type: `stdio` or `streamable-http` |
-| `MCP_HOST`      | `127.0.0.1` | HTTP host (ignored for stdio)                |
-| `MCP_PORT`      | `8000`      | HTTP port (ignored for stdio)                |
+| `MCP_TRANSPORT` | `stdio`     | Only `stdio`; `streamable-http` is refused at startup (not supported yet) |
 | `LOG_LEVEL`     | `INFO`      | Python log level for stderr output           |
+
+All settings are listed in [clients.md](clients.md#environment-variables-reference).
 
 ---
 
 ## 5. Tools Layer (L2)
 
-### Tool Category System
+### Stable Tool Surface
 
-Tools use `MCPToolCategory` to control registration and context window costs:
+All tools are registered at server startup. `tools/list` holds the tools of
+the enabled toolsets (`CONTROLDESK_TOOLSETS`), sorted by name, and does not
+change during a server process unless a client that follows tool-list
+changes calls `controldesk_toolset_enable`. Domain catalog resources describe
+the listed tools; they do not activate or evict tools. Prompts follow the
+same toolsets (`PROMPT_TOOLSETS` in `config/toolsets.py`).
 
-| Category                  | `lazy_loading` | When registered                              |
-| ------------------------- | -------------- | -------------------------------------------- |
-| `MAIN`                    | N/A            | Always — at server start                     |
-| `ADD_ON` (eager)          | `False`        | Always — at server start                     |
-| `ADD_ON` (lazy)           | `True`         | **Never** — deferred; described by Meta-tool |
-| `SEARCH` (Meta/Discovery) | N/A            | Only when ≥1 lazy ADD_ON exists in domain    |
+The legacy `MCPToolCategory` (`tool_category=`) and `lazy_loading` decorator
+arguments are still accepted and still present on most tools, but no longer
+affect registration. Tool definitions carry `MetaInfo(domain, group)`, which
+decides the toolset and the catalogue grouping.
 
-The META tool (`<domain>_discover`) returns a catalogue of all lazy ADD_ON tools. The LLM calls it once to learn what operations exist, then calls the specific manage-tool.
-
-See [tool-design.md](tool-design.md) for the full consolidation pattern and categorisation rules.
-
-### TTL-Based Eviction
-
-Once an ADD_ON domain is activated (via `<domain>_discover`), its tools are registered in the LLM context. Left unchecked, every activated domain accumulates in the context window for the entire session. The TTL eviction mechanism reclaims that context automatically.
-
-**How it works:**
-
-1. Every tool call updates a `_tool_last_used[tool_name]` timestamp (`time.monotonic()`).
-2. Each SEARCH (`<domain>_discover`) call triggers `mcp.evict_stale_domains(ttl_seconds, ctx)` before activating any new domain.
-3. `evict_stale_domains` checks every currently-active ADD_ON domain. If the most-recent tool call for that domain is older than `tool_ttl_seconds`, the domain is evicted:
-    - All its ADD_ON tools are removed from FastMCP's tool manager.
-    - The `(fn, kwargs)` pairs are moved back to `_deferred_addon_tools` so the domain can be re-activated on the next discover call.
-    - A `tools/list_changed` notification is sent to the client so it re-fetches the tool list.
-
-**Stateful domain protection:**
-
-Domains with long-lived background COM state are **never** auto-evicted, regardless of idle time:
-
-| Protected domain | Reason                                  |
-| ---------------- | --------------------------------------- |
-| `BUS_LOGGING`    | Logger may be running in the background |
-| `BUS_MONITOR`    | Monitor captures live frames            |
-| `BUS_REPLAY`     | Replay actively transmits frames        |
-| `MEASUREMENT`    | Measurement session active              |
-| `RECORDER`       | Recorder writing to MF4 file            |
-
-**Configuration (`settings.py`):**
-
-| Setting            | Default | Description                               |
-| ------------------ | ------- | ----------------------------------------- |
-| `tool_ttl_enabled` | `True`  | Enable/disable TTL eviction               |
-| `tool_ttl_seconds` | `120.0` | Inactivity threshold in seconds (min: 30) |
-
-**Lifecycle (eviction + re-activation):**
-
-```
-LLM calls <domain>_discover
-    → evict_stale_domains() runs first
-        → stale ADD_ON domains removed, tools/list_changed sent
-    → requested domain tools activated
-        → tools/list_changed sent
-LLM calls ADD_ON tool
-    → _tool_last_used[tool_name] = time.monotonic()  ← resets TTL
-LLM idles > 120 s without touching a domain
-    → next discover call evicts that domain
-```
-
-MAIN tools and SEARCH tools are **never** evicted — they remain registered for the entire session.
+Tool descriptions follow one template, enforced by
+`tests/unit/test_server/test_tool_contract.py`: a specific first sentence,
+the sibling tool to use instead, preconditions, the actions with their
+required fields, what the tool returns, and safety notes. Other tools are
+named in full ("`controldesk_x` with action='y'"), never in call syntax.
 
 ### Tool Annotations
 
-Every tool declares `AnnotationInfo`:
+Every tool declares `AnnotationInfo`; `scripts/validate_mcp_tools.py` fails
+when a tool has no `name=`, `description=` or `annotations=`:
 
 ```python
 @mcp.tool(
-    name="variable_read_scalar",
+    name="controldesk_measurement_query",
+    description="...",
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.VARIABLE_READ),
+    meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
 ```
+
+Read-only mode and the read-only argument tolerance rely on `read_only`, so
+it must be true only for tools that never change ControlDesk state;
+`test_tool_contract.py` checks that every `_query` and `_list` tool is
+read-only.
 
 ---
 
@@ -424,7 +381,7 @@ Every tool declares `AnnotationInfo`:
 
 ### Why a Dedicated Bridge
 
-ControlDesk COM objects are **apartment-bound**: they must only be called from the thread that created them. FastMCP runs on an asyncio event loop across multiple threads. Without a bridge:
+ControlDesk COM objects are **apartment-bound**: they must only be called from the thread that created them. The MCP server runs on an asyncio event loop on a different thread. Without a bridge:
 
 - Any tool handler calling COM runs on the wrong thread.
 - Windows raises `RPC_E_WRONGTHREAD` (`0x8001010E`) or silently corrupts state.
@@ -436,10 +393,10 @@ The COM bridge is the **single gatekeeper**: one dedicated STA thread owns all C
 
 | Rule                                                      | Consequence of Violation                                               |
 | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| All COM objects **created on the STA thread**             | `CoInitializeEx` must be called before `Dispatch()` on the same thread |
+| All COM objects **created on the STA thread**             | `CoInitialize` must be called before `Dispatch()` on the same thread   |
 | All COM method calls **on the STA thread**                | `RPC_E_WRONGTHREAD` → silent data corruption or crash                  |
 | **Never `await`** inside an STA callback                  | Creates a second event loop on the STA thread → deadlock               |
-| STA thread must pump Windows messages (`PumpMessages`)    | COM callbacks require the message loop                                 |
+| STA thread pumps Windows messages (`PumpWaitingMessages`) | COM callbacks require the message loop                                 |
 | `CoUninitialize` called **on teardown on the STA thread** | Leaked COM refs keep ControlDesk.exe alive after server exits          |
 | **One STA thread** per server process                     | Multiple STAs add marshaling complexity without benefit                |
 
@@ -447,137 +404,116 @@ The COM bridge is the **single gatekeeper**: one dedicated STA thread owns all C
 
 ```
 controldesk_mcp/com_bridge/
-├── __init__.py             ← Public API: dispatch(), shutdown()
-├── sta_thread.py           ← STA thread + asyncio.Queue gateway
-├── connection.py           ← COM lifecycle: connect, reconnect, health
-├── detector.py             ← ControlDesk version/process detection
-├── errors.py               ← CdError subclass definitions
+├── __init__.py             ← Public API: startup(), ensure_connected(), dispatch(), shutdown()
+├── sta_thread.py           ← STA thread + task queue
+├── connection.py           ← COM lifecycle: connect, liveness, lost connection
+├── detector.py             ← ControlDesk version detection, ProgID resolution
+├── errors.py               ← BridgeError hierarchy
 ├── error_handling/
-│   ├── hresult.py          ← pywintypes.com_error → typed CdError subclass
-│   ├── guard.py            ← COM Guard: STA executor, timeout, retry
-│   ├── circuit_breaker.py  ← Per-interface circuit breaker
+│   ├── hresult.py          ← pywintypes.com_error → typed BridgeError
 │   └── preconditions.py    ← Domain-state precondition checks
-└── domains/                ← Per-domain COM wrappers (11 files)
+└── domains/                ← Per-domain COM wrappers (14 files)
     ├── application_com.py, bus_logging_com.py, bus_monitor_com.py,
-    ├── bus_replay_com.py, calibration_com.py, measurement_com.py,
+    ├── bus_replay_com.py, calibration_com.py, ecu_diagnostics_com.py,
+    ├── instrument_com.py, layout_com.py, measurement_com.py,
     ├── platform_com.py, project_com.py, recorder_com.py,
     ├── tool_window_com.py, variable_com.py
 ```
 
-**Only `dispatch()` from `com_bridge/__init__.py` is imported by code outside `com_bridge/`.**
+Services import the domain wrappers and pass them to `dispatch()`; they never
+call a wrapper directly. Server, tool, resource and prompt code imports only
+the package's public API and `com_bridge.errors` (checked by the layer test).
 
 ### STA Thread Data Flow
 
 ```
-async tool call
+async tool call → service → dispatch(fn, *args, timeout_ms)
       │
       ▼ asyncio
-┌─────────────────────────────┐
-│  loop.run_in_executor(      │
-│    sta_executor,            │
-│    _submit, callable, *args │
-│  )                          │
-└──────────────┬──────────────┘
-               │  thread boundary
-               ▼ STA thread
-┌─────────────────────────────┐
-│  _sta_worker()              │
-│  while running:             │
-│    pythoncom.PumpWaitingMessages()
-│    item = queue.get(timeout=0.05)
-│    result = item.fn(*item.args)
-│    item.future.set_result(result)
-└─────────────────────────────┘
+┌──────────────────────────────────────────┐
+│  future = sta_thread.submit(fn, *args)   │
+│  await asyncio.wait_for(                 │
+│      asyncio.wrap_future(future),        │
+│      timeout=timeout_ms / 1000)          │
+└──────────────┬───────────────────────────┘
+               │  thread boundary (queue.Queue)
+               ▼ STA thread ("sta-com")
+┌──────────────────────────────────────────┐
+│  CoInitialize()                          │
+│  while running:                          │
+│    pythoncom.PumpWaitingMessages()       │
+│    task = queue.get(timeout=...)         │
+│    skip if task.future was cancelled     │
+│    task.future.set_result(task.fn(...))  │
+│  CoUninitialize()                        │
+└──────────────────────────────────────────┘
                │
                ▼ asyncio (resumes)
-   result returned to tool
+   result returned to the service
 ```
+
+A timeout cancels a task that is still queued. A task that has started keeps
+the STA thread until ControlDesk returns (open point: a watchdog for a hung
+call).
 
 ### Startup / Shutdown (lifespan)
 
 ```python
 # controldesk_mcp/server/app.py
 @asynccontextmanager
-async def lifespan(app):
-    await startup()    # starts STA thread, calls CoInitialize
+async def _lifespan(server):
+    _validate_runtime()                                     # Python ≥ 3.11, 64-bit
+    await com_bridge.startup(default_timeout_ms=cfg.com_timeout_ms)  # STA thread only
     try:
-        yield
+        yield {}
     finally:
-        await shutdown()  # stops STA thread, calls CoUninitialize
+        clear_resolution_cache()
+        await com_bridge.shutdown()                         # stops the STA thread
 ```
 
-### ProgID Pinning
+### ProgID Resolution
 
-```python
-COM_PROG_ID = "ControlDeskNG.Application.2026-A"
-```
+Users set the human-readable `CONTROLDESK_VERSION` (for example `2026-A`), or
+leave it empty for the newest installed release. `detector.resolve_prog_id()`
+resolves it to the version-pinned ProgID (`ControlDeskNG.Application.<version>`)
+from the Windows registry; the ProgID is never configured directly.
 
-Always use the version-pinned ProgID. If `DISP_E_MEMBERNOTFOUND` is raised on a known method at startup → wrong ControlDesk version is running → classified as `CD_VERSION_MISMATCH`.
+`DISP_E_MEMBERNOTFOUND` does not identify the running ControlDesk release. It can also come from a wrong call kind, wrong arguments, or late-bound property/method ambiguity, so the bridge reports it as `COM_MEMBER_NOT_FOUND`, not as a version mismatch.
 
 ### Connection State Machine
 
 ```
 [*] → DISCONNECTED
-DISCONNECTED → CONNECTED: connect()
-CONNECTED → RECONNECTING: RPC_E_DISCONNECTED / RPC_E_SERVERFAULT
-RECONNECTING → CONNECTED: reconnect success
-RECONNECTING → FAILED: max_retries exceeded
-FAILED → [*]: raises CdConnectionError
+DISCONNECTED → CONNECTED: connect() (controldesk_app_start_or_attach)
+CONNECTED → DISCONNECTED: a call fails with RPC_E_DISCONNECTED, RPC_S_SERVER_UNAVAILABLE,
+                          RPC_S_CALL_FAILED, RPC_E_SERVER_DIED or RPC_E_SERVER_DIED_DNE,
+                          or the liveness check in ensure_connected() fails
+                          (ControlDesk was closed)
 ```
 
-When `RPC_E_DISCONNECTED` is received, **all cached COM object references must be released** before reconnecting:
+The bridge does not retry the failed call: COM calls are not safe to repeat in
+general. The error tells the client to call `controldesk_app_start_or_attach`,
+which connects again. On a lost connection the bridge releases the dead
+application object (`mark_lost`) before connecting again, so no stale COM
+reference is reused. An attach-only request on an existing connection is
+checked against the connected version (`APP_ATTACH_ONLY_VERSION_CONFLICT`).
 
-```python
-def _release_all(self) -> None:
-    for attr in ("_app", "_active_experiment", "_platform"):
-        obj = getattr(self, attr, None)
-        if obj is not None:
-            try:
-                win32com.client.Dispatch.__del__(obj)
-            except Exception:
-                pass
-            finally:
-                setattr(self, attr, None)
-    gc.collect()
-```
+### Modal Dialogs (UI-Blocking Prevention)
 
-### Disable Modal Dialogs (UI-Blocking Prevention)
-
-Before any long-running operation, disable ControlDesk status dialogs to prevent the COM thread from hanging indefinitely:
-
-```python
-for platform in connection.app.ActiveExperiment.Platforms:
-    platform.DisplayStatusInformation = False
-```
-
-This must be set per-experiment when the experiment is activated.
+A ControlDesk dialog blocks the COM call until a person confirms it (see
+[error-handling.md](error-handling.md#32-timeout-and-ui-blocking)). The ECU
+diagnostics setup turns off `GeneralSettings.DisplayStatusInformation` for
+its own operation and restores the previous value afterwards. The server does
+not change dialog settings globally; such a change needs explicit approval.
 
 ### HRESULT Classification
 
-`com_bridge/error_handling/hresult.py` converts `pywintypes.com_error` to a typed `CdError`:
-
-```
-pywintypes.com_error
-    │
-    ├── hresult in RETRYABLE_SET → CdBlockedByUiError or CdConnectionError
-    ├── facility == FACILITY_RPC (1) → CdConnectionError
-    ├── facility == FACILITY_DISPATCH (2) → CdVersionError
-    ├── facility == FACILITY_WIN32 (7) → CdSystemError
-    └── default → CdOperationError
-                  (use IErrorInfo Description — richest text available)
-```
-
-Key HRESULT constants:
-
-```python
-RPC_E_CALL_REJECTED   = 0x80010001  # STA busy — message box blocking
-RPC_E_DISCONNECTED    = 0x80010108  # ControlDesk process died
-RPC_E_SERVERFAULT     = 0x80010105  # Exception from COM server
-RPC_E_WRONGTHREAD     = 0x8001010E  # Bug in bridge — wrong apartment
-CO_E_SERVER_STOPPING  = 0x80004007  # ControlDesk shutting down
-DISP_E_MEMBERNOTFOUND = 0x80020003  # Version mismatch
-DISP_E_EXCEPTION      = 0x80020009  # ControlDesk app-level error — read IErrorInfo
-```
+`com_bridge/error_handling/hresult.py` converts `pywintypes.com_error` to a
+typed `BridgeError`: a "must be in online mode" description first, then the
+exact HRESULT table, then the RPC and DISPATCH facility fallbacks, then
+`BRIDGE_UNKNOWN`. See
+[error-handling.md](error-handling.md#33-hresult-classification) for the
+order and the [code tables](error-handling.md#error-code-reference).
 
 > **Key rule:** `DISP_E_EXCEPTION` (`0x80020009`) is ControlDesk's generic HRESULT for virtually all internal errors. The actual error text is in `IErrorInfo.Description` (`e.args[2][2]`) — not the HRESULT code.
 
@@ -585,47 +521,55 @@ DISP_E_EXCEPTION      = 0x80020009  # ControlDesk app-level error — read IErro
 
 Each file in `domains/` wraps COM calls for one functional area:
 
-1. **One function per COM operation** — no multi-step COM sequences.
-2. **Synchronous only** — no `async def`, no `await`.
-3. **Return plain Python types** — `str`, `int`, `float`, `bool`, `list`, `dict`. Never return COM objects.
-4. **No error handling** — let `pywintypes.com_error` propagate; `error_handling/hresult.py` classifies it.
-5. **Explicit property access** — no `getattr(com_obj, name)` dynamically.
+1. **Synchronous only** — no `async def`, no `await`; they run on the STA thread.
+2. **Return plain Python types** — `str`, `int`, `float`, `bool`, `list`, `dict`. Never return COM objects.
+3. **Map COM errors** with `map_com_error()` (or let them propagate to the service), so callers receive a `BridgeError`, never a `pywintypes.com_error`.
+4. **Checks and the action they guard run in one wrapper call** where possible, so another ControlDesk client cannot change the state in between (for example the variable-write safety checks).
+5. **Optional properties** are read defensively: an unreadable value becomes `None` with a warning rather than a failure.
 
 ### COM Testing Strategy
 
-**Layer 1 — Unit Tests (full COM mock):** Mock `dispatch()` at the boundary. Test Pydantic validation, JSON response shape, precondition logic.
+**Unit tests (COM mocked):** Mock the bridge at `dispatch()` or the domain wrappers. Test Pydantic validation, JSON response shape, precondition logic, error mapping.
 
-**Layer 2 — COM Bridge Unit Tests:** Test `sta_thread.py` dispatch queue, timeout logic, HRESULT classification using `pywintypes.com_error` mocks.
+**COM bridge unit tests:** Test the `sta_thread.py` queue, timeout logic and HRESULT classification with `pywintypes.com_error`-shaped exceptions; these run on every OS.
 
-**Layer 3 — Integration Tests (live ControlDesk):** Marked `@pytest.mark.integration`. Run with `pytest -m integration`. Skipped in CI with `pytest -m "not integration"`.
+**Contract tests:** MCP wire tests in both protocol modes (`tests/test_protocol_layer.py`), tool descriptions and prompts (`test_tool_contract.py`, `test_prompt_contract.py`), the `tools/list` budget, layer boundaries and the error-code docs.
 
-See [testing.md](testing.md) for full test setup.
+**Integration tests (live ControlDesk):** Marked `@pytest.mark.integration`. Run with `pytest -m integration`. Skipped in CI with `pytest -m "not integration"`. The manual live playbook is `.github/prompts/controldesk-live-validation.prompt.md`.
 
 ---
 
 ## 7. Tool Design Contract
 
-Every tool follows this exact shape:
+Every tool follows this shape (from `tools/measurement/management.py`):
 
 ```python
 @mcp.tool(
-    name="variable_read_scalar",
-    description="Reads the current value of a scalar variable...",
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.VARIABLE, ToolGroup.VARIABLE_READ),
+    name="controldesk_measurement_start",
+    description="Starts the online measurement on all devices of the active experiment, ...",
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING),
 )
-async def variable_read_scalar(params: VariableReadScalarInput) -> str:
-    return await dispatch("variable.read_scalar", params)
+async def measurement_start(
+    params: MeasurementStartInput,
+) -> MeasurementStartResult | DryRunPreviewResult | ErrorEnvelope:
+    if params.dry_run:
+        return await measurement_service.dry_run_start_measurement(params)
+    return await measurement_service.start_measurement(params)
 ```
 
-- Input: `Pydantic BaseModel` with `Field(description=...)` on every field.
-- Output: `str` (JSON) — never `dict`, never bare Python types.
+- Input: one `params` model derived from `ToolInput`, with `Field(description=...)` on every field.
+- Output: a result model or an `ErrorEnvelope`. The server serialises a
+  result as JSON text; an envelope becomes an `isError: true` result. With
+  `MCP_OUTPUT_SCHEMAS=true`, the success models are also published as output
+  schemas and returned as `structuredContent` (`{"result": ...}`).
 - No COM imports — the tool never touches `win32com` or `comtypes`.
-- Single-line body delegating to `dispatch()` or a service function.
+- The body checks fields its action requires (returning `MISSING_PARAM`) and
+  delegates to one service function.
 
 ### JSON-RPC Response Shapes
 
-**Successful tool response:**
+**Successful tool response (default, output schemas off):**
 
 ```json
 {
@@ -633,7 +577,7 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
     "id": 42,
     "result": {
         "content": [
-            { "type": "text", "text": "{\"value\": 1234.5, \"unit\": \"rpm\"}" }
+            { "type": "text", "text": "{\"started\":true,\"platforms_measuring\":[\"Platform\"],\"warnings\":[], ...}" }
         ],
         "isError": false
     }
@@ -650,15 +594,9 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
         "content": [
             {
                 "type": "text",
-                "text": "## ControlDesk Error\n**Code:** `COM_DISCONNECTED`\n..."
+                "text": "{\"error_code\":\"BRIDGE_PLATFORM_DISCONNECTED\",\"category\":\"PRECONDITION\",\"message\":\"Platform is not connected. Connect the platform before performing this operation.\",\"detail\":\"\",\"hresult\":null,\"com_interface\":null,\"com_method\":null,\"retryable\":false,\"recovery_hint\":\"Call controldesk_platform_connect.\",\"next_tool\":\"controldesk_platform_connect\",\"correlation_id\":\"\"}"
             }
         ],
-        "structuredContent": {
-            "error_code": "COM_DISCONNECTED",
-            "category": "CONNECTION",
-            "retryable": true,
-            "recovery_hint": "Call controldesk_app_start_or_attach to re-establish the COM connection."
-        },
         "isError": true
     }
 }
@@ -670,43 +608,52 @@ async def variable_read_scalar(params: VariableReadScalarInput) -> str:
 
 | File                                                           | Purpose                                                                                                     |
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `controldesk_mcp/main.py`                                      | `mcp.run(transport="stdio")` — nothing else                                                                 |
-| `controldesk_mcp/server/app.py`                                | FastMCP instance + lifespan that starts/stops COM bridge                                                    |
+| `controldesk_mcp/main.py`                                      | Reads settings (one-line errors, exit 2), refuses HTTP, `--version` / `--list-tools` / `--list-resources` / `--list-prompts`, then `mcp.run(transport="stdio")` |
+| `controldesk_mcp/server/server.py`                             | `MCPServer` subclass: toolsets, read-only mode, enable tool, strict validation, argument tolerance, unknown-tool suggestions, prompt filtering; the only module using SDK internals |
+| `controldesk_mcp/server/app.py`                                | Server instance, instructions, lifespan that starts/stops the STA thread                                    |
 | `controldesk_mcp/server/registry.py`                           | Single import point for all tools, resources, prompts                                                       |
-| `controldesk_mcp/tools/<domain>/`                              | Thin adapters: `@mcp.tool` decorator + one-line body                                                        |
-| `controldesk_mcp/com_bridge/__init__.py`                       | `dispatch()` — the only `com_bridge` symbol imported elsewhere                                              |
-| `controldesk_mcp/com_bridge/sta_thread.py`                     | `threading.Thread` + `asyncio.Queue`; STA blocks on queue, executes COM synchronously, returns via `Future` |
-| `controldesk_mcp/com_bridge/connection.py`                     | `COMConnection` class — holds root COM object; reconnects on `RPC_E_DISCONNECTED`                           |
-| `controldesk_mcp/com_bridge/errors.py`                         | `CdError` subclass definitions with `retryable` and `recovery_hint`                                         |
-| `controldesk_mcp/com_bridge/error_handling/hresult.py`         | `pywintypes.com_error` → typed `CdError` subclass                                                           |
-| `controldesk_mcp/com_bridge/error_handling/guard.py`           | COM Guard: STA executor, `asyncio.timeout`, retry                                                           |
-| `controldesk_mcp/com_bridge/error_handling/circuit_breaker.py` | Per-interface CLOSED/OPEN/HALF-OPEN circuit breaker                                                         |
-| `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version/process detection on the local machine                                                  |
-| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: `COM_PROG_ID`, `COM_TIMEOUT_MS`, `LOG_LEVEL`, `MCP_TRANSPORT`                          |
-| `AGENTS.md`                                                    | AI agent context: STA rules, ProgID, mock setup, test markers                                               |
+| `controldesk_mcp/config/settings.py`                           | `pydantic-settings`: every setting, `%APPDATA%\ControlDeskMCP\.env` then a working-directory `.env`        |
+| `controldesk_mcp/config/toolsets.py`                           | Toolset → domains and licence; prompt → toolset                                                             |
+| `controldesk_mcp/tools/<domain>/`                              | Tool adapters: `@mcp.tool` declaration, per-action field checks, one service call                           |
+| `controldesk_mcp/services/`                                    | Orchestration, preconditions, result mapping, `BridgeError` → `ErrorEnvelope`                               |
+| `controldesk_mcp/com_bridge/__init__.py`                       | `dispatch()`, `ensure_connected()`, `startup()`, `shutdown()` — the bridge's public API                     |
+| `controldesk_mcp/com_bridge/sta_thread.py`                     | The STA thread: `queue.Queue` of tasks, run synchronously, results via `concurrent.futures.Future`         |
+| `controldesk_mcp/com_bridge/connection.py`                     | `ComConnection` — holds the application object; liveness check; marked lost on `RPC_E_DISCONNECTED` and similar |
+| `controldesk_mcp/com_bridge/errors.py`                         | `BridgeError` hierarchy with `error_code`, `retryable` and `recovery_hint`                                  |
+| `controldesk_mcp/com_bridge/error_handling/hresult.py`         | `pywintypes.com_error` → typed `BridgeError`                                                                |
+| `controldesk_mcp/com_bridge/detector.py`                       | ControlDesk version detection and ProgID resolution on the local machine                                    |
+| `controldesk_mcp/models/errors.py`, `envelope_builder.py`      | `ErrorEnvelope` and the `BridgeError` → envelope conversion                                                 |
+| `controldesk_mcp/server/observability.py`                      | Invocation records (keyed input hash, outcome, duration), W3C trace continuation, and the `mcp.server.operation.duration` metric (no-op unless the host installs an OpenTelemetry SDK meter provider) |
+| `controldesk_mcp/server/replay.py`                             | `replay_calls`: replays recorded tool calls in-process; only `readOnlyHint` tools or `dry_run=true` calls execute, all others are reported as skipped |
+| `scripts/generate_customer_api_docs.py`                        | Builds `docs/customer-api/*.json` in-process; `--check` runs in CI                                          |
+| `.github/copilot-instructions.md`                              | Working rules for AI coding agents: phased commits, tool contracts, live testing                            |
 
 ---
 
 ## 9. Dependency Stack
 
+From `pyproject.toml`:
+
 ```toml
 [project]
 requires-python = ">=3.11"
 dependencies = [
-    "mcp[cli]>=1.2",          # FastMCP server framework
-    "pywin32>=306",            # COM automation (win32com)
-    "pydantic>=2.7",           # Input/output models
-    "pydantic-settings>=2.3",  # Config from env vars
+    "mcp==2.3.0",                  # MCP Python SDK; pinned exactly (server.py uses internals)
+    "opentelemetry-api>=1.28.0",   # Trace context and the duration metric (no-op by default)
+    "pydantic>=2.12.0",            # Input/output models
+    "pydantic-settings>=2.0",      # Settings from env vars and .env files
 ]
 
 [project.optional-dependencies]
-dev = [
-    "pytest>=8",
-    "pytest-asyncio>=0.23",
-    "pytest-mock>=3.14",
-]
+dev = ["pytest", "pytest-asyncio", "pytest-mock", "pytest-cov", "ruff", "debugpy", "click", "tabulate", ...]
+packaging = ["pyinstaller>=6.0", "pywin32>=306; sys_platform == 'win32'"]
+benchmark = ["click>=8.1", "tabulate>=0.9"]
 ```
+
+`pywin32` is needed at runtime on Windows; it is installed with `mcp` there
+and declared directly only in the `packaging` extra. The released executable
+bundles it.
 
 ---
 
-_See also: [error-handling.md](error-handling.md) · [performance.md](performance.md) · [tool-design.md](tool-design.md) · [testing.md](testing.md) · [mcp-inspector.md](mcp-inspector.md)_
+_See also: [error-handling.md](error-handling.md) · [clients.md](clients.md) · [mcp-inspector.md](mcp-inspector.md) · [variable-resolution.md](variable-resolution.md)_

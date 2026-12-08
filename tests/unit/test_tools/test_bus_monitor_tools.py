@@ -5,6 +5,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic import ValidationError
 
 from controldesk_mcp.models.bus_monitor import (
     BufferMode,
@@ -25,6 +26,7 @@ from controldesk_mcp.models.bus_monitor import (
     BusMonitorRemoveResult,
     BusMonitorRenameResult,
     BusMonitorSaveDataResult,
+    BusMonitorSaveDataWithTimeAxisInput,
     BusMonitorSaveDataWithTimeAxisResult,
     BusMonitorSaveInput,
     BusMonitorStartResult,
@@ -425,6 +427,30 @@ class TestBusMonitorQuery:
 
 
 class TestBusMonitorSave:
+    @pytest.mark.parametrize("model", [BusMonitorSaveInput, BusMonitorSaveDataWithTimeAxisInput])
+    @pytest.mark.parametrize("axis", ["Absolute", "Relative", "RecordingTime", "BadAxis"])
+    def test_rejects_invalid_time_axis(self, model, axis: str) -> None:
+        with pytest.raises(ValidationError, match="time_axis"):
+            model(
+                monitor_name="CANMonitor",
+                system_index=1,
+                bus_type="CAN",
+                output_file_path="C:\\Logs\\out.mf4",
+                time_axis=axis,
+            )
+
+    @pytest.mark.parametrize("model", [BusMonitorSaveInput, BusMonitorSaveDataWithTimeAxisInput])
+    @pytest.mark.parametrize("axis", ["ApplicationTime", "SyncTime"])
+    def test_accepts_canonical_time_axis(self, model, axis: str) -> None:
+        params = model(
+            monitor_name="CANMonitor",
+            system_index=1,
+            bus_type="CAN",
+            output_file_path="C:\\Logs\\out.mf4",
+            time_axis=axis,
+        )
+        assert params.time_axis.value == axis
+
     @pytest.mark.asyncio
     async def test_saves_without_time_axis(self) -> None:
         expected = BusMonitorSaveDataResult(
@@ -453,10 +479,10 @@ class TestBusMonitorSave:
         expected = BusMonitorSaveDataWithTimeAxisResult(
             monitor_name="CANMonitor",
             output_file_path="C:\\Logs\\out.mf4",
-            time_axis="Absolute",
+            time_axis="SyncTime",
             timestamp_utc=_TS,
         )
-        with _patch_svc("save_monitor_data_with_time_axis", return_value=expected):
+        with _patch_svc("save_monitor_data_with_time_axis", return_value=expected) as service:
             from controldesk_mcp.tools.bus_monitor.monitoring import bus_monitor_save
 
             result = await bus_monitor_save(
@@ -465,13 +491,14 @@ class TestBusMonitorSave:
                     system_index=1,
                     bus_type=BusType.CAN,
                     output_file_path="C:\\Logs\\out.mf4",
-                    time_axis=TimeAxis.Absolute,
+                    time_axis=TimeAxis.SyncTime,
                 )
             )
 
         assert isinstance(result, BusMonitorSaveDataWithTimeAxisResult)
         assert result["saved"] is True
-        assert result["time_axis"] == "Absolute"
+        assert result["time_axis"] == "SyncTime"
+        assert service.call_args.args[0].time_axis == TimeAxis.SyncTime
 
     @pytest.mark.asyncio
     async def test_save_returns_error_on_service_error(self) -> None:

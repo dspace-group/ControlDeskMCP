@@ -31,11 +31,6 @@ class TestManageLayoutWorkflow:
 
         assert "layout_io_manage" in _text(manage_layout_workflow())
 
-    def test_includes_layout_discover_step(self) -> None:
-        from controldesk_mcp.prompts.layout_prompts import manage_layout_workflow
-
-        assert "layout_discover" in _text(manage_layout_workflow())
-
     def test_layout_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.layout_prompts import manage_layout_workflow
 

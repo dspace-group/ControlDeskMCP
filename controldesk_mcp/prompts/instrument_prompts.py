@@ -4,8 +4,7 @@ Prompts registered:
   manage_instrument_workflow — list, add, configure, connect signals, and arrange instruments
 
 All instrument-domain tools are covered:
-    controldesk_instrument_list, controldesk_instrument_manage,
-    controldesk_instrument_discover, controldesk_instrument_signal_manage
+    controldesk_instrument_list, controldesk_instrument_manage, controldesk_instrument_signal_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -34,7 +33,7 @@ def manage_instrument_workflow(
     layout_hint = (
         f"Ensure layout '{layout_name}' is active first."
         if layout_name
-        else "Ensure a layout is active first (use controldesk_layout_manage(action='activate'))."
+        else "Ensure a layout is active first (use controldesk_layout_manage with action='activate')."
     )
     instr_arg = f"instrument_name='{instrument_name}'" if instrument_name else "instrument_name='<your_instrument>'"
 
@@ -52,7 +51,7 @@ def manage_instrument_workflow(
                 f"1. Call `controldesk_instrument_list` to see all instruments on the active layout "
                 f"   (name, type, position, size, main_variable).\n"
                 f"2. To discover available instrument types before adding: call "
-                f"   `controldesk_instrument_list(list_types=True)` — returns type strings, "
+                f"   `controldesk_instrument_list with list_types=True` — returns type strings, "
                 f"   category, and signal connection mode.\n"
                 f"3. To add a new instrument: call `controldesk_instrument_manage` with "
                 f"   `action='add', instrument_type='Time Plotter', "
@@ -71,18 +70,18 @@ def manage_instrument_workflow(
                 f"   align_right, center_horizontally, center_vertically, "
                 f"   space_evenly_horizontal, space_evenly_vertical, group, ungroup.\n"
                 f"8. To connect a variable/signal to an instrument: "
-                f"   first call `controldesk_instrument_discover` to activate `controldesk_instrument_signal_manage`, "
-                f"   then call `controldesk_instrument_signal_manage(action='connect', {instr_arg}, "
-                f"   variable_path='XCP(5ms)://Engine_Speed', signal_color='#0000FF', "
-                f"   axis_index=0)`. "
+                f"   call `controldesk_instrument_signal_manage` with `action='connect', {instr_arg}, "
+                f"   variable_path='XCP(5ms)://Engine_Speed', signal_color='#0000FF'`. "
                 f"   Connection mode is resolved automatically by instrument type:\n"
                 f"   - Simple controls (Knob, Slider, etc.): sets MainVariable directly.\n"
-                f"   - Time/XY Plotter: adds a signal to a Y-axis.\n"
+                f"   - Time/Index Plotter: omitting axis_index adds a Y-axis; an existing zero-based "
+                f"axis_index reuses that axis.\n"
+                f"   - XY Plotter: signal operations are unsupported; configure X/Y curves in ControlDesk.\n"
                 f"   - variable Array: adds a row.\n"
                 f"   - Table Editor: uses SubInstrument.\n"
-                f"9. To disconnect a signal: call `controldesk_instrument_signal_manage("
-                f"   action='disconnect', {instr_arg}, "
-                f"   variable_path='XCP(5ms)://Engine_Speed')`.\n"
+                f"9. To disconnect a signal: call `controldesk_instrument_signal_manage` with `"
+                f"action='disconnect', {instr_arg}, "
+                f"   variable_path='XCP(5ms)://Engine_Speed'`.\n"
                 f"   Omit variable_path to clear all connections.\n"
                 f"10. To remove an instrument: call `controldesk_instrument_manage` with "
                 f"    `action='remove', {instr_arg}`.\n"

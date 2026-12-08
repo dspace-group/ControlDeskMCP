@@ -7,9 +7,10 @@
     the MCP Inspector (https://github.com/modelcontextprotocol/inspector)
     wired to the server via stdio transport.
 
-    The Inspector opens a browser UI at http://localhost:5173 and lets you
-    browse all registered Tools, Resources, and Prompts, send test calls, and
-    watch server notifications — without needing a full LLM host.
+    The Inspector opens a browser UI, typically at http://localhost:6274 with
+    an auth token, and lets you browse enabled Tools, Resources, and Prompts,
+    send test calls, and watch server notifications - without needing a full
+    LLM host.
 
     The server process is spawned by the Inspector as a child process, so a
     single Ctrl+C stops both.
@@ -35,14 +36,14 @@ function Ensure-UvEnvironment {
     }
 
     Write-Host "Ensuring uv project environment..." -ForegroundColor Yellow
-    uv sync
+    uv sync --extra dev
     if ($LASTEXITCODE -ne 0) {
         Write-Host "ERROR: uv sync failed." -ForegroundColor Red
         exit 1
     }
 }
 
-# ── Prerequisite: Node.js / npx ───────────────────────────────────────────────
+# -- Prerequisite: Node.js / npx -----------------------------------------------
 if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
     Write-Host ''
     Write-Host 'ERROR: npx not found on PATH.' -ForegroundColor Red
@@ -54,16 +55,16 @@ if (-not (Get-Command npx -ErrorAction SilentlyContinue)) {
 $nodeVersion = node --version 2>&1
 Write-Host "Node.js : $nodeVersion"
 
-# ── Python dependencies ───────────────────────────────────────────────────────
+# -- Python dependencies -------------------------------------------------------
 Write-Host '--- Ensuring Python dependencies (uv) ---' -ForegroundColor Cyan
 Ensure-UvEnvironment
 
-# ── Environment ───────────────────────────────────────────────────────────────
+# -- Environment ---------------------------------------------------------------
 $env:PYTHONPATH = (Get-Location).Path
 $env:LOG_LEVEL = "INFO"
 
 Write-Host ''
-Write-Host '=== ControlDesk MCP — Inspector ===' -ForegroundColor Cyan
+Write-Host '=== ControlDesk MCP - Inspector ===' -ForegroundColor Cyan
 Write-Host ''
 Write-Host '  Server : uv run python -m controldesk_mcp  (stdio transport)' -ForegroundColor Green
 Write-Host '  PYTHONPATH : ' + $env:PYTHONPATH
@@ -71,7 +72,7 @@ Write-Host ''
 Write-Host 'The Inspector spawns the server as a child process.' -ForegroundColor Yellow
 Write-Host 'Watch for the URL below (typically http://localhost:6274 with an auth token).' -ForegroundColor Yellow
 Write-Host 'Press Ctrl+C to stop both.' -ForegroundColor Yellow
-Write-Host ''# ── Launch ────────────────────────────────────────────────────────────────────
+Write-Host ''# -- Launch --------------------------------------------------------------------
 # Use the locally installed mcp-inspector from node_modules
 Write-Host ''
 Write-Host 'Starting Inspector (this may take a moment on first run)...' -ForegroundColor Yellow

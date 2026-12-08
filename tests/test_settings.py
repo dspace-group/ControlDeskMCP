@@ -1,6 +1,7 @@
 """Tests for the settings module (Layer 1 — Transport & Protocol)."""
 
 import os
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -19,15 +20,22 @@ class TestSettingsDefaults:
 
         assert get_settings().mcp_transport == "stdio"
 
+    def test_default_server_version_matches_runtime(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp import __version__
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("SERVER_VERSION", raising=False)
+        assert Settings(_env_file=None).server_version == __version__
+
     def test_default_log_level_is_info(self) -> None:
         from controldesk_mcp.config.settings import get_settings
 
         assert get_settings().log_level == "INFO"
 
-    def test_default_com_timeout_is_120000(self) -> None:
+    def test_default_com_timeout_is_8000(self) -> None:
         from controldesk_mcp.config.settings import get_settings
 
-        assert get_settings().com_timeout_ms == 120_000
+        assert get_settings().com_timeout_ms == 8_000
 
     def test_default_launch_timeout_is_30000(self) -> None:
         from controldesk_mcp.config.settings import get_settings
@@ -120,6 +128,19 @@ class TestSettingsFromEnvironment:
         s = Settings(controldesk_version="")
         assert s.controldesk_version == ""
 
+    @pytest.mark.parametrize("version", ["1.2.3", "0.1.0-alpha.1", "2.0.0-rc.1+build.004"])
+    def test_server_version_accepts_semver(self, version: str) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        assert Settings(server_version=version).server_version == version
+
+    @pytest.mark.parametrize("version", ["", "latest", "1.2", "01.2.3", "1.2.3-alpha.01", "1.2.3+"])
+    def test_server_version_rejects_non_semver(self, version: str) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        with pytest.raises(ValidationError, match="semantic version"):
+            Settings(server_version=version)
+
     def test_valid_version_format_accepted(self) -> None:
         from controldesk_mcp.config.settings import Settings
 
@@ -157,3 +178,99 @@ class TestSettingsFromEnvironment:
 
         s = Settings(variable_resolution_debug_telemetry=True)
         assert s.variable_resolution_debug_telemetry is True
+
+    @pytest.mark.parametrize("name", ["MCP_DEBUG", "COM_RECONNECT_ATTEMPTS", "TOOL_TTL_ENABLED", "TOOL_TTL_SECONDS"])
+    def test_retired_settings_are_ignored(self, name: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Settings removed in this release still start the server when left in a client config."""
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv(name, "true")
+        s = Settings()
+        assert not hasattr(s, name.lower())
+
+
+class TestToolSurfaceSettings:
+    """CONTROLDESK_TOOLSETS and CONTROLDESK_READ_ONLY."""
+
+    def test_default_toolsets_is_core(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("CONTROLDESK_TOOLSETS", raising=False)  # tests/conftest.py sets "all"
+        assert Settings(_env_file=None).controldesk_toolsets == "core"
+
+    def test_toolsets_from_environment_are_normalised(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv("CONTROLDESK_TOOLSETS", "Diagnostics, bus")
+        assert Settings(_env_file=None).controldesk_toolsets == "core,bus,diagnostics"
+
+    def test_all_toolsets(self) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        assert Settings(controldesk_toolsets="all").controldesk_toolsets == "core,ecu,bus,diagnostics"
+
+    def test_unknown_toolset_raises(self) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        with pytest.raises(ValidationError, match="Unknown toolset"):
+            Settings(controldesk_toolsets="core,can")
+
+    def test_read_only_defaults_to_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.delenv("CONTROLDESK_READ_ONLY", raising=False)
+        assert Settings(_env_file=None).controldesk_read_only is False
+
+    def test_read_only_from_environment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from controldesk_mcp.config.settings import Settings
+
+        monkeypatch.setenv("CONTROLDESK_READ_ONLY", "true")
+        assert Settings(_env_file=None).controldesk_read_only is True
+
+
+class TestEnvFiles:
+    """Per-user .env in %APPDATA% plus an overriding .env in the working directory."""
+
+    def test_user_file_comes_first_when_appdata_is_set(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import env_files
+
+        monkeypatch.setenv("APPDATA", str(tmp_path))
+        assert env_files() == (tmp_path / "ControlDeskMCP" / ".env", Path(".env"))
+
+    def test_only_working_directory_file_without_appdata(self, monkeypatch) -> None:
+        from controldesk_mcp.config.settings import env_files
+
+        monkeypatch.delenv("APPDATA", raising=False)
+        assert env_files() == (Path(".env"),)
+
+    def test_working_directory_file_overrides_user_file(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import Settings, env_files
+
+        for key in ("LOG_LEVEL", "CONTROLDESK_VERSION"):
+            monkeypatch.delenv(key, raising=False)
+        appdata = tmp_path / "appdata"
+        user_dir = appdata / "ControlDeskMCP"
+        user_dir.mkdir(parents=True)
+        (user_dir / ".env").write_text("LOG_LEVEL=DEBUG\nCONTROLDESK_VERSION=2025-B\n", encoding="utf-8")
+        workdir = tmp_path / "work"
+        workdir.mkdir()
+        (workdir / ".env").write_text("CONTROLDESK_VERSION=2026-A\n", encoding="utf-8")
+        monkeypatch.setenv("APPDATA", str(appdata))
+        monkeypatch.chdir(workdir)
+
+        settings = Settings(_env_file=env_files())
+
+        assert settings.log_level == "DEBUG"
+        assert settings.controldesk_version == "2026-A"
+
+    def test_environment_variable_overrides_files(self, monkeypatch, tmp_path) -> None:
+        from controldesk_mcp.config.settings import Settings, env_files
+
+        user_dir = tmp_path / "ControlDeskMCP"
+        user_dir.mkdir()
+        (user_dir / ".env").write_text("LOG_LEVEL=DEBUG\n", encoding="utf-8")
+        monkeypatch.setenv("APPDATA", str(tmp_path))
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("LOG_LEVEL", "ERROR")
+
+        assert Settings(_env_file=env_files()).log_level == "ERROR"

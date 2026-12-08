@@ -101,25 +101,30 @@ class AnnotationInfo(dict):
 
     Args:
         read_only:   ``True`` when the tool does not modify any system state.
-        destructive: ``True`` when the tool may cause hard-to-reverse side effects.
+        destructive: ``True`` unless a mutating tool is purely additive.
         idempotent:  ``True`` when calling the tool multiple times has the same effect.
         open_world:  ``True`` when the tool may interact with services beyond ControlDesk.
         title:       Optional human-readable display title for inspector UIs.
 
     Example::
 
-        annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True)
+        annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False)
     """
 
     def __init__(
         self,
         *,
-        read_only: bool = True,
-        destructive: bool = False,
-        idempotent: bool = True,
+        read_only: bool = False,
+        destructive: bool | None = None,
+        idempotent: bool | None = None,
         open_world: bool = False,
         title: str | None = None,
     ) -> None:
+        if destructive is None:
+            destructive = not read_only
+        if idempotent is None:
+            idempotent = read_only
+
         data: dict[str, object] = {
             "readOnlyHint": read_only,
             "destructiveHint": destructive,

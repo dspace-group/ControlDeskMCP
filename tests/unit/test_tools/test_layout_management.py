@@ -14,7 +14,6 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.layout import (
     LayoutActivateResult,
     LayoutCreateResult,
-    LayoutDiscoverResult,
     LayoutExportResult,
     LayoutInfo,
     LayoutIoManageInput,
@@ -156,27 +155,3 @@ class TestLayoutIoManage:
 
         assert isinstance(result, LayoutExportResult)
         assert result["exported"] is True
-
-
-# ── layout_discover ───────────────────────────────────────────────────────────
-
-
-class TestLayoutDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from unittest.mock import MagicMock
-
-        ctx = MagicMock()
-        with (
-            patch("controldesk_mcp.tools.layout.management.get_settings") as mock_settings,
-            patch("controldesk_mcp.tools.layout.management.mcp.evict_stale_domains", new_callable=AsyncMock),
-            patch("controldesk_mcp.tools.layout.management.mcp.activate_domain_tools", new_callable=AsyncMock),
-        ):
-            mock_settings.return_value.tool_ttl_enabled = False
-            from controldesk_mcp.tools.layout.management import layout_discover
-
-            result = await layout_discover(ctx)
-
-        assert isinstance(result, LayoutDiscoverResult)
-        assert len(result["tools"]) == 1
-        assert result["tools"][0]["tool_name"] == "controldesk_layout_io_manage"

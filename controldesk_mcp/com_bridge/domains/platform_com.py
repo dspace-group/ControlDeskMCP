@@ -12,8 +12,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
+from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
-from controldesk_mcp.com_bridge.errors import BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
 
 
 def _utc_now() -> str:
@@ -87,6 +88,7 @@ _ONLINE_CALIBRATION_BEHAVIOR: dict[str, int] = {
     "Download": 8,
     "DownloadConnectedVariables": 9,
 }
+_ONLINE_CALIBRATION_BEHAVIOR_NAME: dict[int, str] = {v: k for k, v in _ONLINE_CALIBRATION_BEHAVIOR.items()}
 
 # Platform automation API versions
 # Source: ControlDesk SQSCalDeskToolautomationHelper.py GetPlatformAutomationAPIVersion()
@@ -154,10 +156,15 @@ _PLATFORM_TYPE_NAME: dict[int, str] = {v: k for k, v in _PLATFORM_TYPE_INT.items
 
 def _connection_state_str(raw: Any) -> str:
     """Convert COM ConnectionState integer to a human-readable string."""
-    try:
-        return _CONNECTION_STATE_NAME.get(int(raw), str(raw))
-    except (TypeError, ValueError):
-        return str(raw)
+    return _known_state(raw, _CONNECTION_STATE_NAME) or str(raw)
+
+
+def _known_state(raw: Any, states: dict[int, str]) -> str | None:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return states.get(raw)
+    if isinstance(raw, str) and raw in states.values():
+        return raw
+    return None
 
 
 def _measurement_state_str(raw: Any) -> str:
@@ -177,13 +184,16 @@ def _get_platform(app: Any, platform_name: str) -> Any:
     Raises :class:`BridgePreconditionError` if the platform is not found.
     """
     try:
-        return app.ActiveExperiment.Platforms.Item(platform_name)
+        platform = app.ActiveExperiment.Platforms.Item(platform_name)
+        if platform is None:
+            raise LookupError(platform_name)
+        return platform
     except Exception as exc:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' not found in the active experiment. "
-            "Call platform_list to enumerate valid names.",
+            "Call controldesk_platform_query with action='list' to enumerate valid names.",
             error_code="BRIDGE_PLATFORM_NOT_FOUND",
-            recovery_hint="Use platform_list to get the current platform names.",
+            recovery_hint="Use controldesk_platform_query with action='list' to get the current platform names.",
         ) from exc
 
 
@@ -195,7 +205,7 @@ def _require_active_experiment(app: Any) -> None:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
     if exp is None:
         raise BridgePreconditionError(
-            "No active experiment open. Call experiment_activate first.",
+            "No active experiment open. Call controldesk_project_experiment_manage with action='activate' first.",
             error_code="BRIDGE_NO_EXPERIMENT",
             recovery_hint="Load and activate an experiment before calling platform tools.",
         )
@@ -310,7 +320,11 @@ def get_platform_info(app: Any, platform_name: str) -> dict[str, Any]:
             pass
         # Calibration behavior
         try:
-            info["calibration_behavior"] = str(plat.GeneralSettings.StartOnlineCalibrationBehavior)
+            raw_behavior = plat.GeneralSettings.StartOnlineCalibrationBehavior
+            try:
+                info["calibration_behavior"] = _ONLINE_CALIBRATION_BEHAVIOR_NAME[int(raw_behavior)]
+            except (KeyError, TypeError, ValueError):
+                info["calibration_behavior"] = str(raw_behavior)
         except Exception:  # noqa: BLE001
             pass
         return info
@@ -330,7 +344,8 @@ def add_platform(app: Any, platform_type: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Unknown platform type '{platform_type}'. Valid types: {sorted(_PLATFORM_TYPE_INT.keys())}",
             error_code="BRIDGE_INVALID_ARGUMENT",
-            recovery_hint="Call platform_list_types to see all supported platform types.",
+            recovery_hint="Call controldesk_platform_query with action='list_types' to see all supported "
+            "platform types.",
         )
     try:
         plat = app.ActiveExperiment.Platforms.Add(_PLATFORM_TYPE_INT[platform_type])
@@ -420,19 +435,22 @@ def register_hardware_platform(app: Any, platform_type: str, ip_address: str) ->
     if platform_type not in valid_hardware_types:
         if platform_type in _DIRECT_ADD_TYPES:
             raise BridgePreconditionError(
-                f"'{platform_type}' is a Device type — use platform_add instead. "
-                "platform_register_hardware is only for IP-addressable hardware: "
+                f"'{platform_type}' is a Device type — use controldesk_platform_manage with action='add' instead. "
+                "controldesk_platform_hardware_manage with action='register_hardware' is only for "
+                "IP-addressable hardware: "
                 "SCALEXIO, DS1202, DS1203, DS1403, MABX, VEOS.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
                 recovery_hint=(
-                    "Use platform_add for Bus, XCP, or Diagnostics. Call platform_list_types for available types."
+                    "Use controldesk_platform_manage with action='add' for Bus, XCP, or Diagnostics. Call "
+                    "controldesk_platform_query with action='list_types' for available types."
                 ),
             )
         elif platform_type == "DS1104":
             raise BridgePreconditionError(
-                f"'{platform_type}' does not support IP-based registration. Use platform_add instead.",
+                f"'{platform_type}' does not support IP-based registration. Use controldesk_platform_manage "
+                "with action='add' instead.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Use platform_add for DS1104.",
+                recovery_hint="Use controldesk_platform_manage with action='add' for DS1104.",
             )
         elif platform_type in _HARDWARE_PLATFORM_TYPES:
             # Shouldn't reach here (logic error in _HARDWARE_PLATFORM_TYPES definition)
@@ -446,7 +464,8 @@ def register_hardware_platform(app: Any, platform_type: str, ip_address: str) ->
                 f"Unknown platform type '{platform_type}'. "
                 f"Valid IP-addressable hardware: {sorted(valid_hardware_types)}",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Call platform_list_hardware_types() to discover all hardware.",
+                recovery_hint="Call controldesk_platform_query with action='list_hardware_types' to discover "
+                "all hardware.",
             )
 
     # Verify and upgrade APIVersion if needed for this platform type
@@ -572,9 +591,11 @@ def get_registered_info(app: Any, index: int) -> dict[str, Any]:
         except (IndexError, ValueError) as exc:
             raise BridgePreconditionError(
                 f"Registered platform index {index} not found. "
-                "Use platform_list_registered_hardware() to discover available platforms.",
+                "Use controldesk_platform_hardware_manage with action='list_registered_hardware' to discover "
+                "available platforms.",
                 error_code="BRIDGE_INVALID_ARGUMENT",
-                recovery_hint="Call platform_list_registered_hardware() to list platforms.",
+                recovery_hint="Call controldesk_platform_hardware_manage with action='list_registered_hardware' "
+                "to list platforms.",
             ) from exc
 
         result: dict[str, Any] = {"index": index, "unique_name": str(plat.UniqueName)}
@@ -621,9 +642,9 @@ def clear_registered_platforms(app: Any, force_driver_reset: bool = False) -> No
 
     Args:
         app: COM Application object.
-        force_driver_reset: When True, forces a hardware driver reset in addition
-            to clearing registered platforms (ClearSystem(True)). Use True to
-            recover from a hung/stale state. Default False is the safe clear.
+        force_driver_reset: Both values delete all platforms and clear the device
+            driver. When True, the driver is reset even if other applications are
+            connected; when False, ControlDesk raises if they are connected.
     """
     try:
         app.PlatformManagement.ClearSystem(force_driver_reset)
@@ -653,17 +674,16 @@ def refresh_platform_configuration(app: Any) -> dict[str, Any]:
 # ── platform_refresh_interface_connections ────────────────────────────────────
 
 
-def refresh_interface_connections(app: Any, force_driver_reset: bool = True) -> dict[str, Any]:
-    """Re-enumerate all hardware interface connections.
+def refresh_interface_connections(app: Any, force_driver_reset: bool = False) -> dict[str, Any]:
+    """Delete platforms, clear the device driver, and re-register from the configuration.
 
     Calls IPmPlatformManagement.RefreshInterfaceConnections(force_driver_reset).
-    Used to recover from a failed connect attempt, after a hardware unplug/replug,
-    or after ClearSystem to restore a clean interface state.
 
     Args:
         app: COM Application object.
-        force_driver_reset: When True (default), resets hardware interface drivers
-            before re-enumerating. Use False for a lighter refresh.
+        force_driver_reset: When True, the driver is reset even if other
+            applications are connected; when False (default), ControlDesk raises
+            if they are connected.
 
     Source: TTD_FreeMABX.py, TC_0001_Reset_Common_Settings.py:
         cdng.PlatformManagement.RefreshInterfaceConnections(True)  # ForceDriverReset
@@ -726,6 +746,7 @@ def add_variable_description(
               VariableDescriptions.Add(path)
     - GNSS, Diagnostic2 → no variable description support (raises BridgePreconditionError).
     """
+    import ntpath
     import os
 
     _require_active_experiment(app)
@@ -748,8 +769,8 @@ def add_variable_description(
             ),
         )
 
-    ext = os.path.splitext(file_path)[1].lower()
-    name = os.path.splitext(os.path.basename(file_path))[0]
+    ext = ntpath.splitext(file_path)[1].lower()
+    name = ntpath.splitext(ntpath.basename(file_path))[0]
 
     # Extension → allowed platform types
     ext_allowed: dict[str, frozenset[str]] = {
@@ -791,7 +812,7 @@ def add_variable_description(
     try:
         if ext == ".a2l":
             # Auto-discover companion .mot in the same directory
-            mot_path = os.path.splitext(file_path)[0] + ".mot"
+            mot_path = ntpath.splitext(file_path)[0] + ".mot"
             if os.path.isfile(mot_path):
                 plat.VariableDescriptions.AddWithImage(file_path, mot_path)
                 return {
@@ -1004,10 +1025,10 @@ def list_interfaces(app: Any, platform_name: str) -> dict[str, Any]:
     if plat_type not in _MONITORING_INTERFACE_TYPES:
         raise BridgePreconditionError(
             f"Platform '{platform_name}' is of type '{plat_type}'. "
-            "platform_list_interfaces applies to CAN-bus platforms only: "
+            "controldesk_platform_query with action='list_interfaces' applies to CAN-bus platforms only: "
             "XCPonCAN, CANMonitoring, LINMonitoring, FlexRayMonitoring, CCP.",
             error_code="BRIDGE_INVALID_ARGUMENT",
-            recovery_hint="Verify the platform type with platform_get_info.",
+            recovery_hint="Verify the platform type with controldesk_platform_query with action='get_info'.",
         )
     # NOTE: CANMonitoring / LINMonitoring / FlexRayMonitoring ARE in _MONITORING_INTERFACE_TYPES
     # and support InterfaceSelection.Vendors — they fall through to the enumeration below.
@@ -1079,23 +1100,102 @@ def select_interface_manual(
 # ── platform_connect ──────────────────────────────────────────────────────────
 
 
+def _read_connection_state(plat: Any, platform_name: str) -> str:
+    try:
+        raw_state = plat.ConnectionState
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
+    state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+    if state is None:
+        raise BridgePreconditionError(
+            f"Cannot establish the connection state of platform '{platform_name}'; no operation was attempted.",
+            error_code="PLATFORM_STATE_UNKNOWN",
+            recovery_hint="Query the platform connection state in ControlDesk before attempting this operation.",
+        )
+    return state
+
+
+def _require_platform_stopped(plat: Any, platform_name: str) -> None:
+    for property_name, states, active_code in (
+        ("CalibrationState", {0: "Stopped", 1: "Started"}, "PLATFORM_CALIBRATION_ACTIVE"),
+        ("MeasurementState", {0: "Stopped", 1: "Running"}, "PLATFORM_MEASUREMENT_ACTIVE"),
+    ):
+        try:
+            state = _known_state(getattr(plat, property_name), states)
+        except Exception as exc:
+            raise BridgePreconditionError(
+                f"Cannot read {property_name} for platform '{platform_name}'; disconnect was not attempted.",
+                error_code="PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Verify the platform's calibration and measurement states in ControlDesk.",
+            ) from exc
+        if state is None:
+            raise BridgePreconditionError(
+                f"Cannot establish {property_name} for platform '{platform_name}'; disconnect was not attempted.",
+                error_code="PLATFORM_STATE_UNKNOWN",
+                recovery_hint="Verify the platform's calibration and measurement states in ControlDesk.",
+            )
+        if state != "Stopped":
+            raise BridgePreconditionError(
+                f"Cannot disconnect platform '{platform_name}' while {property_name} is {state}.",
+                error_code=active_code,
+                recovery_hint="Stop measurement and online calibration for the platform before disconnecting.",
+            )
+
+
+def _change_connection(plat: Any, platform_name: str, method: str, expected_state: str) -> str:
+    try:
+        prepare_dispatch_method(plat, method)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperimentPlatform", method=method) from exc
+    try:
+        getattr(plat, method)()
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaExperimentPlatform", method=method)
+        error = BridgeOperationError(
+            f"Platform '{platform_name}' {method} did not return a confirmed result: {mapped}",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+    try:
+        raw_state = plat.ConnectionState
+    except Exception as exc:
+        mapped = map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState")
+        error = BridgeOperationError(
+            f"Platform '{platform_name}' {method} returned, but its connection state could not be read: {mapped}",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            hresult=mapped.hresult,
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        raise error from exc
+    state = _known_state(raw_state, _CONNECTION_STATE_NAME)
+    if state != expected_state:
+        raise BridgeOperationError(
+            f"Platform '{platform_name}' {method} returned, but {expected_state} was not confirmed.",
+            error_code="PLATFORM_OPERATION_OUTCOME_UNKNOWN",
+            recovery_hint="The platform state may have changed. Query its connection state before retrying.",
+        )
+    return state
+
+
 def connect_platform(app: Any, platform_name: str) -> dict[str, Any]:
     """Establish the communication link for the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        plat.Connect()
-        connection_state = _connection_state_str(plat.ConnectionState)
-        return {
-            "connected": True,
-            "platform_name": platform_name,
-            "connection_state": connection_state,
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="Connect") from exc
+    connection_state = _read_connection_state(plat, platform_name)
+    already_connected = connection_state == "Connected"
+    if not already_connected:
+        connection_state = _change_connection(plat, platform_name, "Connect", "Connected")
+    return {
+        "connected": True,
+        "already_connected": already_connected,
+        "platform_name": platform_name,
+        "connection_state": connection_state,
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_disconnect ───────────────────────────────────────────────────────
@@ -1105,19 +1205,18 @@ def disconnect_platform(app: Any, platform_name: str) -> dict[str, Any]:
     """Release the communication link for the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        plat.Disconnect()
-        connection_state = _connection_state_str(plat.ConnectionState)
-        return {
-            "disconnected": True,
-            "platform_name": platform_name,
-            "connection_state": connection_state,
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="Disconnect") from exc
+    connection_state = _read_connection_state(plat, platform_name)
+    already_disconnected = connection_state == "Disconnected"
+    if not already_disconnected:
+        _require_platform_stopped(plat, platform_name)
+        connection_state = _change_connection(plat, platform_name, "Disconnect", "Disconnected")
+    return {
+        "disconnected": True,
+        "already_disconnected": already_disconnected,
+        "platform_name": platform_name,
+        "connection_state": connection_state,
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_get_connection_state ─────────────────────────────────────────────
@@ -1127,18 +1226,13 @@ def get_connection_state(app: Any, platform_name: str) -> dict[str, Any]:
     """Return the current connection state of the named platform."""
     _require_active_experiment(app)
     plat = _get_platform(app, platform_name)
-    try:
-        state = _connection_state_str(plat.ConnectionState)
-        return {
-            "platform_name": platform_name,
-            "connection_state": state,
-            "is_connected": state == "Connected",
-            "timestamp_utc": _utc_now(),
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperimentPlatform", method="ConnectionState") from exc
+    state = _read_connection_state(plat, platform_name)
+    return {
+        "platform_name": platform_name,
+        "connection_state": state,
+        "is_connected": state == "Connected",
+        "timestamp_utc": _utc_now(),
+    }
 
 
 # ── platform_configure ───────────────────────────────────────────────────────
@@ -1229,9 +1323,12 @@ def configure_platform(
                 if not matched:
                     raise BridgePreconditionError(
                         f"CAN interface '{can_interface}' not found on platform '{platform_name}'. "
-                        "Call platform_list_interfaces to see available interfaces.",
+                        "Call controldesk_platform_query with action='list_interfaces' to see available interfaces.",
                         error_code="BRIDGE_INVALID_ARGUMENT",
-                        recovery_hint=("Use platform_list_interfaces to discover valid interface names."),
+                        recovery_hint=(
+                            "Use controldesk_platform_query with action='list_interfaces' to discover valid "
+                            "interface names."
+                        ),
                     )
 
         # ── SMART assignment (SCALEXIO / DS1202 / DS1203 / DS1403) ────────────
@@ -1353,7 +1450,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Bus Device",
                 "description": (
-                    "Bus-level monitoring platforms. Added via platform_add. "
+                    "Bus-level monitoring platforms. Added via controldesk_platform_manage with action='add'. "
                     "No variable descriptions or IP registration required."
                 ),
                 "types": [
@@ -1366,8 +1463,8 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "GPS Device",
                 "description": (
-                    "GNSS GPS receiver device. Added via platform_add. "
-                    "Requires serial port configuration via platform_configure_gnss. "
+                    "GNSS GPS receiver device. Added via controldesk_platform_manage with action='add'. "
+                    "Serial-port configuration is not exposed through MCP; configure it in ControlDesk. "
                     "No variable descriptions required."
                 ),
                 "types": [
@@ -1377,7 +1474,7 @@ def list_platform_types() -> dict[str, Any]:
             {
                 "category": "Diagnostics",
                 "description": (
-                    "ECU Diagnostics platform. Added via platform_add. "
+                    "ECU Diagnostics platform. Added via controldesk_platform_manage with action='add'. "
                     "Uses ODX databases — no A2L/SDF variable descriptions."
                 ),
                 "types": [
@@ -1388,7 +1485,7 @@ def list_platform_types() -> dict[str, Any]:
                 "category": "Measurement & Calibration",
                 "description": (
                     "XCP/CCP-based measurement and calibration platforms. "
-                    "Added via platform_add. "
+                    "Added via controldesk_platform_manage with action='add'. "
                     "Physical ECU: provide both a2l_path and mot_path. "
                     "XCPonEthernet with SIL/VEOS inheritance: a2l_path only."
                 ),
@@ -1404,12 +1501,12 @@ def list_platform_types() -> dict[str, Any]:
                 "description": (
                     "Physical and virtual hardware platforms. "
                     "IP-addressable types (SCALEXIO, DS1202, DS1203, DS1403, MABX): "
-                    "register via platform_register_hardware, "
-                    "then activate via platform_activate_registered. "
-                    "VEOS: local VEOS uses platform_add directly; "
+                    "register via controldesk_platform_hardware_manage with action='register_hardware', "
+                    "then activate via controldesk_platform_manage with action='activate_registered'. "
+                    "VEOS: local VEOS uses controldesk_platform_manage with action='add' directly; "
                     "remote VEOS uses register + activate. "
                     "XILAPIMAPort: register via Register Platform dialog (config-file-based). "
-                    "DS1104: use platform_add directly (no IP registration). "
+                    "DS1104: use controldesk_platform_manage with action='add' directly (no IP registration). "
                     "All hardware types require sdf_path for variable descriptions."
                 ),
                 "types": [
@@ -1428,7 +1525,8 @@ def list_platform_types() -> dict[str, Any]:
             },
         ],
         "usage_note": (
-            "Pass the 'name' string to platform_add or platform_register_hardware. "
+            "Pass the 'name' string to controldesk_platform_manage with action='add' or "
+            "controldesk_platform_hardware_manage with action='register_hardware'. "
             "The MCP server converts it to the required integer enum internally. "
             "Source: ControlDesk Automation API PlatformType enumeration (2026-A)."
         ),

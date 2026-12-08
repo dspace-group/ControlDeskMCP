@@ -12,7 +12,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -110,7 +110,10 @@ class InstrumentInfo(DictModelMixin, BaseModel):
     height: int
     main_variable: Optional[str] = None
     main_variable_source: Optional[str] = None
-    main_variable_unavailable_reason: Optional[str] = None
+    main_variable_unavailable_reason: Optional[str] = Field(
+        default=None,
+        description="Reason the main-variable path could not be determined; null does not itself prove a connection.",
+    )
 
 
 class InstrumentTypeInfo(DictModelMixin, BaseModel):
@@ -126,16 +129,21 @@ class SignalConnection(DictModelMixin, BaseModel):
 
     axis_index: Optional[int] = None
     signal_index: Optional[int] = None
-    variable_path: str
+    variable_path: str = Field(
+        description="Variable path, or '<unresolved>' when a main-variable object has no readable path."
+    )
     color: Optional[str] = None
     variable_path_source: Optional[str] = None
-    variable_path_unavailable_reason: Optional[str] = None
+    variable_path_unavailable_reason: Optional[str] = Field(
+        default=None,
+        description="Reason the variable path could not be determined, when applicable.",
+    )
 
 
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class InstrumentListInput(BaseModel):
+class InstrumentListInput(ToolInput):
     """Input for instrument_list."""
 
     offset: int = Field(default=0, ge=0, description="Zero-based start index for pagination.")
@@ -149,10 +157,14 @@ class InstrumentListInput(BaseModel):
     )
 
 
-class InstrumentQueryInput(BaseModel):
+class InstrumentQueryInput(ToolInput):
     """Input for instrument_query (read-only actions)."""
 
-    action: InstrumentQueryAction = InstrumentQueryAction.get_info
+    action: InstrumentQueryAction = Field(
+        default=InstrumentQueryAction.get_info,
+        description="Query to perform. Only 'get_info' is supported.",
+        examples=["get_info"],
+    )
     instrument_name: Optional[str] = Field(
         default=None,
         description="Name of the instrument to query. Required for action='get_info'.",
@@ -160,7 +172,7 @@ class InstrumentQueryInput(BaseModel):
     )
 
 
-class InstrumentManageInput(BaseModel):
+class InstrumentManageInput(ToolInput):
     """Input for instrument_manage — mutating operations only."""
 
     action: InstrumentManageAction = Field(
@@ -177,7 +189,7 @@ class InstrumentManageInput(BaseModel):
         default=None,
         description=(
             "Name of the target instrument. Required for add, remove, move, configure. "
-            "For read-only instrument info, use instrument_query instead."
+            "For read-only instrument info, use controldesk_instrument_query instead."
         ),
         examples=["SpeedKnob", "ThrottlePlotter"],
     )
@@ -190,7 +202,7 @@ class InstrumentManageInput(BaseModel):
         default=None,
         description=(
             "Instrument type string for action='add'. "
-            "Use instrument_list(list_types=True) to get valid values. "
+            "Use controldesk_instrument_list with list_types=True to get valid values. "
             "Examples: 'Time Plotter', 'Knob', 'Display', 'variable Array'."
         ),
     )
@@ -219,18 +231,27 @@ class InstrumentManageInput(BaseModel):
             "'space_evenly_horizontal', 'space_evenly_vertical', 'group', 'ungroup'."
         ),
     )
-    offset: int = Field(default=0, ge=0, description="Reserved for future list pagination.")
-    limit: int = Field(default=50, ge=1, le=200, description="Reserved for future list pagination.")
+    offset: int = Field(
+        default=0,
+        ge=0,
+        description="Not used by any controldesk_instrument_manage action; accepted for compatibility and ignored.",
+    )
+    limit: int = Field(
+        default=50,
+        ge=1,
+        le=200,
+        description="Not used by any controldesk_instrument_manage action; accepted for compatibility and ignored.",
+    )
 
 
-class InstrumentSignalManageInput(BaseModel):
+class InstrumentSignalManageInput(ToolInput):
     """Input for instrument_signal_manage — connect/disconnect signals."""
 
     action: InstrumentSignalManageAction = Field(
         description=(
             "Signal operation: "
-            "'connect' (requires instrument_name and variable_path; optional signal_color, axis_index), "
-            "'disconnect' (requires instrument_name; optional variable_path, axis_index)."
+            "'connect' (requires instrument_name and variable_path; optional signal_color and axis_index), "
+            "'disconnect' (requires instrument_name; optional variable_path and axis_index)."
         )
     )
     instrument_name: str = Field(
@@ -242,6 +263,8 @@ class InstrumentSignalManageInput(BaseModel):
         description=(
             "Fully qualified variable path in format 'PlatformName(RasterName)://VariableUniqueName'. "
             "Required for action='connect'. Optional for 'disconnect' (omit to clear all connections). "
+            "A targeted disconnect only removes a connection whose current path exactly matches; "
+            "if no match exists, disconnected is false. "
             "Example: 'XCP(5ms)://throttle_position'."
         ),
     )
@@ -251,10 +274,14 @@ class InstrumentSignalManageInput(BaseModel):
             "Signal line color for Plotter instruments. RGB hex format '#RRGGBB'. Example: '#0000FF' for blue."
         ),
     )
-    axis_index: int = Field(
-        default=0,
+    axis_index: Optional[int] = Field(
+        default=None,
         ge=0,
-        description="For Plotter instruments: Y-axis index to add/remove the signal. Defaults to 0.",
+        description=(
+            "For a Time/Index Plotter connect, omit to add a new Y-axis or provide an existing zero-based "
+            "index to add the signal to that axis; an out-of-range index is rejected before mutation. "
+            "For a targeted disconnect, selects the Y-axis and defaults to 0 when omitted."
+        ),
     )
 
 
@@ -306,7 +333,11 @@ class InstrumentGetInfoResult(DictModelMixin, BaseModel):
     y: int
     width: int
     height: int
-    signal_connections: list[SignalConnection]
+    signal_connections: list[SignalConnection] = Field(
+        description=(
+            "Connections read from the instrument; unreadable collections return an error instead of a partial list."
+        )
+    )
 
 
 class InstrumentMoveResult(DictModelMixin, BaseModel):
@@ -361,21 +392,3 @@ class InstrumentDisconnectSignalResult(DictModelMixin, BaseModel):
     instrument_name: str
     variable_path: Optional[str] = None
     timestamp_utc: str
-
-
-# ── Discovery model ───────────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Describes a single tool with its supported actions and required parameters."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class InstrumentDiscoverResult(DictModelMixin, BaseModel):
-    """Result of instrument_discover."""
-
-    tools: list[ToolActionEntry]

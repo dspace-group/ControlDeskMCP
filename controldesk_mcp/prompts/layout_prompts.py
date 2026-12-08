@@ -4,7 +4,7 @@ Prompts registered:
   manage_layout_workflow — list, create/open, configure, and export/import layouts
 
 All layout-domain tools are covered:
-  controldesk_layout_list, controldesk_layout_manage, controldesk_layout_discover, controldesk_layout_io_manage
+  controldesk_layout_list, controldesk_layout_manage, controldesk_layout_io_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
 """
@@ -56,19 +56,18 @@ def manage_layout_workflow(
                 f"7. To save a layout: call `controldesk_layout_manage` with `action='save', {name_arg}`.\n"
                 f"8. To close a layout: call `controldesk_layout_manage` with "
                 f"   `action='close', {name_arg}, save_before_close=True`.\n"
-                f"9. For export/import operations (layouts and connection files): "
-                f"   first call `controldesk_layout_discover` to activate the `controldesk_layout_io_manage` tool, "
-                f"   then:\n"
-                f"   - Export active layout: `controldesk_layout_io_manage(action='export', "
-                f"     export_path='C:/exports/my_layout.lax')`\n"
-                f"   - Import layout: `controldesk_layout_io_manage(action='import', "
-                f"     import_path='C:/exports/my_layout.lax')`\n"
-                f"   - Export connection file: `controldesk_layout_io_manage("
+                f"9. For export/import operations (layouts and connection files), "
+                f"   use `controldesk_layout_io_manage`:\n"
+                f"   - Export active layout: `controldesk_layout_io_manage with action='export', "
+                f"     export_path='C:/exports/my_layout.lax'`\n"
+                f"   - Import layout: `controldesk_layout_io_manage with action='import', "
+                f"     import_path='C:/exports/my_layout.lax'`\n"
+                f"   - Export connection file: `controldesk_layout_io_manage with "
                 f"     action='export_connection_file', "
-                f"     connection_file_path='C:/exports/connections.cdx')`\n"
-                f"   - Import connection file: `controldesk_layout_io_manage("
+                f"     connection_file_path='C:/exports/connections.cdx'`\n"
+                f"   - Import connection file: `controldesk_layout_io_manage with "
                 f"     action='import_connection_file', "
-                f"     connection_file_path='C:/exports/connections.cdx')`\n"
+                f"     connection_file_path='C:/exports/connections.cdx'`\n"
                 f"10. Report: final layout state (name, is_open, is_active, editing_mode)."
             ),
         }

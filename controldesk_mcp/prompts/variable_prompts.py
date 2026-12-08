@@ -8,7 +8,7 @@ Prompts registered:
 Variable tools used across these prompts:
     Core:       controldesk_variable_find, controldesk_variable_read,
                             controldesk_variable_write
-    Lazy tools: controldesk_variable_discover, controldesk_variable_list,
+    Other tools: controldesk_variable_list,
                             controldesk_variable_description_manage
 
 Layer: MCP Prompt adapter — pure Python; no COM or service calls.
@@ -59,7 +59,7 @@ def read_write_variables(
                 f"1. {find_step}\n"
                 f"2. If no direct path is provided, follow resolver-first order: "
                 f"instrument hint -> bounded `controldesk_variable_find` name attempts -> "
-                f"`controldesk_variable_list(action='list_all')` fallback -> ranked candidate selection.\n"
+                f"`controldesk_variable_list with action='list_all'` fallback -> ranked candidate selection.\n"
                 f"3. Do not ask the operator for a fully qualified path before resolver attempts finish; "
                 f"if ambiguous, present the top 3-5 candidates and ask the operator to pick one.\n"
                 f"4. Ignore `<COMObject <unknown>>` placeholders as a path source and preserve returned "
@@ -93,14 +93,14 @@ def discover_variables(
 ) -> list[dict]:
     """Generate a variable discovery workflow prompt."""
     search_step = (
-        f"   Call `controldesk_variable_find` with pattern='{search_pattern}' to locate matching variables."
+        f"Call `controldesk_variable_find` with identifier='{search_pattern}' to look the variable up."
         if search_pattern
-        else "   Call `controldesk_variable_find` with a pattern to narrow the search."
+        else "Call `controldesk_variable_find` with the variable's name or connection path as identifier."
     )
     group_step = (
-        f"3. Call `controldesk_variable_list` with action='list_group_variables' for group '{group_path}'."
+        f"Call `controldesk_variable_list` with action='list_group_variables', group_path='{group_path}'."
         if group_path
-        else "3. Call `controldesk_variable_list` with action='list_all' to enumerate available variables."
+        else "Call `controldesk_variable_list` with action='list_group_variables' to browse the root group."
     )
 
     return [
@@ -112,13 +112,12 @@ def discover_variables(
                 f"- Search pattern: {search_pattern or '(list all)'}\n"
                 f"- Group path: {group_path or '(not specified)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_variable_discover` to activate variable-list tools.\n"
-                f"2. {search_step}\n"
-                f"3. If name lookup is weak, continue with `controldesk_variable_list(action='list_all')` "
+                f"1. {search_step}\n"
+                f"2. If name lookup is weak, continue with `controldesk_variable_list with action='list_all'` "
                 f"fallback before requesting manual full paths.\n"
-                f"4. For any variable of interest, call `controldesk_variable_read` with the matching read_type.\n"
-                f"{group_step}\n"
-                f"5. For arrays, call `controldesk_variable_list` with action='list_array_elements'.\n"
+                f"3. {group_step}\n"
+                f"4. For arrays, call `controldesk_variable_list` with action='list_array_elements'.\n"
+                f"5. For any variable of interest, call `controldesk_variable_read` with the matching read_type.\n"
                 f"6. Report: list of variables found, their types, and any group structure "
                 f"   discovered."
             ),
@@ -132,8 +131,8 @@ def discover_variables(
 @mcp.prompt(
     name="manage_variable_descriptions",
     description=(
-        "Guided workflow for managing ControlDesk variable description files (A2L/DCM): "
-        "list loaded descriptions, activate a specific file, and remove unused ones. "
+        "Guided workflow for managing ControlDesk variable description files (A2L, SDF and similar): "
+        "load a file, list loaded descriptions, activate one, and remove unused ones. "
         "Variable descriptions must be loaded before variables become accessible."
     ),
 )
@@ -142,7 +141,7 @@ def manage_variable_descriptions(
     platform_name: str = "",
 ) -> list[dict]:
     """Generate a variable description management workflow prompt."""
-    file_arg = f", file_path='{description_file}'" if description_file else ""
+    file_arg = f", file_path='{description_file}'" if description_file else ", file_path=<the file>"
     platform_arg = f", platform_name='{platform_name}'" if platform_name else ""
 
     return [
@@ -154,11 +153,14 @@ def manage_variable_descriptions(
                 f"- Description file: {description_file or '(not specified)'}\n"
                 f"- Platform: {platform_name or '(use active platform)'}\n\n"
                 f"**Steps — execute in order:**\n\n"
-                f"1. Call `controldesk_variable_discover` to activate description-management tools.\n"
-                f"2. Call `controldesk_variable_description_manage` with action='list'{platform_arg}.\n"
-                f"3. If a description should be active, call `controldesk_variable_description_manage` "
-                f"   with action='activate'{file_arg}{platform_arg}.\n"
-                f"4. To remove one, call `controldesk_variable_description_manage` with action='remove'.\n"
+                f"1. Call `controldesk_variable_description_manage` with action='list'{platform_arg}.\n"
+                f"2. If the file is not loaded yet, call `controldesk_platform_manage` with "
+                f"   action='add_variable_description'{platform_arg}{file_arg}.\n"
+                f"3. To make a description active, call `controldesk_variable_description_manage` "
+                f"   with action='activate'{platform_arg} and its variable_description_name from the list "
+                f"   (stop online calibration first).\n"
+                f"4. To remove one, call `controldesk_variable_description_manage` with action='remove' "
+                f"   (not the active one).\n"
                 f"5. Report: loaded description files, activation state, and variable count."
             ),
         }

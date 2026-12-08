@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -42,7 +42,7 @@ class RunState(str, Enum):
 # ── Replay input models ─────────────────────────────────────────────────────────
 
 
-class BusReplayCreateInput(BaseModel):
+class BusReplayCreateInput(ToolInput):
     """Input for bus_replay_create."""
 
     replay_name: str = Field(
@@ -54,6 +54,7 @@ class BusReplayCreateInput(BaseModel):
         examples=["CANReplay", "ScenarioPlayback"],
     )
     system_index: int = Field(
+        ge=0,
         description=(
             "Zero-based index of the target system "
             "(0 = transceiver/sender, 1 = receiver, etc.). "
@@ -66,11 +67,13 @@ class BusReplayCreateInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access (channel) (e.g. 0).",
         examples=[0],
@@ -85,15 +88,16 @@ class BusReplayCreateInput(BaseModel):
     )
 
 
-class BusReplayConfigureInput(BaseModel):
+class BusReplayConfigureInput(ToolInput):
     """Input for bus_replay_configure."""
 
     replay_name: str = Field(
-        description="Name of the replay to configure (as created via bus_replay_create).",
+        description="Name of the replay to configure (as created via controldesk_bus_replay_create).",
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the replay was created).",
+        ge=0,
+        description="Zero-based system index (must match the system where the replay was created).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -134,18 +138,20 @@ class BusReplayConfigureInput(BaseModel):
         examples=[False, True],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayStartInput(BaseModel):
+class BusReplayStartInput(ToolInput):
     """Input for bus_replay_start."""
 
     replay_name: str = Field(
@@ -153,7 +159,8 @@ class BusReplayStartInput(BaseModel):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the replay exists).",
+        ge=0,
+        description="Zero-based system index (must match the system where the replay exists).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -161,18 +168,20 @@ class BusReplayStartInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayStopInput(BaseModel):
+class BusReplayStopInput(ToolInput):
     """Input for bus_replay_stop."""
 
     replay_name: str = Field(
@@ -180,7 +189,8 @@ class BusReplayStopInput(BaseModel):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -188,18 +198,20 @@ class BusReplayStopInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayGetStateInput(BaseModel):
+class BusReplayGetStateInput(ToolInput):
     """Input for bus_replay_get_state."""
 
     replay_name: str = Field(
@@ -207,7 +219,8 @@ class BusReplayGetStateInput(BaseModel):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -215,22 +228,25 @@ class BusReplayGetStateInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayListInput(BaseModel):
+class BusReplayListInput(ToolInput):
     """Input for bus_replay_list."""
 
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -238,13 +254,15 @@ class BusReplayListInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     limit: int = Field(
@@ -260,7 +278,7 @@ class BusReplayListInput(BaseModel):
     )
 
 
-class BusReplayRemoveInput(BaseModel):
+class BusReplayRemoveInput(ToolInput):
     """Input for bus_replay_remove."""
 
     replay_name: str = Field(
@@ -268,7 +286,8 @@ class BusReplayRemoveInput(BaseModel):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -276,22 +295,25 @@ class BusReplayRemoveInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayClearAllInput(BaseModel):
+class BusReplayClearAllInput(ToolInput):
     """Input for bus_replay_clear_all."""
 
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -299,13 +321,15 @@ class BusReplayClearAllInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     confirm: bool = Field(
@@ -315,7 +339,7 @@ class BusReplayClearAllInput(BaseModel):
     )
 
 
-class BusReplaySetActivatedInput(BaseModel):
+class BusReplaySetActivatedInput(ToolInput):
     """Input for bus_replay_set_activated."""
 
     replay_name: str = Field(
@@ -323,7 +347,8 @@ class BusReplaySetActivatedInput(BaseModel):
         examples=["CANReplay"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -332,24 +357,26 @@ class BusReplaySetActivatedInput(BaseModel):
     )
     activated: bool = Field(
         description=(
-            "True to activate the replay (required before bus_replay_start); "
-            "False to deactivate (required before reconfiguring)."
+            "True to activate the replay, False to deactivate it. "
+            "controldesk_bus_replay_manage with action='start' activates the replay automatically."
         ),
         examples=[True, False],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayRenameInput(BaseModel):
+class BusReplayRenameInput(ToolInput):
     """Input for bus_replay_rename."""
 
     replay_name: str = Field(
@@ -361,6 +388,7 @@ class BusReplayRenameInput(BaseModel):
         examples=["TxReplay"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system.",
         examples=[0],
     )
@@ -369,11 +397,13 @@ class BusReplayRenameInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -403,7 +433,7 @@ class BusReplayAdminManageAction(str, Enum):
     rename = "rename"
 
 
-class BusReplayQueryInput(BaseModel):
+class BusReplayQueryInput(ToolInput):
     """Input for bus_replay_query (read-only actions)."""
 
     action: BusReplayQueryAction = Field(
@@ -414,20 +444,22 @@ class BusReplayQueryInput(BaseModel):
         ),
         examples=["get_state", "list"],
     )
-    system_index: int = Field(description="System index (e.g. 0).", examples=[0])
+    system_index: int = Field(ge=0, description="Zero-based system index (e.g. 0).", examples=[0])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     replay_name: Optional[str] = Field(
         default=None,
         description="Name of the replay. Required for: get_state.",
         examples=["CANReplay"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum records for 'list'.")
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusReplayManageInput(BaseModel):
+class BusReplayManageInput(ToolInput):
     """Input for bus_replay_manage (mutating actions only: start, stop)."""
 
     action: BusReplayManageAction = Field(
@@ -435,13 +467,14 @@ class BusReplayManageInput(BaseModel):
             "Mutating action to perform on a bus replay. "
             "'start' — activate and start replay (requires replay_name); "
             "'stop' — stop and deactivate replay (requires replay_name). "
-            "Use bus_replay_query to query state or list replays. "
-            "For admin operations use bus_replay_admin_manage."
+            "Use controldesk_bus_replay_query to query state or list replays. "
+            "For admin operations use controldesk_bus_replay_admin_manage."
         ),
         examples=["start", "stop"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -454,18 +487,20 @@ class BusReplayManageInput(BaseModel):
         examples=["CANReplay"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
 
 
-class BusReplayAdminManageInput(BaseModel):
+class BusReplayAdminManageInput(ToolInput):
     """Input for bus_replay_admin_manage."""
 
     action: BusReplayAdminManageAction = Field(
@@ -479,7 +514,8 @@ class BusReplayAdminManageInput(BaseModel):
         examples=["remove", "clear_all", "set_activated", "rename"],
     )
     system_index: int = Field(
-        description="System index (e.g. 0).",
+        ge=0,
+        description="Zero-based system index (e.g. 0).",
         examples=[0],
     )
     bus_type: BusType = Field(
@@ -492,13 +528,15 @@ class BusReplayAdminManageInput(BaseModel):
         examples=["CANReplay"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index (e.g. 0).",
+        description="Zero-based bus platform index (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index (e.g. 0).",
+        description="Zero-based physical bus access index (e.g. 0).",
         examples=[0],
     )
     confirm: bool = Field(
@@ -617,22 +655,3 @@ class BusReplaySetActivatedResult(DictModelMixin, BaseModel):
     state: str
     previous_activated: bool
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class BusReplayToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the bus replay domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class BusReplayDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from bus_replay_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[BusReplayToolActionEntry]

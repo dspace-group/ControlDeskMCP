@@ -9,19 +9,33 @@ import pytest
 
 import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge import dispatch, ensure_connected, get_connection, shutdown, startup
-from controldesk_mcp.com_bridge.connection import ConnectionState
-from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
+from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
+from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
+
+
+class _InlineSta:
+    """Stand-in STA thread that runs each submitted call immediately."""
+
+    def submit(self, fn, *args):  # noqa: ANN001, ANN202
+        future: concurrent.futures.Future = concurrent.futures.Future()
+        try:
+            future.set_result(fn(*args))
+        except Exception as exc:  # noqa: BLE001
+            future.set_exception(exc)
+        return future
 
 
 @pytest.fixture(autouse=True)
 def _reset_bridge():
     """Reset the module-level singletons before and after each test."""
     bridge._connection = None
+    bridge._default_timeout_ms = bridge.DEFAULT_TIMEOUT_MS
     import controldesk_mcp.com_bridge.sta_thread as _sta
 
     _sta._sta_thread = None
     yield
     bridge._connection = None
+    bridge._default_timeout_ms = bridge.DEFAULT_TIMEOUT_MS
     _sta._sta_thread = None
 
 
@@ -69,9 +83,52 @@ class TestStartupShutdown:
     async def test_ensure_connected_returns_false_when_already_connected(self) -> None:
         conn = MagicMock()
         conn.state = ConnectionState.CONNECTED
+        conn.is_alive.return_value = True
         bridge._connection = conn
-        newly = await ensure_connected()
+        with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=_InlineSta()):
+            newly = await ensure_connected()
         assert newly is False
+        conn.connect.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_ensure_connected_reconnects_when_controldesk_was_closed(self) -> None:
+        conn = ComConnection()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        conn._app._oleobj_.GetTypeInfoCount.side_effect = Exception(-2147023174, "RPC server unavailable")
+        bridge._connection = conn
+        new_app = MagicMock()
+
+        with (
+            patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=_InlineSta()),
+            patch("controldesk_mcp.com_bridge.connection.resolve_prog_id", return_value="CD.App.2026-A"),
+            patch.object(conn, "_dispatch", return_value=(new_app, False)) as connect_dispatch,
+        ):
+            newly = await ensure_connected()
+
+        assert newly is False
+        connect_dispatch.assert_called_once()
+        assert conn.state is ConnectionState.CONNECTED
+        assert conn._app is new_app
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("connected", [False, True])
+    async def test_ensure_connected_propagates_attach_only(self, connected: bool) -> None:
+        conn = MagicMock()
+        conn.state = ConnectionState.CONNECTED if connected else ConnectionState.DISCONNECTED
+        conn.is_alive.return_value = True
+        conn.connect.return_value = False
+        bridge._connection = conn
+        sta = _InlineSta()
+
+        with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=sta):
+            assert await ensure_connected("2026-B", attach_only=True) is False
+
+        if connected:
+            conn.restrict_to_existing.assert_called_once_with("2026-B")
+            conn.connect.assert_not_called()
+        else:
+            conn.connect.assert_called_once_with("2026-B", True)
 
     @pytest.mark.asyncio
     async def test_shutdown_clears_connection(self) -> None:
@@ -121,6 +178,61 @@ class TestDispatch:
 
             with pytest.raises(BridgeTimeoutError):
                 await dispatch(lambda: None, timeout_ms=1)
+
+    @pytest.mark.asyncio
+    async def test_dispatch_marks_connection_lost_on_disconnect_error(self) -> None:
+        conn = ComConnection()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        bridge._connection = conn
+
+        def _call() -> None:
+            raise BridgeConnectionError("gone", hresult=0x80010108)
+
+        with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=_InlineSta()):
+            with pytest.raises(BridgeConnectionError):
+                await dispatch(_call)
+
+        assert conn.state is ConnectionState.DISCONNECTED
+        assert conn._app is None
+
+    @pytest.mark.asyncio
+    async def test_dispatch_keeps_connection_on_other_errors(self) -> None:
+        conn = ComConnection()
+        conn._state = ConnectionState.CONNECTED
+        conn._app = MagicMock()
+        bridge._connection = conn
+
+        def _call() -> None:
+            raise BridgeOperationError("bad argument")
+
+        with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread", return_value=_InlineSta()):
+            with pytest.raises(BridgeOperationError):
+                await dispatch(_call)
+
+        assert conn.state is ConnectionState.CONNECTED
+
+    @pytest.mark.asyncio
+    async def test_dispatch_uses_default_set_by_startup(self) -> None:
+        future: concurrent.futures.Future[None] = concurrent.futures.Future()
+
+        with (
+            patch("controldesk_mcp.com_bridge.sta_thread.startup"),
+            patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread") as mock_get_sta,
+        ):
+            await startup(default_timeout_ms=1)
+            mock_get_sta.return_value.submit.return_value = future
+
+            with pytest.raises(BridgeTimeoutError, match="after 1 ms"):
+                await dispatch(lambda: None)
+
+    @pytest.mark.asyncio
+    async def test_startup_without_timeout_keeps_current_default(self) -> None:
+        with patch("controldesk_mcp.com_bridge.sta_thread.startup"):
+            await startup(default_timeout_ms=1234)
+            await startup()
+
+        assert bridge._default_timeout_ms == 1234
 
 
 class TestDomainsImport:

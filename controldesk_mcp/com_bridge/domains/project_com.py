@@ -5,16 +5,30 @@ All functions must be called on the STA thread via com_bridge.dispatch().
 COM entry points:
   - app.ProjectRoots               (IXaProjectRoots)
   - app.ActiveProjectRoot          (IXaProjectRoot)
-  - app.ActiveProject              (IXaProject)
-  - app.ActiveExperiment           (IXaExperiment)
+  - app.ActiveProject              (IXaActiveProject)
+  - app.ActiveExperiment           (IXaActiveExperiment)
 """
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import Any, TypeVar
 
+from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.utils.logger import get_logger
+
+_log = get_logger(__name__)
+_T = TypeVar("_T")
+
+
+def _read_com_value(read: Callable[[], _T], interface: str, method: str) -> _T:
+    try:
+        return read()
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=method) from exc
+
 
 # ── Precondition guards ───────────────────────────────────────────────────────
 
@@ -27,7 +41,8 @@ def _require_active_project(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveProject") from exc
     if project is None:
         raise BridgePreconditionError(
-            "No active project open. Call project_open or project_create first.",
+            "No active project open. Call controldesk_project_open or controldesk_project_manage with "
+            "action='create' first.",
             error_code="BRIDGE_NO_PROJECT",
             recovery_hint="Open or create a project before calling project tools.",
         )
@@ -42,7 +57,8 @@ def _require_active_root(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveProjectRoot") from exc
     if root is None:
         raise BridgePreconditionError(
-            "No active project root. Call project_root_add and project_root_activate first.",
+            "No active project root. Call controldesk_project_root_manage with action='add' and "
+            "controldesk_project_root_manage with action='activate' first.",
             error_code="BRIDGE_NO_ROOT",
             recovery_hint="Add and activate a project root before calling project tools.",
         )
@@ -57,7 +73,8 @@ def _require_active_experiment(app: Any) -> Any:
         raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
     if exp is None:
         raise BridgePreconditionError(
-            "No active experiment open. Call experiment_activate or experiment_create first.",
+            "No active experiment open. Call controldesk_project_experiment_manage with action='activate' or "
+            "controldesk_project_experiment_manage with action='create' first.",
             error_code="BRIDGE_NO_EXPERIMENT",
             recovery_hint="Activate or create an experiment before calling experiment tools.",
         )
@@ -89,11 +106,13 @@ def project_root_activate(app: Any, path: str) -> dict[str, Any]:
         root = app.ProjectRoots.Item(path)
     except Exception as exc:
         raise BridgePreconditionError(
-            f"Project root '{path}' is not registered. Call project_root_add first.",
+            f"Project root '{path}' is not registered. Call controldesk_project_root_manage with action='add' first.",
             error_code="BRIDGE_ROOT_NOT_FOUND",
-            recovery_hint="Register the root with project_root_add before activating it.",
+            recovery_hint="Register the root with controldesk_project_root_manage with action='add' before "
+            "activating it.",
         ) from exc
     try:
+        prepare_dispatch_method(root, "Activate")
         root.Activate()
         return {"activated": True, "path": path}
     except Exception as exc:
@@ -116,13 +135,13 @@ def project_root_list(app: Any) -> list[dict[str, Any]]:
         try:
             root = roots_col.Item(i)
             entry: dict[str, Any] = {"path": str(root.PathName)}
-            try:
-                entry["project_count"] = int(root.Projects.Count)
-            except Exception:  # noqa: BLE001
-                entry["project_count"] = 0
-            result.append(entry)
         except Exception as exc:
             raise map_com_error(exc, interface="IXaProjectRoot", method="PathName") from exc
+        try:
+            entry["project_count"] = int(root.Projects.Count)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaProjects", method="Count") from exc
+        result.append(entry)
     return result
 
 
@@ -137,9 +156,10 @@ def project_root_remove(app: Any, path: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Project root '{path}' not found.",
             error_code="BRIDGE_ROOT_NOT_FOUND",
-            recovery_hint="Use project_root_list to enumerate registered roots.",
+            recovery_hint="Use controldesk_project_root_manage with action='list' to enumerate registered roots.",
         ) from exc
     try:
+        prepare_dispatch_method(root, "Remove")
         root.Remove()
         return {"removed": True, "path": path}
     except Exception as exc:
@@ -154,11 +174,12 @@ def project_create(app: Any, name: str) -> dict[str, Any]:
     _require_active_root(app)
     try:
         project = app.ActiveProjectRoot.Projects.Add(name)
-        path = ""
+        # The project already exists here, so a failed path read must not hide the creation.
+        path: str | None = None
         try:
             path = str(project.DirectoryName)
         except Exception:  # noqa: BLE001
-            pass
+            _log.warning("Project created, but IXaProject.DirectoryName could not be read.")
         return {"name": name, "path": path, "created": True}
     except BridgePreconditionError:
         raise
@@ -178,20 +199,22 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Project '{name}' not found in the active root.",
             error_code="BRIDGE_PROJECT_NOT_FOUND",
-            recovery_hint="Use project_root_list or project_exists to verify the project name.",
+            recovery_hint="Use controldesk_project_root_manage with action='list' or controldesk_project_manage "
+            "with action='exists' to verify the "
+            "project name.",
         ) from exc
     try:
-        project.Open()
-        exp_count = 0
-        try:
-            exp_count = int(app.ActiveProject.Experiments.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "open": True, "experiment_count": exp_count}
+        prepare_dispatch_method(project, "Open")
+        active_project = project.Open(False)
     except BridgePreconditionError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaProject", method="Open") from exc
+    try:
+        exp_count = int(active_project.Experiments.Count)
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiments", method="Count") from exc
+    return {"name": name, "open": True, "experiment_count": exp_count}
 
 
 # ── project_save ──────────────────────────────────────────────────────────────
@@ -199,14 +222,15 @@ def project_open(app: Any, name: str) -> dict[str, Any]:
 
 def project_save(app: Any) -> dict[str, Any]:
     """Save all changes in the active project."""
-    _require_active_project(app)
+    project = _require_active_project(app)
     try:
-        app.ActiveProject.Save()
+        prepare_dispatch_method(project, "Save")
+        project.Save()
         return {"saved": True}
     except BridgePreconditionError:
         raise
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaProject", method="Save") from exc
+        raise map_com_error(exc, interface="IXaActiveProject", method="Save") from exc
 
 
 # ── project_close ─────────────────────────────────────────────────────────────
@@ -236,7 +260,7 @@ def project_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, Any
         raise BridgePreconditionError(
             f"Project '{name}' not found in the active root.",
             error_code="BRIDGE_PROJECT_NOT_FOUND",
-            recovery_hint="Use project_exists to verify the project name.",
+            recovery_hint="Use controldesk_project_manage with action='exists' to verify the project name.",
         ) from exc
     try:
         project.Remove(delete_from_disk)
@@ -267,18 +291,23 @@ def project_backup(app: Any, backup_path: str) -> dict[str, Any]:
 
 def project_open_from_backup(app: Any, backup_path: str, project_name: str, overwrite: bool) -> dict[str, Any]:
     """Restore a project from a backup archive and open it."""
+    if overwrite:
+        raise BridgePreconditionError(
+            "Overwriting a project during backup restore is not supported by the documented COM API.",
+            error_code="PROJECT_OVERWRITE_UNSUPPORTED",
+            recovery_hint="Set overwrite=False and choose a new project name.",
+        )
+    root = _require_active_root(app)
     try:
-        project = app.Projects.OpenFromBackup(backup_path, project_name, overwrite)
-        name = project_name
-        try:
-            name = str(project.Name)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "restored": True}
+        project = root.Projects.OpenFromBackup(backup_path, project_name, False)
     except BridgeOperationError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaProjects", method="OpenFromBackup") from exc
+    try:
+        return {"name": str(project.Name), "restored": True}
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaActiveProject", method="Name") from exc
 
 
 # ── project_exists ────────────────────────────────────────────────────────────
@@ -302,33 +331,12 @@ def project_exists(app: Any, name: str) -> dict[str, Any]:
 def project_get_info(app: Any) -> dict[str, Any]:
     """Return metadata about the active project."""
     project = _require_active_project(app)
-    try:
-        name = str(project.Name)
-        path = ""
-        try:
-            path = str(project.DirectoryName)
-        except Exception:  # noqa: BLE001
-            pass
-        is_modified = False
-        try:
-            is_modified = bool(project.IsModified)
-        except Exception:  # noqa: BLE001
-            pass
-        exp_count = 0
-        try:
-            exp_count = int(project.Experiments.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {
-            "name": name,
-            "path": path,
-            "is_modified": is_modified,
-            "experiment_count": exp_count,
-        }
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaProject", method="Name") from exc
+    return {
+        "name": _read_com_value(lambda: str(project.Name), "IXaProject", "Name"),
+        "path": _read_com_value(lambda: str(project.DirectoryName), "IXaProject", "DirectoryName"),
+        "is_modified": _read_com_value(lambda: bool(project.IsModified), "IXaProject", "IsModified"),
+        "experiment_count": _read_com_value(lambda: int(project.Experiments.Count), "IXaExperiments", "Count"),
+    }
 
 
 # ── experiment_create ─────────────────────────────────────────────────────────
@@ -336,10 +344,16 @@ def project_get_info(app: Any) -> dict[str, Any]:
 
 def experiment_create(app: Any, name: str, activate: bool) -> dict[str, Any]:
     """Create a new experiment in the active project."""
+    if not activate:
+        raise BridgePreconditionError(
+            "ControlDesk always activates a newly created experiment.",
+            error_code="EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED",
+            recovery_hint="Set activate=True. The previous experiment will not be automatically saved.",
+        )
     _require_active_project(app)
     try:
-        app.ActiveProject.Experiments.Add(name, activate)
-        return {"name": name, "created": True, "is_active": activate}
+        app.ActiveProject.Experiments.Add(name, False)
+        return {"name": name, "created": True, "is_active": True}
     except BridgePreconditionError:
         raise
     except Exception as exc:
@@ -358,10 +372,12 @@ def experiment_activate(app: Any, name: str) -> dict[str, Any]:
         raise BridgePreconditionError(
             f"Experiment '{name}' not found in the active project.",
             error_code="BRIDGE_EXPERIMENT_NOT_FOUND",
-            recovery_hint="Use experiment_list to enumerate available experiments.",
+            recovery_hint="Use controldesk_project_experiment_manage with action='list' to enumerate available "
+            "experiments.",
         ) from exc
     try:
-        exp.Activate()
+        prepare_dispatch_method(exp, "Activate")
+        exp.Activate(False)
         return {"activated": True, "name": name}
     except BridgePreconditionError:
         raise
@@ -411,15 +427,24 @@ def experiment_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, 
     _require_active_project(app)
     try:
         exp = app.ActiveProject.Experiments.Item(name)
-        try:
-            is_active = bool(exp.Active)
-        except Exception:  # noqa: BLE001
-            is_active = False
-        if is_active:
-            raise BridgePreconditionError(
-                f"Cannot remove experiment '{name}' because it is currently active. "
-                "Activate a different experiment first, then retry."
-            )
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiments", method="Item") from exc
+    try:
+        active = exp.Active
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaExperiment", method="Active") from exc
+    if not isinstance(active, (bool, int)) or active not in (0, 1, -1):
+        raise BridgePreconditionError(
+            f"Cannot remove experiment '{name}' because its active state is unknown.",
+            error_code="EXPERIMENT_STATE_UNKNOWN",
+            recovery_hint="Resolve the experiment active-state query before retrying removal.",
+        )
+    if active:
+        raise BridgePreconditionError(
+            f"Cannot remove experiment '{name}' because it is currently active. "
+            "Activate a different experiment first, then retry."
+        )
+    try:
         exp.Remove(delete_from_disk)
         return {"removed": True}
     except BridgePreconditionError:
@@ -434,18 +459,10 @@ def experiment_remove(app: Any, name: str, delete_from_disk: bool) -> dict[str, 
 def experiment_get_info(app: Any) -> dict[str, Any]:
     """Return metadata about the active experiment."""
     exp = _require_active_experiment(app)
-    try:
-        name = str(exp.Name)
-        platform_count = 0
-        try:
-            platform_count = int(exp.Platforms.Count)
-        except Exception:  # noqa: BLE001
-            pass
-        return {"name": name, "platform_count": platform_count}
-    except BridgePreconditionError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaExperiment", method="Name") from exc
+    return {
+        "name": _read_com_value(lambda: str(exp.Name), "IXaExperiment", "Name"),
+        "platform_count": _read_com_value(lambda: int(exp.Platforms.Count), "IXaPlatforms", "Count"),
+    }
 
 
 # ── experiment_export ─────────────────────────────────────────────────────────
@@ -475,11 +492,12 @@ def experiment_import(app: Any, import_path: str, new_experiment_name: str) -> d
     _require_active_project(app)
     try:
         exp = app.ActiveProject.Experiments.Import(import_path, new_experiment_name, False)
-        name = ""
+        # The import already happened here, so a failed name read must not hide it.
+        name: str | None = None
         try:
             name = str(exp.Name)
         except Exception:  # noqa: BLE001
-            pass
+            _log.warning("Experiment imported, but IXaExperiment.Name could not be read.")
         return {"name": name, "imported": True}
     except BridgePreconditionError:
         raise
@@ -525,30 +543,12 @@ def project_configure_settings(
     auto_save: bool | None,
     open_last_experiment_on_startup: bool | None,
 ) -> dict[str, Any]:
-    """Apply general settings to the active project."""
-    project = _require_active_project(app)
-    try:
-        if auto_save is not None:
-            try:
-                project.GeneralSettings.AutoSave = auto_save
-            except Exception as exc:
-                raise map_com_error(exc, interface="IXaProjectGeneralSettings", method="AutoSave") from exc
-        if open_last_experiment_on_startup is not None:
-            try:
-                project.GeneralSettings.OpenLastExperimentOnStartup = open_last_experiment_on_startup
-            except Exception as exc:
-                raise map_com_error(
-                    exc,
-                    interface="IXaProjectGeneralSettings",
-                    method="OpenLastExperimentOnStartup",
-                ) from exc
-        return {"configured": True}
-    except BridgePreconditionError:
-        raise
-    except BridgeOperationError:
-        raise
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaProjectGeneralSettings", method="Configure") from exc
+    """Reject settings without a verified project automation contract."""
+    raise BridgePreconditionError(
+        "Project general settings are not exposed by the verified COM interface.",
+        error_code="PROJECT_SETTINGS_UNSUPPORTED",
+        recovery_hint="Configure these settings manually in ControlDesk.",
+    )
 
 
 # ── project_list ──────────────────────────────────────────────────────────────
@@ -582,8 +582,8 @@ def project_list(app: Any) -> list[dict[str, Any]]:
         try:
             projects_col = root.Projects
             project_count = int(projects_col.Count)
-        except Exception:  # noqa: BLE001
-            continue
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaProjects", method="Count") from exc
         for j in range(0, project_count):
             try:
                 project = projects_col.Item(j)
@@ -591,11 +591,8 @@ def project_list(app: Any) -> list[dict[str, Any]]:
                     "root_path": root_path,
                     "name": str(project.Name),
                 }
-                try:
-                    entry["full_path"] = str(project.FullPath)
-                except Exception:  # noqa: BLE001
-                    entry["full_path"] = ""
-                result.append(entry)
             except Exception as exc:
                 raise map_com_error(exc, interface="IXaProject", method="Name") from exc
+            entry["full_path"] = _read_com_value(lambda: str(project.FullPath), "IXaProject", "FullPath")
+            result.append(entry)
     return result

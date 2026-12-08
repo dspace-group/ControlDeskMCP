@@ -17,7 +17,7 @@ def _make_settings(**overrides):
     cfg.controldesk_version = overrides.get("controldesk_version", "")
     cfg.com_timeout_ms = overrides.get("com_timeout_ms", 8000)
     cfg.com_launch_timeout_ms = overrides.get("com_launch_timeout_ms", 30_000)
-    cfg.com_reconnect_attempts = overrides.get("com_reconnect_attempts", 3)
+    cfg.com_state_change_timeout_ms = overrides.get("com_state_change_timeout_ms", 60_000)
     return cfg
 
 
@@ -43,7 +43,7 @@ class TestGetServerInfo:
         assert result["transport"] == "streamable-http"
         assert result["port"] == 9000
         assert result["com_timeout_ms"] == 8000
-        assert result["com_reconnect_attempts"] == 3
+        assert result["com_state_change_timeout_ms"] == 60_000
 
     def test_empty_version_shows_auto_detect(self) -> None:
         cfg = _make_settings(controldesk_version="")
@@ -63,6 +63,23 @@ class TestGetServerInfo:
 
         assert result["controldesk_version_target"] == "2026-A"
 
+    def test_reports_the_live_tool_surface(self) -> None:
+        """Toolsets come from the server, so a toolset enabled during the session shows."""
+        from controldesk_mcp.resources.server_resources import get_server_info
+        from controldesk_mcp.server.app import mcp
+
+        with (
+            patch("controldesk_mcp.resources.server_resources.get_settings", return_value=_make_settings()),
+            patch.object(mcp, "toolsets", frozenset({"diagnostics", "core"})),
+            patch.object(mcp, "read_only", True),
+            patch.object(mcp, "output_schemas", False),
+        ):
+            result = json.loads(get_server_info())
+
+        assert result["toolsets"] == ["core", "diagnostics"]
+        assert result["read_only"] is True
+        assert result["output_schemas"] is False
+
 
 # ── get_tool_catalog ──────────────────────────────────────────────────────────
 
@@ -73,11 +90,8 @@ class TestGetToolCatalog:
             _make_tool("variable_read_scalar", "Read a scalar variable"),
             _make_tool("start_controldesk", "Start or attach to ControlDesk"),
         ]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())
@@ -88,11 +102,8 @@ class TestGetToolCatalog:
 
     def test_count_matches_tool_list_length(self) -> None:
         fake_tools = [_make_tool(f"tool_{i}", f"Description {i}") for i in range(5)]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())
@@ -102,11 +113,8 @@ class TestGetToolCatalog:
 
     def test_empty_description_handled(self) -> None:
         fake_tools = [_make_tool("no_desc_tool", "")]
-        mock_mgr = MagicMock()
-        mock_mgr.list_tools.return_value = fake_tools
-
         with patch("controldesk_mcp.resources.server_resources.mcp") as mock_mcp:
-            mock_mcp._tool_manager = mock_mgr
+            mock_mcp.listed_tools.return_value = fake_tools
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_tool_catalog())

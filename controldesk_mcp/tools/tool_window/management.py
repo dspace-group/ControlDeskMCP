@@ -7,12 +7,10 @@ Tools implemented (domain: tool window management):
     tool_window_show   — Show (and activate) a named tool window
     tool_window_manage — Combined panel operations: close, get_state, set_dock_state
 
-  ADD_ON lazy (access via tool_window_discover):
+  Additional operations:
     GROUP: WINDOW_QUERY
       tool_window_query — Diagnostic queries: check_exists, get_geometry
 
-  META / Discovery:
-    tool_window_discover — Returns a catalogue of all lazy add-on tools and their actions
 
 COM entry point: app.MainWindow.Windows (IXaWindows collection)
 Prerequisite: controldesk_app_start_or_attach must have been called; main window must be visible
@@ -23,17 +21,12 @@ All orchestration is delegated to controldesk_mcp.services.tool_window_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tool_window import (
-    ToolActionEntry,
     ToolWindowCheckExistsInput,
     ToolWindowCheckExistsResult,
     ToolWindowCloseInput,
     ToolWindowCloseResult,
-    ToolWindowDiscoverResult,
     ToolWindowGetGeometryInput,
     ToolWindowGetGeometryResult,
     ToolWindowGetStateInput,
@@ -66,15 +59,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_tool_window_list",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Enumerates all tool windows (panels) available in the current ControlDesk instance. "
-        "Returns the exact caption (name), current dock state, and visibility "
-        "status for each window. "
-        "Use this as the first step to discover which panels are available and what names to "
-        "pass to other tool_window_* tools. "
-        "Available panels depend on ControlDesk license and installed features. "
-        "Window names returned are the exact strings to pass to tool_window_show, "
-        "tool_window_manage, and tool_window_query. "
-        "Prerequisite: controldesk_app_start_or_attach must have been called."
+        "Lists the tool windows (panels) of ControlDesk with caption, dock state and visibility. The "
+        "captions are the exact values for controldesk_tool_window_show, controldesk_tool_window_manage "
+        "and controldesk_tool_window_query. Which panels exist depends on the licence and installed "
+        "features. Before calling: ControlDesk is attached (controldesk_app_start_or_attach)."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -93,15 +81,11 @@ async def tool_window_list(params: ToolWindowListInput) -> ToolWindowListResult 
     name="controldesk_tool_window_show",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Shows and activates a specific named tool window (panel). "
-        "If previously closed, it reopens in its last docked position. "
-        "If already visible, brings it to foreground. "
-        "Window name must exactly match the Caption from tool_window_list(). "
-        "Common panels: 'Project', 'Variables', 'Measurement Data Pool', "
-        "'Measurement Configuration', 'Platforms/Devices', 'Interpreter', "
-        "'Messages', 'Properties', 'Mappings', 'BusNavigator', 'LayoutEditor'. "
-        "Prerequisite: ControlDesk running; main window visible (app_set_window_visible(True)). "
-        "Use tool_window_query(action='check_exists') first if panel availability is uncertain."
+        "Shows a panel and brings it to the front; a closed panel reopens where it was docked. "
+        "window_name must match a caption from controldesk_tool_window_list exactly, for example "
+        "'Variables', 'Messages', 'Platforms/Devices' or 'Measurement Data Pool'. Before calling: the "
+        "main window is visible (controldesk_app_window_manage with action='set_visible'). If unsure the "
+        "panel exists, use controldesk_tool_window_query with action='check_exists'."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -117,14 +101,11 @@ async def tool_window_show(params: ToolWindowShowInput) -> ToolWindowShowResult 
     name="controldesk_tool_window_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages tool window state and docking (mutating operations only). "
-        "Set 'action' to specify what to do: "
-        "'close' — close (hide) a panel; the underlying domain is not affected; "
-        "save_layout=True (default) preserves dock position for next show (requires window_name); "
-        "'set_dock_state' — change the docking mode of a panel "
-        "(requires window_name and dock_state; "
-        "dock_state values: Docked, DockedAsDocument, AutoHidden, Floating, Closed). "
-        "Use tool_window_discover for get_state, check_exists, and get_geometry operations."
+        "Closes a panel or changes how it is docked. To show a panel, use controldesk_tool_window_show; "
+        "to read its state, controldesk_tool_window_query. Actions: 'close' — hide the panel; the feature"
+        " behind it is not affected, and save_layout=true (default) keeps its position for the next show "
+        "(requires window_name); 'set_dock_state' — Docked, DockedAsDocument, AutoHidden, Floating or "
+        "Closed (requires window_name, dock_state)."
     ),
     annotations=AnnotationInfo(read_only=False),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -138,9 +119,10 @@ async def tool_window_manage(
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="window_name is required for all tool_window_manage actions.",
+            message="window_name is required for all controldesk_tool_window_manage actions.",
             recovery_hint=(
-                "Set window_name to the exact caption of the panel (use tool_window_list to discover names)."
+                "Set window_name to the exact caption of the panel (use controldesk_tool_window_list to "
+                "discover names)."
             ),
         )
 
@@ -169,7 +151,7 @@ async def tool_window_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via tool_window_discover
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: WINDOW_QUERY ───────────────────────────────────────────────────────
@@ -181,15 +163,11 @@ async def tool_window_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Read-only queries for tool windows (readOnlyHint=true). "
-        "Set 'action' to specify what to do: "
-        "'get_state' — query current dock state and visibility of a panel (requires window_name); "
-        "'check_exists' — check whether a named panel exists in this ControlDesk instance "
-        "(returns true/false; does NOT raise if absent; case-sensitive; requires window_name); "
-        "'get_geometry' — return position and size of a panel in pixels "
-        "(Left, Top, Width, Height from screen top-left; requires window_name; "
-        "coordinates are only meaningful for Floating windows). "
-        "Use tool_window_list first to discover available window names."
+        "Reads one panel's dock state, visibility or geometry, or whether it exists; changes nothing. "
+        "Actions (all require window_name, case-sensitive): 'get_state' — dock state and visibility; "
+        "'check_exists' — true or false, never an error; 'get_geometry' — Left, Top, Width and Height in "
+        "pixels from the screen's top left, meaningful only for Floating panels. Find captions with "
+        "controldesk_tool_window_list."
     ),
     annotations=AnnotationInfo(read_only=True),
     meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
@@ -201,9 +179,10 @@ async def tool_window_query(
         return ErrorEnvelope(
             error_code="MISSING_PARAM",
             category="INPUT_VALIDATION",
-            message="window_name is required for all tool_window_query actions.",
+            message="window_name is required for all controldesk_tool_window_query actions.",
             recovery_hint=(
-                "Set window_name to the exact caption of the panel (use tool_window_list to discover names)."
+                "Set window_name to the exact caption of the panel (use controldesk_tool_window_list to "
+                "discover names)."
             ),
         )
 
@@ -215,46 +194,3 @@ async def tool_window_query(
 
     # get_geometry
     return await tool_window_service.get_window_geometry(ToolWindowGetGeometryInput(window_name=params.window_name))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — tool_window_discover ─────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_tool_window_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available tool window operations "
-        "that are not loaded by default. Call this tool first when you need to "
-        "check whether a panel exists or inspect its geometry. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True),
-    meta=MetaInfo(ToolDomain.TOOL_WINDOW, ToolGroup.WINDOW_MANAGEMENT),
-)
-async def tool_window_discover(ctx: Context) -> ToolWindowDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.TOOL_WINDOW, ctx)
-    return ToolWindowDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_tool_window_query",
-                purpose=(
-                    "Read-only queries: get current dock state and visibility, "
-                    "check whether a panel exists, or get its screen position and dimensions."
-                ),
-                actions=["get_state", "check_exists", "get_geometry"],
-                required_params_per_action={
-                    "get_state": ["window_name"],
-                    "check_exists": ["window_name"],
-                    "get_geometry": ["window_name"],
-                },
-            ),
-        ]
-    )

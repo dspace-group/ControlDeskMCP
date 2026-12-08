@@ -1,29 +1,338 @@
-import asyncio
-import functools
-import time
+import difflib
+import inspect
+import json
+import types
+import typing
 from enum import Enum
+from functools import wraps
+from typing import Any, Callable, Iterable
 
-from mcp import Tool  # noqa: F401
+import anyio
+import anyio.lowlevel
 from mcp.server import MCPServer as _MCPServer
-from mcp.server.lowlevel.server import NotificationOptions
+from mcp.server.mcpserver.context import Context
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.server.mcpserver.tools.base import Tool
+from mcp.server.mcpserver.utilities.func_metadata import FuncMetadata
+from mcp.server.request_state import RequestStateBoundary
+from mcp.server.subscriptions import ListenHandler
+from mcp.shared.exceptions import MCPError
+from mcp.shared.subscriptions import ToolsListChanged
+from mcp_types import (
+    INVALID_PARAMS,
+    CallToolResult,
+    InputRequiredResult,
+    SubscriptionsListenRequestParams,
+    SubscriptionsListenResult,
+)
+from pydantic import BaseModel, ValidationError, create_model
+from pydantic_core import to_json
 
-from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, ToolDomain
-from controldesk_mcp.utils.logger import get_logger
+from controldesk_mcp.config.toolsets import ALL_TOOLSETS, TOOLSET_LICENCES, prompt_toolset, toolset_of
+from controldesk_mcp.config.toolsets import SETTING_NAME as TOOLSETS_SETTING
+from controldesk_mcp.models.base import ToolInputValidationError
+from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo
+from controldesk_mcp.server.observability import record_tool_error
 
-_log = get_logger(__name__)
+_PARAMS = "params"
+_PARAMS_HINT = (
+    'This tool takes its arguments inside a "params" object (a JSON object, not a string), for example '
+    '{"params": {"action": "get_state"}}. Correct the named parameters using the tool\'s input schema.'
+)
+_PARAMS_SHAPE_ERRORS = frozenset({"missing", "model_type", "model_attributes_type", "dict_type"})
 
-# Domains whose tools must not be auto-evicted while their COM state may be active.
-# A bus logger or measurement session continues running in the background and the LLM
-# must be able to call stop/cleanup tools even after a long pause.
-_STATEFUL_DOMAINS: frozenset[ToolDomain] = frozenset(
+_CORRECT_PARAMETERS_HINT = "Correct the named parameters using the tool's input schema before retrying."
+
+_SAFE_VALIDATION_MESSAGES = frozenset(
     {
-        ToolDomain.BUS_LOGGING,
-        ToolDomain.BUS_MONITOR,
-        ToolDomain.BUS_REPLAY,
-        ToolDomain.MEASUREMENT,
-        ToolDomain.RECORDER,
+        "missing",
+        "extra_forbidden",
+        "model_type",
+        "model_attributes_type",
+        "none_required",
+        "bool_type",
+        "bool_parsing",
+        "int_type",
+        "int_parsing",
+        "int_from_float",
+        "int_parsing_size",
+        "float_type",
+        "float_parsing",
+        "finite_number",
+        "string_type",
+        "string_sub_type",
+        "string_unicode",
+        "string_too_short",
+        "string_too_long",
+        "string_pattern_mismatch",
+        "list_type",
+        "tuple_type",
+        "set_type",
+        "dict_type",
+        "enum",
+        "literal_error",
+        "greater_than",
+        "greater_than_equal",
+        "less_than",
+        "less_than_equal",
+        "multiple_of",
+        "too_short",
+        "too_long",
     }
 )
+
+
+def _schema_variants(schemas: list[dict[str, Any]], definitions: dict[str, Any]) -> list[dict[str, Any]]:
+    variants = []
+    seen: set[int] = set()
+    pending = list(schemas)
+    while pending:
+        schema = pending.pop()
+        if id(schema) in seen:
+            continue
+        seen.add(id(schema))
+        variants.append(schema)
+        reference = schema.get("$ref")
+        if isinstance(reference, str) and reference.startswith("#/$defs/"):
+            target = definitions.get(reference.removeprefix("#/$defs/"))
+            if isinstance(target, dict):
+                pending.append(target)
+        for keyword in ("anyOf", "oneOf", "allOf"):
+            branches = schema.get(keyword, [])
+            if isinstance(branches, list):
+                pending.extend(branch for branch in branches if isinstance(branch, dict))
+    return variants
+
+
+def _validation_location(location: tuple[str | int, ...], error_type: str, schema: dict[str, Any]) -> str:
+    definitions = schema.get("$defs", {})
+    candidates = [schema]
+    parts = []
+    for index, part in enumerate(location):
+        fields = []
+        entries = []
+        for candidate in _schema_variants(candidates, definitions):
+            properties = candidate.get("properties", {})
+            if isinstance(part, str) and isinstance(properties, dict) and part in properties:
+                field = properties[part]
+                if isinstance(field, dict):
+                    fields.append(field)
+            additional = candidate.get("additionalProperties")
+            if isinstance(part, str) and candidate.get("type") == "object" and isinstance(additional, dict):
+                entries.append(additional)
+            items = candidate.get("items")
+            if isinstance(part, int) and isinstance(items, dict):
+                entries.append(items)
+        if entries:
+            parts.append(str(part) if isinstance(part, int) else "<entry>")
+            candidates = entries
+        elif fields:
+            parts.append(str(part))
+            candidates = fields
+        elif error_type == "extra_forbidden" and index == len(location) - 1:
+            parts.append(str(part))
+        else:
+            parts.append("<value>")
+    return ".".join(parts) or "<arguments>"
+
+
+def _validation_error_envelope(error: ValidationError, schema: dict[str, Any]) -> ErrorEnvelope:
+    details = []
+    params_only = set(schema.get("properties") or {}) == {_PARAMS}
+    params_misplaced = False
+    for item in error.errors(include_input=False, include_url=False):
+        loc = tuple(item["loc"])
+        if params_only and (
+            (item["type"] in _PARAMS_SHAPE_ERRORS and loc == (_PARAMS,))
+            or (item["type"] == "extra_forbidden" and len(loc) == 1)
+        ):
+            # Arguments were sent flat or as a string instead of inside a "params" object.
+            params_misplaced = True
+        location = _validation_location(item["loc"], item["type"], schema)
+        cause = item.get("ctx", {}).get("error")
+        if item["type"] in _SAFE_VALIDATION_MESSAGES:
+            reason = item["msg"]
+        elif isinstance(cause, ToolInputValidationError):
+            reason = str(cause)
+        else:
+            reason = "Invalid value; consult the tool input schema."
+        details.append(f"{location}: {reason}")
+    return ErrorEnvelope(
+        error_code="INVALID_ARGUMENT",
+        category="INPUT_VALIDATION",
+        message="Tool input validation failed.",
+        detail="; ".join(details),
+        retryable=False,
+        recovery_hint=_PARAMS_HINT if params_misplaced else _CORRECT_PARAMETERS_HINT,
+    )
+
+
+def _normalize_arguments(arguments: dict[str, Any], schema: dict[str, Any], *, read_only: bool) -> dict[str, Any]:
+    """Accept the two argument shapes models commonly send instead of the published one.
+
+    Only for read-only tools: a tool that changes ControlDesk state runs only
+    when called in the published shape. For those, the validation error
+    explains the ``params`` object instead.
+
+    For read-only tools whose only argument is ``params``:
+
+    - flat arguments (``{"action": "get_state"}``) are wrapped as ``{"params": {...}}``;
+    - ``params`` sent as a JSON string is decoded when it holds a JSON object.
+
+    Anything else is returned unchanged, so strict validation still reports it.
+    Arguments that already contain ``params`` are never re-wrapped, so a field
+    placed beside ``params`` (e.g. a misplaced ``dry_run``) is still rejected.
+    """
+    properties = schema.get("properties")
+    if not read_only or not isinstance(properties, dict) or set(properties) != {_PARAMS}:
+        return arguments
+    if _PARAMS not in arguments:
+        return {_PARAMS: dict(arguments)} if arguments else arguments
+    value = arguments[_PARAMS]
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except ValueError:
+            return arguments
+        if isinstance(decoded, dict):
+            return {**arguments, _PARAMS: decoded}
+    return arguments
+
+
+class _DomainEnvelopeError(ToolError):
+    """Distinguish a domain envelope from other SDK tool failures."""
+
+
+_UNKNOWN_OUTCOME_HINT = (
+    "This tool may have changed ControlDesk state before the failure, so do not retry automatically; "
+    "inspect the relevant state first."
+)
+
+
+def _is_read_only(annotations: Any) -> bool:
+    if isinstance(annotations, dict):
+        return bool(annotations.get("readOnlyHint"))
+    return bool(getattr(annotations, "read_only_hint", None))
+
+
+def _may_change_state(annotations: Any) -> bool:
+    if isinstance(annotations, dict):
+        return not annotations.get("readOnlyHint") and not annotations.get("idempotentHint")
+    return not getattr(annotations, "read_only_hint", None) and not getattr(annotations, "idempotent_hint", None)
+
+
+def _raise_error_envelope(result: Any, may_change_state: bool) -> Any:
+    if isinstance(result, ErrorEnvelope):
+        if may_change_state and result.retryable:
+            # The failure may have followed a state change, so retrying is not known to be safe.
+            hint = f"{_UNKNOWN_OUTCOME_HINT} {result.recovery_hint}".strip()
+            result = result.model_copy(update={"retryable": False, "recovery_hint": hint})
+        message = json.dumps(result.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
+        record_tool_error(result.error_code)
+        raise _DomainEnvelopeError(message)
+    return result
+
+
+def _wrap_error_envelope(fn: Callable[..., Any], may_change_state: bool) -> Callable[..., Any]:
+    if inspect.iscoroutinefunction(fn):
+
+        @wraps(fn)
+        async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
+            return _raise_error_envelope(await fn(*args, **kwargs), may_change_state)
+
+        return async_wrapper
+
+    @wraps(fn)
+    def sync_wrapper(*args: Any, **kwargs: Any) -> Any:
+        return _raise_error_envelope(fn(*args, **kwargs), may_change_state)
+
+    return sync_wrapper
+
+
+READ_ONLY_SETTING = "CONTROLDESK_READ_ONLY"
+TOOLSET_ENABLE_TOOL = "controldesk_toolset_enable"
+TOOL_NAME_PREFIX = "controldesk_"
+_UNKNOWN_TOOL_MESSAGE = "Unknown tool. Refresh the tool list and select a valid name."
+_REMOVED_DISCOVER_MESSAGE = (
+    "Unknown tool. The per-domain '_discover' tools were removed; every tool is listed by tools/list "
+    "with its full description and input schema."
+)
+
+
+def _suggest_tool_name(name: str, known: list[str], mutating: frozenset[str] = frozenset()) -> str | None:
+    """Return the registered tool name *name* most likely meant, or None.
+
+    Catches the two common mistakes: the name without its prefix
+    (``measurement_query``) and small misspellings. A misspelling is only
+    matched against read-only tools, so a typo never steers a client to a
+    different tool that changes ControlDesk state.
+    """
+    if TOOL_NAME_PREFIX + name in known:
+        return TOOL_NAME_PREFIX + name
+    candidates = [tool for tool in known if tool not in mutating]
+    matches = difflib.get_close_matches(name, candidates, n=1, cutoff=0.8)
+    if matches:
+        return matches[0]
+    matches = difflib.get_close_matches(TOOL_NAME_PREFIX + name, candidates, n=1, cutoff=0.8)
+    return matches[0] if matches else None
+
+
+def _unknown_tool_message(name: str, known: list[str], mutating: frozenset[str] = frozenset()) -> str:
+    # Never echo the requested name: it is client input and may end up in logs.
+    if name.endswith("_discover"):
+        return _REMOVED_DISCOVER_MESSAGE
+    suggestion = _suggest_tool_name(name, known, mutating)
+    if suggestion is None:
+        return _UNKNOWN_TOOL_MESSAGE
+    return f"Unknown tool. Did you mean '{suggestion}'? Tool names start with '{TOOL_NAME_PREFIX}'."
+
+
+_SCHEMA_MAPS = frozenset({"properties", "$defs", "definitions", "patternProperties"})
+
+
+def _strip_schema_titles(node: Any, *, is_map: bool = False) -> Any:
+    """Remove the ``title`` keywords pydantic generates from field and model names.
+
+    They repeat the property name ("Error Code" for ``error_code``) and cost
+    about 50 KB across tools/list. Keys inside ``properties``/``$defs`` maps are
+    names, not keywords, so a property called ``title`` is kept.
+    """
+    if isinstance(node, dict):
+        if not is_map and isinstance(node.get("title"), str):
+            del node["title"]
+        for key, value in node.items():
+            _strip_schema_titles(value, is_map=not is_map and key in _SCHEMA_MAPS)
+    elif isinstance(node, list):
+        for value in node:
+            _strip_schema_titles(value)
+    return node
+
+
+def _drop_error_envelope_from_output(tool: Tool) -> None:
+    """Publish only the success types in the tool's output schema.
+
+    A returned ErrorEnvelope never becomes structured content: the server turns
+    it into an ``isError`` result with the envelope as text. Listing it in
+    ``outputSchema`` was therefore wrong, and it repeated the same ~2 KB error
+    schema in every tool. The ``{"result": ...}`` wrapper the SDK uses is kept,
+    so successful structured content keeps its shape.
+    """
+    metadata = tool.fn_metadata
+    if metadata.output_model is None or not metadata.wrap_output:
+        return
+    annotation = metadata.output_model.model_fields["result"].annotation
+    if typing.get_origin(annotation) not in (typing.Union, types.UnionType):
+        return
+    members = typing.get_args(annotation)
+    success = tuple(member for member in members if member is not ErrorEnvelope)
+    if len(success) == len(members) or not success:
+        return
+    result_type = success[0] if len(success) == 1 else typing.Union[success]  # noqa: UP007
+    output_model = create_model(metadata.output_model.__name__, result=(result_type, ...))
+    rebuilt = FuncMetadata(arg_model=metadata.arg_model, output_model=output_model, wrap_output=True)
+    metadata.output_model = rebuilt.output_model
+    metadata.output_schema = rebuilt.output_schema
 
 
 class MCPToolCategory(Enum):
@@ -33,305 +342,315 @@ class MCPToolCategory(Enum):
     NONE = "none"
 
 
+def _prompt_error_message(exc: BaseException) -> str:
+    """Name the invalid prompt arguments; the SDK's message says only that rendering failed."""
+    cause: BaseException | None = exc
+    while cause is not None and not isinstance(cause, ValidationError):
+        cause = cause.__cause__
+    if cause is None:
+        return str(exc)
+    problems = "; ".join(f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}" for error in cause.errors())
+    return f"{exc} — invalid argument {problems}"
+
+
 class MCPServer(_MCPServer):
-    tool_domain_dict: dict[str, list[str]] = {}
+    """MCPServer with strict argument validation, error envelopes and opt-in output schemas.
 
-    def __init__(self, *args, **kwargs):
+    Args:
+        output_schemas: Publish each tool's ``outputSchema`` and return
+            ``structuredContent``. Off by default: every tool already returns
+            its result as JSON text, which is what a model reads, and the
+            schemas add about 120 KB to ``tools/list``. Can be changed later
+            through the ``output_schemas`` attribute.
+        toolsets: Toolsets to list and run (see ``config.toolsets``). Every
+            toolset by default; the application passes ``CONTROLDESK_TOOLSETS``.
+            Other tools are hidden from ``tools/list`` and refused with
+            ``TOOLSET_DISABLED``; prompts for other toolsets are hidden from
+            ``prompts/list`` and refused by ``prompts/get``.
+        read_only: List and run only tools annotated read-only; others are
+            refused with ``READ_ONLY_MODE``. The application passes
+            ``CONTROLDESK_READ_ONLY``.
+
+    Toolsets can also be enabled during a session with
+    ``controldesk_toolset_enable``, but only for a client that will see the
+    result: one with an open ``subscriptions/listen`` stream for tool-list
+    changes (protocol 2026-07-28). Clients on earlier protocol versions never
+    say whether they re-read the tool list, so for them the tool is not
+    listed and toolsets come from ``CONTROLDESK_TOOLSETS`` only.
+    """
+
+    def __init__(
+        self,
+        *args: Any,
+        output_schemas: bool = False,
+        toolsets: Iterable[str] = ALL_TOOLSETS,
+        read_only: bool = False,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
-        self._domain_has_deferred_addon_tools: dict[ToolDomain, bool] = {}
-        self._deferred_search_tools: dict[str, list[tuple]] = {}
-        self._deferred_addon_tools: dict[ToolDomain, list[tuple]] = {}
-
-        # ── TTL / eviction tracking (Phase 1) ─────────────────────────────────
-        # Per-TOOL last-used timestamp; a domain stays alive as long as any of its
-        # tools was called within the TTL window.
-        self._tool_last_used: dict[str, float] = {}
-        # Which tools belong to each activated domain (for eviction bookkeeping).
-        self._domain_tool_names: dict[ToolDomain, list[str]] = {}
-        # Original (fn, kwargs) stored at activation time so the domain can be
-        # re-deferred after eviction and re-activated on the next discover call.
-        self._activated_tool_registry: dict[ToolDomain, list[tuple]] = {}
-        # Set of currently active (non-deferred) ADD_ON domains.
-        self._activated_addon_domains: set[ToolDomain] = set()
-
-        self._patch_list_changed_capability()
-
-    def _patch_list_changed_capability(self) -> None:
-        """Ensure the initialization response advertises tools.listChanged=true.
-
-        Clients (VS Code Copilot, etc.) check this flag before subscribing to
-        notifications/tools/list_changed. Without it they ignore the notification.
-        """
-        original = self._lowlevel_server.create_initialization_options
-
-        def _patched(notification_options=None, experimental_capabilities=None):
-            opts = NotificationOptions(
-                tools_changed=True,
-                resources_changed=(notification_options.resources_changed if notification_options else False),
-                prompts_changed=(notification_options.prompts_changed if notification_options else False),
+        self.output_schemas = output_schemas
+        self.toolsets = frozenset(toolsets)
+        self.read_only = read_only
+        self._tool_list_listeners = 0
+        if kwargs.get("subscriptions") is not False:
+            self._listen_handler = ListenHandler(self._subscriptions)
+            self._lowlevel_server.add_request_handler(
+                "subscriptions/listen", SubscriptionsListenRequestParams, self._listen
             )
-            return original(opts, experimental_capabilities or {})
 
-        self._lowlevel_server.create_initialization_options = _patched
+    async def _listen(self, ctx: Any, params: SubscriptionsListenRequestParams) -> SubscriptionsListenResult:
+        """Serve ``subscriptions/listen``, counting streams that receive tool-list changes."""
+        if not params.notifications.tools_list_changed:
+            return await self._listen_handler(ctx, params)
+        self._tool_list_listeners += 1
+        try:
+            if self._tool_list_listeners > 1:
+                return await self._listen_handler(ctx, params)
+            # The enable tool is listed from now on. The client may have read the tool
+            # list before subscribing, so tell it once its stream is registered.
+            result: SubscriptionsListenResult | None = None
+
+            async def serve() -> None:
+                nonlocal result
+                result = await self._listen_handler(ctx, params)
+
+            async with anyio.create_task_group() as task_group:
+                task_group.start_soon(serve)
+                await anyio.lowlevel.checkpoint()
+                await self._subscriptions.publish(ToolsListChanged())
+            assert result is not None
+            return result
+        finally:
+            self._tool_list_listeners -= 1
+
+    @property
+    def can_enable_toolsets(self) -> bool:
+        """True while a client receives tool-list changes, so toolsets enabled now will reach it."""
+        return self._tool_list_listeners > 0
+
+    def enable_toolsets(self, names: Iterable[str]) -> list[str]:
+        """Enable *names* for this server and return the names of tools that are now listed."""
+        before = {tool.name for tool in self.listed_tools()}
+        self.toolsets = self.toolsets | frozenset(names)
+        return sorted(tool.name for tool in self.listed_tools() if tool.name not in before)
+
+    def _refusal(self, name: str, meta: dict[str, Any] | None, annotations: Any) -> ErrorEnvelope | None:
+        """Return why a tool is not offered in this configuration, or None if it is."""
+        if name == TOOLSET_ENABLE_TOOL and not self.can_enable_toolsets:
+            return ErrorEnvelope(
+                error_code="TOOLSET_ENABLE_UNAVAILABLE",
+                category="PRECONDITION",
+                message="This client does not receive tool-list changes, so tools enabled now would not appear.",
+                retryable=False,
+                recovery_hint=(
+                    f"Tell the user to add the toolset to {TOOLSETS_SETTING} in the server's environment "
+                    "and restart the server."
+                ),
+            )
+        toolset = toolset_of(meta)
+        if toolset not in self.toolsets:
+            licence = TOOLSET_LICENCES[toolset]
+            if self.can_enable_toolsets:
+                hint = (
+                    f"If the user has a {licence} licence, call {TOOLSET_ENABLE_TOOL} with "
+                    f'{{"params": {{"toolsets": ["{toolset}"]}}}}, then retry. Otherwise tell the user this '
+                    f"needs the '{toolset}' toolset and a {licence} licence."
+                )
+            else:
+                hint = (
+                    f"Tell the user this needs the '{toolset}' toolset: add it to {TOOLSETS_SETTING} in the "
+                    f"server's environment and restart the server. It requires a {licence} licence."
+                )
+            return ErrorEnvelope(
+                error_code="TOOLSET_DISABLED",
+                category="PRECONDITION",
+                message=f"This tool is in the '{toolset}' toolset ({licence}), which is not enabled on this server.",
+                retryable=False,
+                recovery_hint=hint,
+            )
+        if self.read_only and not _is_read_only(annotations):
+            return ErrorEnvelope(
+                error_code="READ_ONLY_MODE",
+                category="PRECONDITION",
+                message="The server runs in read-only mode, and this tool can change ControlDesk state.",
+                retryable=False,
+                recovery_hint=(
+                    f"Tell the user the change was not made. They can make it in ControlDesk, or set "
+                    f"{READ_ONLY_SETTING}=false and restart the server."
+                ),
+            )
+        return None
+
+    # ── SDK adapter ───────────────────────────────────────────────────────────
+    # This module is the only one allowed to use SDK internals
+    # (tests/unit/test_layer_boundaries.py). Other modules use these methods.
+
+    def is_registered_tool(self, name: str) -> bool:
+        """True if *name* is a registered tool, whether or not this configuration lists it."""
+        return self._tool_manager.get_tool(name) is not None
+
+    def add_outer_middleware(self, middleware: Any) -> None:
+        """Insert *middleware* just outside the SDK's request-state boundary, inside OpenTelemetry.
+
+        There it sees every request, including ones the boundary rejects. The
+        boundary is found by type, so a change in the SDK's chain fails at
+        startup instead of moving the middleware silently.
+        """
+        for index, existing in enumerate(self.middleware):
+            if isinstance(existing, RequestStateBoundary):
+                self.middleware.insert(index, middleware)
+                return
+        raise RuntimeError("The SDK's request-state boundary is not in the middleware chain; check the mcp version.")
+
+    def listed_tools(self) -> list[Tool]:
+        """Return the registered tools this configuration offers (toolsets, read-only mode)."""
+        return [tool for tool in self._tool_manager.list_tools() if self._is_listed(tool)]
+
+    def _is_listed(self, tool: Any) -> bool:
+        return self._refusal(tool.name, tool.meta, tool.annotations) is None
+
+    def listed_prompts(self) -> list[Any]:
+        """Return the registered prompts whose toolset is enabled."""
+        return [
+            prompt for prompt in self._prompt_manager.list_prompts() if prompt_toolset(prompt.name) in self.toolsets
+        ]
+
+    async def list_prompts(self):
+        """Return the prompts of enabled toolsets, in deterministic name order."""
+        listed = {prompt.name for prompt in self.listed_prompts()}
+        prompts = [prompt for prompt in await super().list_prompts() if prompt.name in listed]
+        prompts.sort(key=lambda prompt: prompt.name)
+        return prompts
+
+    async def get_prompt(self, name: str, arguments: dict[str, Any] | None = None, context: Any = None):
+        """Render a prompt, refusing one whose toolset is not enabled.
+
+        Errors are invalid-params errors with their message: an unknown name, a
+        disabled toolset or an argument that does not validate. Raised as
+        ValueError they would reach 2026-07-28 clients as "Internal server error".
+        """
+        if self._prompt_manager.get_prompt(name) is None:
+            raise MCPError(INVALID_PARAMS, f"Unknown prompt: {name}")
+        toolset = prompt_toolset(name)
+        if toolset not in self.toolsets:
+            raise MCPError(
+                INVALID_PARAMS,
+                f"Prompt '{name}' uses the '{toolset}' toolset ({TOOLSET_LICENCES[toolset]}), which is not "
+                f"enabled on this server. Add it to {TOOLSETS_SETTING} and restart the server.",
+            )
+        try:
+            return await super().get_prompt(name, arguments, context)
+        except ValueError as exc:
+            raise MCPError(INVALID_PARAMS, _prompt_error_message(exc)) from exc
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None
+    ) -> CallToolResult | InputRequiredResult:
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
+            registered_tools = self._tool_manager.list_tools()
+            known = [registered.name for registered in registered_tools]
+            mutating = frozenset(
+                registered.name for registered in registered_tools if not _is_read_only(registered.annotations)
+            )
+            raise MCPError(code=INVALID_PARAMS, message=_unknown_tool_message(name, known, mutating))
+        refusal = self._refusal(tool.name, tool.meta, tool.annotations)
+        if refusal is not None:
+            record_tool_error(refusal.error_code)
+            raise ToolError(refusal.model_dump_json())
+        schema = tool.parameters
+        arguments = _normalize_arguments(arguments, schema, read_only=_is_read_only(tool.annotations))
+        try:
+            # The SDK validates leniently ("false" -> False, JSON strings -> objects);
+            # strict JSON-mode validation enforces the published schema first.
+            tool.fn_metadata.arg_model.model_validate_json(to_json(arguments), strict=True)
+        except ValidationError as exc:
+            record_tool_error("INVALID_ARGUMENT")
+            raise ToolError(_validation_error_envelope(exc, schema).model_dump_json()) from exc
+        try:
+            result = await super().call_tool(name, arguments, context)
+            if not self.output_schemas and isinstance(result, CallToolResult) and result.structured_content is not None:
+                result = result.model_copy(update={"structured_content": None})
+            return result
+        except ToolError as exc:
+            if isinstance(exc, UnexpectedToolError):
+                record_tool_error("TOOL_OUTCOME_UNKNOWN")
+                error = ErrorEnvelope(
+                    error_code="TOOL_OUTCOME_UNKNOWN",
+                    category="SYSTEM",
+                    message="Tool execution failed unexpectedly; its outcome is unknown.",
+                    retryable=False,
+                    recovery_hint="Inspect the relevant ControlDesk state before deciding whether to retry.",
+                )
+                raise ToolError(error.model_dump_json()) from None
+            elif isinstance(exc.__cause__, ValidationError):
+                record_tool_error("INVALID_ARGUMENT")
+                error = _validation_error_envelope(exc.__cause__, schema)
+                raise ToolError(error.model_dump_json()) from exc.__cause__
+            elif isinstance(exc.__cause__, _DomainEnvelopeError):
+                raise ToolError(str(exc.__cause__)) from None
+            else:
+                record_tool_error("TOOL_ERROR")
+            raise
 
     def tool(
         self,
         name=None,
         title=None,
         description=None,
-        annotations=AnnotationInfo,
+        annotations=AnnotationInfo(),
         icons=None,
         meta=None,
         structured_output=None,
         tool_category: MCPToolCategory = MCPToolCategory.NONE,
         lazy_loading: bool = False,
     ):
-        tool_domain = getattr(meta, "domain", None)
+        """Register tools at startup; category and lazy-loading args remain source-compatible."""
+        register = super().tool(
+            name=name,
+            title=title,
+            description=description,
+            annotations=annotations,
+            icons=icons,
+            meta=meta,
+            structured_output=structured_output,
+        )
 
-        def defer_decorator(fn):
-            fn._mcp_tool_deferred = {
-                "name": name,
-                "title": title,
-                "description": description,
-                "annotations": annotations,
-                "icons": icons,
-                "meta": meta,
-                "structured_output": structured_output,
-            }
-            if tool_domain not in self._deferred_addon_tools:
-                self._deferred_addon_tools[tool_domain] = []
-            self._deferred_addon_tools[tool_domain].append(
-                (
-                    fn,
-                    {
-                        "name": name,
-                        "title": title,
-                        "description": description,
-                        "annotations": annotations,
-                        "icons": icons,
-                        "meta": meta,
-                        "structured_output": structured_output,
-                    },
-                )
+        def register_with_error_handling(fn: Callable[..., Any]) -> Callable[..., Any]:
+            register(_wrap_error_envelope(fn, _may_change_state(annotations)))
+            tool = self._tool_manager.get_tool(name or fn.__name__)
+            if tool is None:
+                raise RuntimeError("Registered tool could not be found.")
+            arguments_model = tool.fn_metadata.arg_model
+            params_field = arguments_model.model_fields.get("params")
+            params_model = params_field.annotation if params_field is not None else None
+            params_optional = (
+                isinstance(params_model, type)
+                and issubclass(params_model, BaseModel)
+                and not any(field.is_required() for field in params_model.model_fields.values())
             )
+            if params_optional:
+                params_field.default_factory = params_model
+            if params_field is not None and not params_field.description:
+                params_field.description = (
+                    "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+                    + (" May be omitted because every field is optional." if params_optional else "")
+                )
+            # The SDK's outer argument model otherwise silently ignores extra fields.
+            arguments_model.model_config = {**arguments_model.model_config, "extra": "forbid"}
+            arguments_model.model_rebuild(force=True)
+            tool.parameters = _strip_schema_titles(arguments_model.model_json_schema(by_alias=True))
+            _drop_error_envelope_from_output(tool)
+            if tool.fn_metadata.output_schema is not None:
+                _strip_schema_titles(tool.fn_metadata.output_schema)
             return fn
 
-        match tool_category:
-            case MCPToolCategory.MAIN:
-                return super().tool(name, title, description, annotations, icons, meta, structured_output)
-            case MCPToolCategory.ADD_ON:
-                if lazy_loading:
-                    self._domain_has_deferred_addon_tools[tool_domain] = True
-                    self._flush_deferred_search_tools_for_domain(tool_domain)
-                    return defer_decorator
-                else:
-                    return super().tool(name, title, description, annotations, icons, meta, structured_output)
-            case MCPToolCategory.SEARCH:
-                if self._domain_has_deferred_addon_tools.get(tool_domain, False):
-                    return super().tool(name, title, description, annotations, icons, meta, structured_output)
-                else:
+        return register_with_error_handling
 
-                    def deferred_search_decorator(fn):
-                        if tool_domain not in self._deferred_search_tools:
-                            self._deferred_search_tools[tool_domain] = []
-                        self._deferred_search_tools[tool_domain].append(
-                            (
-                                fn,
-                                {
-                                    "name": name,
-                                    "title": title,
-                                    "description": description,
-                                    "annotations": annotations,
-                                    "icons": icons,
-                                    "meta": meta,
-                                    "structured_output": structured_output,
-                                },
-                            )
-                        )
-                        return fn
-
-                    return deferred_search_decorator
-            case MCPToolCategory.NONE:
-                if lazy_loading:
-                    self._domain_has_deferred_addon_tools[tool_domain] = True
-                    self._flush_deferred_search_tools_for_domain(tool_domain)
-                    return defer_decorator
-                else:
-                    return super().tool(name, title, description, annotations, icons, meta, structured_output)
-            case _:
-                raise ValueError(f"Invalid tool category: {tool_category}")
-
-        return defer_decorator
-
-    def _flush_deferred_search_tools_for_domain(self, domain: str) -> None:
-        """Register all deferred SEARCH tools for a specific domain."""
-        if domain in self._deferred_search_tools:
-            while self._deferred_search_tools[domain]:
-                fn, kwargs = self._deferred_search_tools[domain].pop(0)
-                super().tool(**kwargs)(fn)
-            del self._deferred_search_tools[domain]
-
-    # ── Phase 1: per-tool usage tracking ─────────────────────────────────────
-
-    def _wrap_with_usage_tracking(self, fn, tool_name: str, domain: ToolDomain):
-        """Return a wrapper that stamps last_used on every ADD_ON tool call."""
-
-        @functools.wraps(fn)
-        async def _tracked(*args, **kwargs):
-            self._tool_last_used[tool_name] = time.monotonic()
-            _log.debug(
-                "TTL touch: tool=%s domain=%s last_used=%.3f",
-                tool_name,
-                domain.value,
-                self._tool_last_used[tool_name],
-            )
-            if asyncio.iscoroutinefunction(fn):
-                return await fn(*args, **kwargs)
-            return fn(*args, **kwargs)
-
-        @functools.wraps(fn)
-        def _tracked_sync(*args, **kwargs):
-            self._tool_last_used[tool_name] = time.monotonic()
-            _log.debug(
-                "TTL touch: tool=%s domain=%s last_used=%.3f",
-                tool_name,
-                domain.value,
-                self._tool_last_used[tool_name],
-            )
-            return fn(*args, **kwargs)
-
-        return _tracked if asyncio.iscoroutinefunction(fn) else _tracked_sync
-
-    def _domain_last_used(self, domain: ToolDomain) -> float:
-        """Return the most recent last_used timestamp for any tool in domain."""
-        names = self._domain_tool_names.get(domain, [])
-        if not names:
-            return 0.0
-        return max((self._tool_last_used.get(n, 0.0) for n in names), default=0.0)
-
-    # ── Phase 2: lazy eviction ────────────────────────────────────────────────
-
-    async def evict_stale_domains(self, ttl_seconds: float, ctx) -> list[ToolDomain]:
-        """Remove ADD_ON tools for domains idle longer than ttl_seconds.
-
-        Safe to call from any SEARCH tool handler because ctx is available there.
-        SEARCH tools and MAIN tools are never evicted.
-        Stateful domains (bus_logging, bus_monitor, etc.) are skipped — see
-        _STATEFUL_DOMAINS.
-        Returns the list of evicted domains (empty when nothing is evicted).
-        """
-        now = time.monotonic()
-        evicted: list[ToolDomain] = []
-
-        for domain in list(self._activated_addon_domains):
-            # Phase 3: stateful domain whitelist — never auto-evict
-            if domain in _STATEFUL_DOMAINS:
-                _log.debug("TTL eviction skipped: domain=%s is stateful", domain.value)
-                continue
-
-            last = self._domain_last_used(domain)
-            idle_seconds = now - last
-            if idle_seconds > ttl_seconds:
-                _log.info(
-                    "TTL evicting domain=%s idle_seconds=%.1f ttl_seconds=%.1f",
-                    domain.value,
-                    idle_seconds,
-                    ttl_seconds,
-                )
-                await self._deactivate_domain_tools(domain, ctx)
-                evicted.append(domain)
-
-        return evicted
-
-    async def _deactivate_domain_tools(self, domain: ToolDomain, ctx) -> None:
-        """Remove activated ADD_ON tools for domain from FastMCP and notify client.
-
-        The (fn, kwargs) pairs are moved back to _deferred_addon_tools so the
-        domain can be re-activated by a subsequent discover call.
-        """
-        tool_names = self._domain_tool_names.get(domain, [])
-        if not tool_names:
-            _log.debug("TTL deactivate: domain=%s has no tracked tool names", domain.value)
-            return
-
-        tool_mgr = self._tool_manager
-        removed: list[str] = []
-        for tool_name in tool_names:
-            try:
-                tool_mgr.remove_tool(tool_name)
-                removed.append(tool_name)
-                self._tool_last_used.pop(tool_name, None)
-            except Exception:
-                _log.warning(
-                    "TTL deactivate: could not remove tool=%s domain=%s",
-                    tool_name,
-                    domain.value,
-                    exc_info=True,
-                )
-
-        # Move original (fn, kwargs) back to deferred so re-activation works.
-        original_pairs = self._activated_tool_registry.pop(domain, [])
-        if original_pairs:
-            self._deferred_addon_tools[domain] = original_pairs
-
-        self._domain_tool_names.pop(domain, None)
-        self._activated_addon_domains.discard(domain)
-
-        _log.info(
-            "TTL evicted domain=%s removed_tools=%s",
-            domain.value,
-            removed,
-        )
-
-        # Notify the client to re-fetch tools/list.
-        try:
-            await ctx.request_context.session.send_tool_list_changed()
-        except Exception:
-            _log.warning(
-                "TTL deactivate: failed to send tools/list_changed for domain=%s",
-                domain.value,
-                exc_info=True,
-            )
-
-    # ── Activation (enhanced for TTL tracking) ────────────────────────────────
-
-    async def activate_domain_tools(self, domain: ToolDomain, ctx) -> list[str]:
-        """Register deferred ADD_ON tools for a domain and notify the client.
-
-        Called from SEARCH tool handlers so the client re-fetches tools/list
-        immediately after discovery, making the ADD_ON tools callable.
-        Returns the list of newly registered tool names.
-        """
-        pending = self._deferred_addon_tools.pop(domain, [])
-        if not pending:
-            if domain in self._activated_addon_domains:
-                _log.debug("activate_domain_tools: domain=%s already active", domain.value)
-            return []
-
-        registered: list[str] = []
-        stored_pairs: list[tuple] = []
-
-        for fn, kwargs in pending:
-            tool_name = kwargs.get("name") or fn.__name__
-            tracked_fn = self._wrap_with_usage_tracking(fn, tool_name, domain)
-            super().tool(**kwargs)(tracked_fn)
-            registered.append(tool_name)
-            stored_pairs.append((fn, kwargs))  # store originals for re-deferred on eviction
-
-        # Record tracking state.
-        self._domain_tool_names[domain] = registered
-        self._activated_tool_registry[domain] = stored_pairs
-        self._activated_addon_domains.add(domain)
-        # Stamp initial last_used so the TTL countdown starts from activation.
-        now = time.monotonic()
-        for tool_name in registered:
-            self._tool_last_used[tool_name] = now
-
-        _log.info(
-            "Activated domain=%s tools=%s",
-            domain.value,
-            registered,
-        )
-
-        await ctx.request_context.session.send_tool_list_changed()
-        return registered
+    async def list_tools(self):
+        """Return the tools this configuration offers, in deterministic name order."""
+        tools = [tool for tool in await super().list_tools() if self._is_listed(tool)]
+        tools.sort(key=lambda tool: tool.name)
+        if not self.output_schemas:
+            tools = [tool.model_copy(update={"output_schema": None}) for tool in tools]
+        return tools

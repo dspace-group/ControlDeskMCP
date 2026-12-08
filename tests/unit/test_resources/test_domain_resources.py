@@ -147,7 +147,7 @@ class TestGetDomainList:
 class TestGetDomainTools:
     def _call(self, domain: str) -> dict:
         with patch(
-            "controldesk_mcp.resources.domain_resources.mcp._tool_manager.list_tools",
+            "controldesk_mcp.resources.domain_resources.mcp.listed_tools",
             return_value=_SAMPLE_TOOLS,
         ):
             from controldesk_mcp.resources.domain_resources import get_domain_tools
@@ -212,7 +212,7 @@ class TestGetDomainTools:
                 {"domain": "bus_logging", "group": "logger_management"},
             )
         ]
-        with patch("controldesk_mcp.resources.domain_resources.mcp._tool_manager.list_tools", return_value=tools):
+        with patch("controldesk_mcp.resources.domain_resources.mcp.listed_tools", return_value=tools):
             from controldesk_mcp.resources.domain_resources import get_domain_tools
 
             data = json.loads(get_domain_tools("bus_logging"))
@@ -243,7 +243,7 @@ class TestGetDomainTools:
 class TestGetToolGroupHierarchy:
     def _call(self) -> dict:
         with patch(
-            "controldesk_mcp.resources.domain_resources.mcp._tool_manager.list_tools",
+            "controldesk_mcp.resources.domain_resources.mcp.listed_tools",
             return_value=_TAGGED_TOOLS,
         ):
             from controldesk_mcp.resources.domain_resources import get_tool_group_hierarchy
@@ -285,7 +285,7 @@ class TestGetToolGroupHierarchy:
 class TestGetGroupTools:
     def _call(self, domain: str, group: str) -> dict:
         with patch(
-            "controldesk_mcp.resources.domain_resources.mcp._tool_manager.list_tools",
+            "controldesk_mcp.resources.domain_resources.mcp.listed_tools",
             return_value=_TAGGED_TOOLS,
         ):
             from controldesk_mcp.resources.domain_resources import get_group_tools

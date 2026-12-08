@@ -73,10 +73,10 @@ def _get_window_item(windows: Any, window_name: str) -> Any:
     except Exception as exc:
         raise BridgePreconditionError(
             f"Tool window '{window_name}' does not exist in this ControlDesk instance. "
-            "Call tool_window_list() to see available panels.",
+            "Call controldesk_tool_window_list to see available panels.",
             error_code="BRIDGE_WINDOW_NOT_FOUND",
             recovery_hint=(
-                "Use tool_window_list() to enumerate available panel names. "
+                "Use controldesk_tool_window_list to enumerate available panel names. "
                 "Window names are case-sensitive and must match the Caption property exactly."
             ),
         ) from exc

@@ -5,24 +5,19 @@ Tools implemented (domain: project & experiment management):
   MAIN (always loaded):
     project_list_recent    — List recently used projects; primary discovery entry point
     project_open           — Open an existing project from the active root
+    project_root_manage    — Register, activate, list, or remove project roots
+    experiment_manage      — Manage experiments in the active project
 
-  ADD_ON lazy (access via project_discover):
-    GROUP: PROJECT_ROOTS
-      project_root_manage  — Register, activate, list, or remove project root folders
-                             (actions: add, activate, list, remove)
+  Additional operations:
     GROUP: PROJECT_MANAGEMENT
       project_manage       — Core project lifecycle operations
                              (actions: create, save, close, remove, exists, get_info, configure, list)
       project_backup_manage — Backup and restore operations
                              (actions: backup, restore)
     GROUP: EXPERIMENT_MANAGEMENT
-      experiment_manage    — Core experiment lifecycle operations
-                             (actions: create, activate, list, remove, get_info)
       experiment_io_manage — Experiment I/O and copy operations
                              (actions: export, import, rename, save_as)
 
-  META / Discovery:
-    project_discover       — Returns a catalogue of all lazy add-on tools and their actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.project_service.
@@ -30,9 +25,6 @@ All orchestration is delegated to controldesk_mcp.services.project_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.project import (
     ExperimentActivateInput,
@@ -65,7 +57,6 @@ from controldesk_mcp.models.project import (
     ProjectConfigureSettingsResult,
     ProjectCreateInput,
     ProjectCreateResult,
-    ProjectDiscoverResult,
     ProjectExistsInput,
     ProjectExistsResult,
     ProjectGetInfoResult,
@@ -90,7 +81,6 @@ from controldesk_mcp.models.project import (
     ProjectRootRemoveInput,
     ProjectRootRemoveResult,
     ProjectSaveResult,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -99,7 +89,7 @@ from controldesk_mcp.services import project_service
 from controldesk_mcp.utils.pagination import paginate
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# MAIN tools — always loaded, ≤ 3 per domain
+# MAIN tools — always loaded
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 1 — project_list_recent ─────────────────────────────────────────────
@@ -109,19 +99,10 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_project_list_recent",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Lists the most recently used projects across all registered project roots, "
-        "ordered by last-modified timestamp (most recent first). "
-        "Mirrors ControlDesk's 'Recent' section: use this to pick a project to open "
-        "without knowing its exact name in advance. "
-        "Each entry includes root_path, name, full_path, last_modified_utc "
-        "(ISO-8601 UTC timestamp of the project file), and experiments "
-        "(list of experiment names discovered from the project directory on disk). "
-        "Use the 'limit' parameter to control how many projects are returned (default 10). "
-        "No prerequisite — safe to call as soon as ControlDesk is running. "
-        "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "or to create/manage experiments, call project_discover first — "
-        "it activates project_manage, project_backup_manage, experiment_manage, "
-        "and experiment_io_manage tools."
+        "Lists the most recently modified projects across all project roots, newest first, like "
+        "ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each "
+        "entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. "
+        "limit sets how many (default 10). Needs only a running ControlDesk."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -142,17 +123,11 @@ async def project_list_recent(
     name="controldesk_project_open",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Opens an existing ControlDesk project by name from the active project root, "
-        "making it the active project for all subsequent operations. "
-        "Use project_list_recent to discover available project names beforehand. "
-        "Prerequisite: at least one project root must be registered "
-        "(use project_discover → project_root_manage to add one if needed). "
-        "IMPORTANT: To create, save, close, remove, configure, or back up a project, "
-        "or to create/manage experiments, call project_discover first — "
-        "it activates project_manage, project_backup_manage, experiment_manage, "
-        "and experiment_io_manage tools."
+        "Opens a project by name from the active project root and makes it the active project. Find names"
+        " with controldesk_project_list_recent. Before calling: at least one project root is registered "
+        "(controldesk_project_root_manage)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
 )
 async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnvelope:
@@ -160,7 +135,7 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; accessed after calling project_discover
+# Project management tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: PROJECT_ROOTS ──────────────────────────────────────────────────────
@@ -169,18 +144,15 @@ async def project_open(params: ProjectOpenInput) -> ProjectOpenResult | ErrorEnv
 
 @mcp.tool(
     name="controldesk_project_root_manage",
-    tool_category=MCPToolCategory.ADD_ON,
+    tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages project root folder operations. Set 'action' to specify what to do: "
-        "'add' — register a folder as a ControlDesk project root (requires path); "
-        "'activate' — set a registered root as the active working root (requires path); "
-        "'list' — list all registered roots with path and project count; "
-        "'remove' — unregister a root from ControlDesk, files remain on disk (requires path). "
-        "Use project_discover to see a full catalogue of available project tools."
+        "Registers, activates, lists or unregisters project root folders, where ControlDesk keeps "
+        "projects. Actions: 'add' — register a folder (requires path); 'activate' — make a registered "
+        "root active (requires path); 'list' — roots with path and project count; 'remove' — unregister a"
+        " root; its files stay on disk (requires path)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_ROOTS),
-    lazy_loading=True,
 )
 async def project_root_manage(
     params: ProjectRootManageInput,
@@ -227,17 +199,13 @@ async def project_root_manage(
     name="controldesk_project_manage",
     tool_category=MCPToolCategory.ADD_ON,
     description=(
-        "Manages core project lifecycle operations. Set 'action' to specify what to do: "
-        "'create' — create a new project in the active root (requires name); "
-        "'save' — save all unsaved changes in the active project; "
-        "'close' — close the active project (optional: save=True/False); "
-        "'remove' — remove a project from the active root (requires name; optional: delete_from_disk); "
-        "'exists' — check whether a project name exists in the active root (requires name); "
-        "'get_info' — get metadata about the active project (name, path, experiment count); "
-        "'configure' — configure project settings (optional: auto_save, open_last_experiment_on_startup); "
-        "'list' — list all projects across every registered root with pagination. "
-        "For backup/restore operations use project_backup_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "Creates, saves, closes, removes, checks and lists projects in the project roots. To open a "
+        "project use controldesk_project_open; for backups, controldesk_project_backup_manage. Actions: "
+        "'create' — new project in the active root (requires name); 'save' — save the active project; "
+        "'close' — close the active project (optional save); 'remove' — remove a project from the active "
+        "root (requires name; delete_from_disk optional); 'exists' (requires name); 'get_info' — name, "
+        "path and experiment count of the active project; 'list' — projects of every root, paginated; "
+        "'configure' — not supported, change project settings in ControlDesk."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -312,13 +280,12 @@ async def project_manage(
     name="controldesk_project_backup_manage",
     tool_category=MCPToolCategory.ADD_ON,
     description=(
-        "Manages project backup and restore operations. Set 'action' to specify what to do: "
-        "'backup' — create a zip archive backup of the active project (requires backup_path); "
-        "'restore' — restore a project from a backup zip archive and open it "
-        "(requires backup_path; optional: project_name, overwrite). "
-        "Use project_discover to see a full catalogue of available project tools."
+        "Backs up the active project to a zip archive or restores a project from one. Actions: 'backup' "
+        "(requires backup_path); 'restore' — restore and open the project in the active root without "
+        "autosaving the current project (requires backup_path; project_name optional; overwrite must be "
+        "false). Save the current project first with controldesk_project_manage if needed."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
     lazy_loading=True,
 )
@@ -357,21 +324,16 @@ async def project_backup_manage(
 
 @mcp.tool(
     name="controldesk_project_experiment_manage",
-    tool_category=MCPToolCategory.ADD_ON,
+    tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages core experiment lifecycle operations within the active project. "
-        "Set 'action' to specify what to do: "
-        "'create' — create a new experiment (requires name; optional: activate=True); "
-        "'activate' — activate an existing experiment (requires name); "
-        "'list' — list all experiments in the active project with pagination; "
-        "'remove' — remove an experiment (requires name; optional: delete_from_disk); "
-        "'get_info' — get metadata about the active experiment (name, platform count). "
-        "For export/import/rename/save_as use experiment_io_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "Creates, activates, lists, removes or describes experiments in the active project. For export, "
+        "import, rename and save-as, use controldesk_project_experiment_io_manage. Actions: 'create' — "
+        "create and activate a new experiment without autosaving the previous one (requires name; "
+        "activate must be true); 'activate' (requires name); 'list' — paginated; 'remove' (requires name;"
+        " delete_from_disk optional); 'get_info' — name and platform count of the active experiment."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
-    lazy_loading=True,
 )
 async def experiment_manage(
     params: ExperimentManageInput,
@@ -390,6 +352,13 @@ async def experiment_manage(
                 category="INPUT_VALIDATION",
                 message="name is required when action='create'.",
                 recovery_hint="Set name to the desired experiment name.",
+            )
+        if not params.activate:
+            return ErrorEnvelope(
+                error_code="EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED",
+                category="INPUT_VALIDATION",
+                message="ControlDesk always activates a newly created experiment.",
+                recovery_hint="Set activate=True. The previous experiment will not be automatically saved.",
             )
         return await project_service.experiment_create(
             ExperimentCreateInput(name=params.name, activate=params.activate)
@@ -430,17 +399,13 @@ async def experiment_manage(
     name="controldesk_project_experiment_io_manage",
     tool_category=MCPToolCategory.ADD_ON,
     description=(
-        "Manages experiment I/O and copy operations within the active project. "
-        "Set 'action' to specify what to do: "
-        "'export' — export the active experiment to a .DSA archive file (requires export_path); "
-        "'import' — import a .DSA experiment archive into the active project "
-        "(requires import_path; optional: new_experiment_name); "
-        "'rename' — rename the active experiment (requires new_name); "
-        "'save_as' — save the active experiment as a new copy with a different name (requires new_name). "
-        "For create/activate/list/remove/get_info use experiment_manage. "
-        "Use project_discover to see a full catalogue of available project tools."
+        "Exports, imports, renames or copies the active experiment. To create, activate, list or remove "
+        "experiments, use controldesk_project_experiment_manage. Actions: 'export' — write a .DSA archive"
+        " (requires export_path); 'import' — add a .DSA archive to the active project (requires "
+        "import_path; new_experiment_name optional); 'rename' (requires new_name); 'save_as' — save a "
+        "copy under a new name (requires new_name)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
     lazy_loading=True,
 )
@@ -488,108 +453,3 @@ async def experiment_io_manage(
             recovery_hint="Set new_name to the name for the new experiment copy.",
         )
     return await project_service.experiment_save_as(ExperimentSaveAsInput(new_name=params.new_name))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery tool — registered only when lazy ADD_ON tools exist
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 8 — project_discover ────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_project_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all project management tools that are not loaded by default. "
-        "ALWAYS call this tool first when you need to: "
-        "CREATE a new project or experiment, "
-        "save, close, remove, configure, or back up a project, "
-        "manage project root folders, "
-        "or create, activate, rename, export, or import experiments. "
-        "The catalogue lists each tool name, its purpose, all supported actions, "
-        "and the required parameters per action. "
-        "After calling this tool, use the listed tool names and actions directly."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
-)
-async def project_discover(ctx: Context) -> ProjectDiscoverResult | ErrorEnvelope:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.PROJECT, ctx)
-    return ProjectDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_project_root_manage",
-                purpose="Register, activate, list, or remove project root folders.",
-                actions=["add", "activate", "list", "remove"],
-                required_params_per_action={
-                    "add": ["path"],
-                    "activate": ["path"],
-                    "list": [],
-                    "remove": ["path"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_manage",
-                purpose=(
-                    "Core project lifecycle: create, save, close, remove, "
-                    "check existence, get metadata, configure settings, list."
-                ),
-                actions=[
-                    "create",
-                    "save",
-                    "close",
-                    "remove",
-                    "exists",
-                    "get_info",
-                    "configure",
-                    "list",
-                ],
-                required_params_per_action={
-                    "create": ["name"],
-                    "save": [],
-                    "close": [],
-                    "remove": ["name"],
-                    "exists": ["name"],
-                    "get_info": [],
-                    "configure": [],
-                    "list": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_backup_manage",
-                purpose="Backup the active project to a zip archive, or restore from one.",
-                actions=["backup", "restore"],
-                required_params_per_action={
-                    "backup": ["backup_path"],
-                    "restore": ["backup_path"],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_experiment_manage",
-                purpose=("Core experiment lifecycle: create, activate, list, remove, get metadata."),
-                actions=["create", "activate", "list", "remove", "get_info"],
-                required_params_per_action={
-                    "create": ["name"],
-                    "activate": ["name"],
-                    "list": [],
-                    "remove": ["name"],
-                    "get_info": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_project_experiment_io_manage",
-                purpose=("Experiment I/O and copy: export to .DSA, import from .DSA, rename, save as copy."),
-                actions=["export", "import", "rename", "save_as"],
-                required_params_per_action={
-                    "export": ["export_path"],
-                    "import": ["import_path"],
-                    "rename": ["new_name"],
-                    "save_as": ["new_name"],
-                },
-            ),
-        ]
-    )

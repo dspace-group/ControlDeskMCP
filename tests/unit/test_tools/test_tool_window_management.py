@@ -14,7 +14,6 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.tool_window import (
     ToolWindowCheckExistsResult,
     ToolWindowCloseResult,
-    ToolWindowDiscoverResult,
     ToolWindowGetGeometryResult,
     ToolWindowGetStateResult,
     ToolWindowInfo,
@@ -314,29 +313,6 @@ class TestToolWindowQuery:
             )
 
         assert isinstance(result, ErrorEnvelope)
-
-
-class TestToolWindowDiscover:
-    @pytest.mark.asyncio
-    async def test_returns_discover_result(self) -> None:
-        from controldesk_mcp.tools.tool_window.management import tool_window_discover
-
-        result = await tool_window_discover(AsyncMock())
-
-        assert isinstance(result, ToolWindowDiscoverResult)
-        assert result["status"] == "ok"
-        assert len(result["tools"]) == 1
-        assert result["tools"][0]["tool_name"] == "controldesk_tool_window_query"
-
-    @pytest.mark.asyncio
-    async def test_discover_has_correct_actions(self) -> None:
-        from controldesk_mcp.tools.tool_window.management import tool_window_discover
-
-        result = await tool_window_discover(AsyncMock())
-
-        tool = result["tools"][0]
-        assert "check_exists" in tool["actions"]
-        assert "get_geometry" in tool["actions"]
 
 
 class TestToolWindowInputModels:

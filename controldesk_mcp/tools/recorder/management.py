@@ -7,14 +7,12 @@ Tools implemented (domain: recorder):
     recorder_main_stop   — Stop main recorder and finalize output file
     recorder_main_manage — Combined operations: configure, get_state, invoke_trigger
 
-  ADD_ON lazy (access via recorder_discover):
+  Additional operations:
     GROUP: SIGNAL_MANAGEMENT
       recorder_signal_manage — Signal list operations: add_signal, remove_signal, list_signals
     GROUP: CONFIG_MANAGEMENT
       recorder_config_manage — Export/import recorder config: export, import_signals
 
-  META / Discovery:
-    recorder_discover — Returns a catalogue of all lazy add-on tools and their actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.recorder_service.
@@ -22,21 +20,18 @@ All orchestration is delegated to controldesk_mcp.services.recorder_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
-    RecorderDiscoverResult,
     RecorderMainAddSignalInput,
     RecorderMainAddSignalResult,
     RecorderMainConfigureInput,
     RecorderMainConfigureResult,
     RecorderMainExportInput,
     RecorderMainExportResult,
+    RecorderMainGetConfigResult,
     RecorderMainGetStateInput,
     RecorderMainGetStateResult,
     RecorderMainImportSignalsInput,
@@ -53,10 +48,10 @@ from controldesk_mcp.models.recorder import (
     RecorderMainStartResult,
     RecorderMainStopInput,
     RecorderMainStopResult,
+    RecorderQueryAction,
     RecorderQueryInput,
     RecorderSignalManageAction,
     RecorderSignalManageInput,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
@@ -75,16 +70,17 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_recorder_main_start",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts the main recorder. The recorder begins writing sampled signals to the "
-        "configured output MF4 file. Use with_trigger=True if trigger-based start/stop "
-        "conditions are configured — recording will wait for the start trigger to fire. "
-        "Call AFTER measurement_start to ensure buffers are populated and AFTER "
-        "recorder_main_manage(action='configure') to set the output filename. "
-        "Preconditions: measurement must be running; recorder must be configured. "
-        "Do not call if recording is already active — a repeated call returns an error; "
-        "call recorder_main_stop first to end the current recording before starting a new one. "
-        "Dry-run: set dry_run=True to preview the start — the tool checks whether the "
-        "recorder is already running without starting it."
+        "Starts the main recorder, which records the signals in its signal list. Before calling: "
+        "configure it (controldesk_recorder_main_manage with action='configure') and add signals "
+        "(controldesk_recorder_signal_manage). with_trigger=true evaluates the configured start and stop "
+        "conditions, including trigger rules and the time limit. overwrite_existing=false (default) "
+        "refuses an existing file with RECORDER_START_REFUSED; it never appends. "
+        "ControlDesk may start measurement and online calibration as well; call "
+        "controldesk_measurement_start first when you need control over measurement timing, and check "
+        "measurement, calibration and recorder state afterwards. Not idempotent: do not call while "
+        "recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' "
+        "before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true "
+        "checks state only."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
@@ -104,14 +100,16 @@ async def recorder_main_start(
     name="controldesk_recorder_main_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Stops the main recorder. Any open output MF4 file is finalized and closed. "
-        "Call this BEFORE measurement_stop to ensure all buffered data is written to disk. "
-        "After this call, the output file is complete and ready for analysis. "
-        "Preconditions: recording must be active (recorder_main_start was called). "
-        "Dry-run: set dry_run=True to preview the stop — the tool checks whether the "
-        "recorder is currently running without stopping it."
+        "Stops the main recorder and returns the files it wrote. Call it before "
+        "controldesk_measurement_stop so buffered data is written. output_files lists the files of this "
+        "recording only when the recorder was running before the stop; it is null while the recorder "
+        "was still waiting for a trigger or when the files cannot be read. elapsed_time_s reports the "
+        "recording duration. If metadata cannot be read, stopped stays true with warnings. Not "
+        "idempotent: check controldesk_recorder_query with action='get_state' before retrying. "
+        "dry_run=true reports whether the recorder is running or waiting for a trigger, without "
+        "stopping it."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_main_stop(
@@ -129,16 +127,17 @@ async def recorder_main_stop(
     name="controldesk_recorder_main_manage",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Manages recorder configuration and trigger (mutating only). "
-        "Set 'action' to specify what to do: "
-        "'configure' — configure the recorder output filename, sequential naming, and "
-        "integration settings (requires base_filename; must be called before start); "
-        "'invoke_trigger' — bypass the start trigger and begin recording immediately "
-        "(recorder must be in WaitingForTrigger state). "
-        "Use recorder_discover to get recorder state (recorder_query) and to access "
-        "signal management and export/import operations."
+        "Configures the main recorder's output, or fires its start trigger by hand. Use "
+        "controldesk_recorder_query for state and settings, controldesk_recorder_signal_manage for signals "
+        "and controldesk_recorder_config_manage to export or import its configuration. Actions: "
+        "'configure' — output file name, sequential naming and integration settings (requires "
+        "base_filename; before starting). Every setting is written, omitted fields at their defaults; "
+        "the result's 'previous' holds the replaced settings for restoring. A failed write returns "
+        "RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' "
+        "before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger "
+        "(recorder must be in WaitingForTrigger)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_main_manage(
@@ -173,7 +172,7 @@ async def recorder_main_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via recorder_discover
+# Recorder query and additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: RECORDER_QUERY ───────────────────────────────────────────────────────────
@@ -182,17 +181,24 @@ async def recorder_main_manage(
 
 @mcp.tool(
     name="controldesk_recorder_query",
-    tool_category=MCPToolCategory.ADD_ON,
-    lazy_loading=True,
+    tool_category=MCPToolCategory.MAIN,
     description=(
-        "Read-only queries for main recorder state (readOnlyHint=true). "
-        "'get_state' — get current recorder state (Idling/WaitingForTrigger/Running). "
-        "Use recorder_discover to activate this tool."
+        "Reads the main recorder state and settings; changes nothing. 'get_state' returns Idling, "
+        "WaitingForTrigger or Running, and the files of the most recent recording (not the configured "
+        "output file name). 'get_config' returns the settings that controldesk_recorder_main_manage with "
+        "action='configure' writes: base_filename, automatic naming (enabled, next start index, minimum "
+        "digits), write_to_file_enabled, data-pool and experiment integration, automatic signal "
+        "configuration and description. To start or stop, use controldesk_recorder_main_start or "
+        "controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
-async def recorder_query(params: RecorderQueryInput) -> RecorderMainGetStateResult | ErrorEnvelope:
+async def recorder_query(
+    params: RecorderQueryInput,
+) -> RecorderMainGetStateResult | RecorderMainGetConfigResult | ErrorEnvelope:
+    if params.action == RecorderQueryAction.get_config:
+        return await recorder_service.get_config()
     return await recorder_service.get_state(RecorderMainGetStateInput())
 
 
@@ -205,17 +211,12 @@ async def recorder_query(params: RecorderQueryInput) -> RecorderMainGetStateResu
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages the recorder signal list. "
-        "Set 'action' to specify what to do: "
-        "'add_signal' — add a signal to the recorder signal list "
-        "(requires connection_path; recording must NOT be active); "
-        "'remove_signal' — remove a signal from the recorder signal list "
-        "(requires connection_path; recording must NOT be active); "
-        "'list_signals' — list all signals assigned to the recorder "
-        "(paginated; use offset/limit). "
-        "Use recorder_main_manage(action='configure') to configure the recorder."
+        "Adds, removes or lists the signals the main recorder records. Actions: 'add_signal' (requires "
+        "connection_path); 'remove_signal' (requires connection_path); 'list_signals' — paginated. Adding"
+        " and removing need the recorder stopped (controldesk_recorder_query with action='get_state'). To"
+        " configure output, use controldesk_recorder_main_manage with action='configure'."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_signal_manage(
@@ -253,7 +254,7 @@ async def recorder_signal_manage(
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via recorder_discover
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── GROUP: CONFIG_MANAGEMENT ──────────────────────────────────────────────────
@@ -265,16 +266,12 @@ async def recorder_signal_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages recorder configuration file export and import. "
-        "Set 'action' to specify what to do: "
-        "'export' — export the recorder configuration (signal list, settings) to a file "
-        "(requires full_path; recorder must NOT be recording); "
-        "'import_signals' — import signal definitions from a previously exported configuration "
-        "file, replacing the current signal list "
-        "(requires full_path; recorder must NOT be recording). "
-        "Use recorder_main_manage(action='configure') to configure the recorder for recording."
+        "Exports the recorder configuration to a file, or imports signals from such a file. Actions: "
+        "'export' — signal list and settings (requires full_path); 'import_signals' — replace the current"
+        " signal list with the one in the file (requires full_path). Both need the recorder stopped. To "
+        "set output options, use controldesk_recorder_main_manage with action='configure'."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
 )
 async def recorder_config_manage(
@@ -297,63 +294,3 @@ async def recorder_config_manage(
         )
     # import_signals
     return await recorder_service.import_signals_from_file(RecorderMainImportSignalsInput(full_path=params.full_path))
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 6 — recorder_discover ───────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_recorder_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available recorder operations "
-        "that are not loaded by default. Call this tool first when you need to "
-        "manage recorder signals or export/import recorder configurations. "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
-)
-async def recorder_discover(ctx: Context) -> RecorderDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.RECORDER, ctx)
-    return RecorderDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_recorder_query",
-                purpose="Read-only query for current recorder state (Idling/WaitingForTrigger/Running).",
-                actions=["get_state"],
-                required_params_per_action={"get_state": []},
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_recorder_signal_manage",
-                purpose=(
-                    "Add or remove signals from the recorder signal list, or list all currently assigned signals."
-                ),
-                actions=["add_signal", "remove_signal", "list_signals"],
-                required_params_per_action={
-                    "add_signal": ["connection_path"],
-                    "remove_signal": ["connection_path"],
-                    "list_signals": [],
-                },
-            ),
-            ToolActionEntry(
-                tool_name="controldesk_recorder_config_manage",
-                purpose=(
-                    "Export recorder configuration to file or import signals "
-                    "from a previously exported configuration file."
-                ),
-                actions=["export", "import_signals"],
-                required_params_per_action={
-                    "export": ["full_path"],
-                    "import_signals": ["full_path"],
-                },
-            ),
-        ]
-    )

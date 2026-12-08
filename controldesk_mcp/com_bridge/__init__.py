@@ -15,7 +15,7 @@ from typing import Any, Callable
 
 from controldesk_mcp.com_bridge import domains
 from controldesk_mcp.com_bridge import sta_thread as _sta
-from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
+from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState, is_connection_lost_error
 from controldesk_mcp.com_bridge.detector import is_version_installed, normalize_user_version
 from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
 from controldesk_mcp.utils.logger import get_logger
@@ -38,6 +38,11 @@ _log = get_logger(__name__)
 # Single COM connection instance — only accessed on the STA thread.
 _connection: ComConnection | None = None
 
+# Timeout for dispatch() calls that do not pass their own. The server sets it
+# from COM_TIMEOUT_MS at startup; the bridge itself never reads settings.
+DEFAULT_TIMEOUT_MS = 8000
+_default_timeout_ms = DEFAULT_TIMEOUT_MS
+
 
 def get_connection() -> ComConnection:
     """Return the active :class:`ComConnection`. Raises if bridge is not started."""
@@ -47,38 +52,50 @@ def get_connection() -> ComConnection:
     return _connection
 
 
-async def startup() -> None:
+async def startup(*, default_timeout_ms: int | None = None) -> None:
     """Start the STA thread only. Fast — completes in milliseconds.
 
     Called from the server lifespan so ``initialize`` responds immediately.
     COM connection is deferred: ``ensure_connected()`` establishes it on the
     first ``start_controldesk`` tool call.
+
+    Args:
+        default_timeout_ms: Timeout for ``dispatch()`` calls that pass none.
+            ``None`` keeps the current value.
     """
-    global _connection  # noqa: PLW0603
+    global _connection, _default_timeout_ms  # noqa: PLW0603
+    if default_timeout_ms is not None:
+        _default_timeout_ms = default_timeout_ms
     _sta.startup()
     _connection = ComConnection()  # DISCONNECTED state — no COM call yet
     _log.debug("STA thread ready; COM connection deferred until first tool call")
 
 
-async def ensure_connected(controldesk_version: str = "") -> bool:
-    """Guarantee the COM bridge is connected, (re)starting if necessary.
+async def ensure_connected(controldesk_version: str = "", *, attach_only: bool = False) -> bool:
+    """Connect the COM bridge, launching only when attach-only is disabled.
 
     ``startup()`` leaves the connection in DISCONNECTED state.
     The first ``start_controldesk`` call hits this path and establishes the
     COM connection lazily.
 
     Returns:
-        ``True`` if a new connection was established, ``False`` if already connected.
+        ``True`` if an instance was launched, ``False`` if attached or already connected.
     """
     global _connection  # noqa: PLW0603
     if _connection is None:
         # Bridge not started at all — start STA thread first.
         await startup()
         # Fall through: DISCONNECTED → connect below.
+    if _connection.state is ConnectionState.CONNECTED and not await _run_on_sta(_connection.is_alive):
+        # ControlDesk was closed since the last call: drop the dead object and connect again.
+        await _run_on_sta(_connection.mark_lost)
     if _connection.state is ConnectionState.CONNECTED:
+        if attach_only:
+            future = _sta.get_sta_thread().submit(_connection.restrict_to_existing, controldesk_version)
+            await asyncio.wrap_future(future)
         return False
-    # DISCONNECTED (deferred first connect) or RECONNECTING/FAILED.
-    future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version)
+    # DISCONNECTED: first connect, or ControlDesk was closed since the last call.
+    future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version, attach_only)
     launched: bool = await asyncio.wrap_future(future)
     return launched
 
@@ -109,7 +126,7 @@ async def disconnect_for_switch() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect during version switch (continuing): %s", exc)
+            _log.warning("COM disconnect during version switch (continuing; exception_type=%s)", type(exc).__name__)
 
 
 async def shutdown() -> None:
@@ -120,18 +137,33 @@ async def shutdown() -> None:
             future = _sta.get_sta_thread().submit(_connection.disconnect)
             await asyncio.wrap_future(future)
         except Exception as exc:  # noqa: BLE001
-            _log.warning("COM disconnect error (ignored on shutdown): %s", exc)
+            _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)
         _connection = None
     _sta.shutdown()
 
 
-async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int = 8000) -> Any:
+async def _run_on_sta(fn: Callable[..., Any], *args: Any) -> Any:
+    return await asyncio.wrap_future(_sta.get_sta_thread().submit(fn, *args))
+
+
+async def _mark_lost_if_disconnected(exc: BaseException) -> None:
+    """Mark the connection lost when *exc* shows ControlDesk is gone (best effort)."""
+    if _connection is None or not is_connection_lost_error(exc):
+        return
+    try:
+        await _run_on_sta(_connection.mark_lost)
+    except Exception as mark_exc:  # noqa: BLE001
+        _log.warning("Could not mark connection lost (exception_type=%s)", type(mark_exc).__name__)
+
+
+async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = None) -> Any:
     """Submit *fn(*args)* to the STA thread and await the result.
 
     Args:
         fn: Callable to execute on the STA thread (typically a domain wrapper).
         *args: Arguments forwarded to *fn*.
-        timeout_ms: Wall-clock timeout in milliseconds.
+        timeout_ms: Wall-clock timeout in milliseconds. ``None`` uses the
+            default set by ``startup()`` (COM_TIMEOUT_MS, 8000 ms unless configured).
 
     Returns:
         The return value of *fn*.
@@ -141,6 +173,8 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int = 8000) -
         BridgeError subclass: Any classified COM failure from *fn*.
         RuntimeError: Bridge not started.
     """
+    if timeout_ms is None:
+        timeout_ms = _default_timeout_ms
     future: concurrent.futures.Future[Any] = _sta.get_sta_thread().submit(fn, *args)
     timeout_s = timeout_ms / 1000.0
     try:
@@ -148,3 +182,6 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int = 8000) -
     except TimeoutError as exc:
         future.cancel()
         raise BridgeTimeoutError(f"COM call timed out after {timeout_ms} ms") from exc
+    except Exception as exc:
+        await _mark_lost_if_disconnected(exc)
+        raise

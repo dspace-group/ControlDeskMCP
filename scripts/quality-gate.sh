@@ -11,6 +11,7 @@ uv sync --extra dev
 uv run ruff check controldesk_mcp tests
 uv run ruff format --check controldesk_mcp tests
 uv run python scripts/validate_mcp_tools.py
-uv run pytest tests/unit/ -q -m "not integration"
+uv run python scripts/generate_customer_api_docs.py --check
+uv run pytest tests -q -m "not integration" --cov=controldesk_mcp --cov-report=term-missing:skip-covered
 
 echo "Quality gate passed."

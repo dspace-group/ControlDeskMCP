@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -43,15 +43,14 @@ class BufferMode(str, Enum):
 class TimeAxis(str, Enum):
     """Time axis modes for saving monitor data."""
 
-    Absolute = "Absolute"
-    Relative = "Relative"
-    RecordingTime = "RecordingTime"
+    ApplicationTime = "ApplicationTime"
+    SyncTime = "SyncTime"
 
 
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class BusMonitorCreateInput(BaseModel):
+class BusMonitorCreateInput(ToolInput):
     """Input for bus_monitor_create."""
 
     monitor_name: str = Field(
@@ -62,6 +61,7 @@ class BusMonitorCreateInput(BaseModel):
         examples=["CANMonitor", "RxDisplay"],
     )
     system_index: int = Field(
+        ge=0,
         description=("Zero-based index of the target system (e.g. 0 = transceiver/sender, 1 = receiver)."),
         examples=[0, 1],
     )
@@ -70,11 +70,13 @@ class BusMonitorCreateInput(BaseModel):
         examples=["CAN", "LIN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system (e.g. 0).",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel (e.g. 0).",
         examples=[0],
@@ -89,15 +91,16 @@ class BusMonitorCreateInput(BaseModel):
     )
 
 
-class BusMonitorConfigureInput(BaseModel):
+class BusMonitorConfigureInput(ToolInput):
     """Input for bus_monitor_configure."""
 
     monitor_name: str = Field(
-        description="Name of the monitor to configure (as created via bus_monitor_create).",
+        description="Name of the monitor to configure (as created via controldesk_bus_monitor_create).",
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the monitor was created).",
+        ge=0,
+        description="Zero-based system index (must match the system where the monitor was created).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -131,7 +134,7 @@ class BusMonitorConfigureInput(BaseModel):
     )
 
 
-class BusMonitorStartInput(BaseModel):
+class BusMonitorStartInput(ToolInput):
     """Input for bus_monitor_start."""
 
     monitor_name: str = Field(
@@ -139,7 +142,8 @@ class BusMonitorStartInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index (must match the system where the monitor exists).",
+        ge=0,
+        description="Zero-based system index (must match the system where the monitor exists).",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -148,7 +152,7 @@ class BusMonitorStartInput(BaseModel):
     )
 
 
-class BusMonitorStopInput(BaseModel):
+class BusMonitorStopInput(ToolInput):
     """Input for bus_monitor_stop."""
 
     monitor_name: str = Field(
@@ -156,7 +160,8 @@ class BusMonitorStopInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -165,7 +170,7 @@ class BusMonitorStopInput(BaseModel):
     )
 
 
-class BusMonitorGetStateInput(BaseModel):
+class BusMonitorGetStateInput(ToolInput):
     """Input for bus_monitor_get_state."""
 
     monitor_name: str = Field(
@@ -173,7 +178,8 @@ class BusMonitorGetStateInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -182,11 +188,12 @@ class BusMonitorGetStateInput(BaseModel):
     )
 
 
-class BusMonitorListInput(BaseModel):
+class BusMonitorListInput(ToolInput):
     """Input for bus_monitor_list."""
 
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -194,13 +201,15 @@ class BusMonitorListInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     limit: int = Field(
@@ -216,7 +225,7 @@ class BusMonitorListInput(BaseModel):
     )
 
 
-class BusMonitorRemoveInput(BaseModel):
+class BusMonitorRemoveInput(ToolInput):
     """Input for bus_monitor_remove."""
 
     monitor_name: str = Field(
@@ -224,7 +233,8 @@ class BusMonitorRemoveInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -233,11 +243,12 @@ class BusMonitorRemoveInput(BaseModel):
     )
 
 
-class BusMonitorClearAllInput(BaseModel):
+class BusMonitorClearAllInput(ToolInput):
     """Input for bus_monitor_clear_all."""
 
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -245,13 +256,15 @@ class BusMonitorClearAllInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     confirm: bool = Field(
@@ -260,7 +273,7 @@ class BusMonitorClearAllInput(BaseModel):
     )
 
 
-class BusMonitorSaveDataInput(BaseModel):
+class BusMonitorSaveDataInput(ToolInput):
     """Input for bus_monitor_save_data."""
 
     monitor_name: str = Field(
@@ -268,6 +281,7 @@ class BusMonitorSaveDataInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -283,7 +297,7 @@ class BusMonitorSaveDataInput(BaseModel):
     )
 
 
-class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
+class BusMonitorSaveDataWithTimeAxisInput(ToolInput):
     """Input for bus_monitor_save_data_with_time_axis."""
 
     monitor_name: str = Field(
@@ -291,6 +305,7 @@ class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -299,19 +314,16 @@ class BusMonitorSaveDataWithTimeAxisInput(BaseModel):
         examples=["CAN"],
     )
     output_file_path: str = Field(
-        description=("Absolute path for the output log file (e.g. 'C:\\\\Logs\\\\monitor_abs.mf4')."),
-        examples=["C:\\Logs\\monitor_abs.mf4"],
+        description=("Absolute path for the output log file (e.g. 'C:\\\\Logs\\\\monitor_data.mf4')."),
+        examples=["C:\\Logs\\monitor_data.mf4"],
     )
     time_axis: TimeAxis = Field(
-        description=(
-            "Time axis mode: 'Absolute' (UTC wall-clock timestamps), "
-            "'Relative' (seconds from start), or 'RecordingTime' (hardware recording time)."
-        ),
-        examples=["Absolute", "Relative"],
+        description="Time axis mode: 'ApplicationTime' or 'SyncTime'.",
+        examples=["ApplicationTime", "SyncTime"],
     )
 
 
-class BusMonitorLoadDataInput(BaseModel):
+class BusMonitorLoadDataInput(ToolInput):
     """Input for bus_monitor_load_data."""
 
     monitor_name: str = Field(
@@ -319,6 +331,7 @@ class BusMonitorLoadDataInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -342,18 +355,20 @@ class BusMonitorLoadDataInput(BaseModel):
         examples=[0],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
     )
 
 
-class BusMonitorRenameInput(BaseModel):
+class BusMonitorRenameInput(ToolInput):
     """Input for bus_monitor_rename."""
 
     monitor_name: str = Field(
@@ -365,6 +380,7 @@ class BusMonitorRenameInput(BaseModel):
         examples=["RxMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system.",
         examples=[1],
     )
@@ -373,11 +389,13 @@ class BusMonitorRenameInput(BaseModel):
         examples=["CAN"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the bus platform on the system.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
         description="Zero-based index of the physical bus access channel.",
         examples=[0],
@@ -401,7 +419,7 @@ class BusMonitorManageAction(str, Enum):
     rename = "rename"
 
 
-class BusMonitorQueryInput(BaseModel):
+class BusMonitorQueryInput(ToolInput):
     """Input for bus_monitor_query (read-only actions)."""
 
     action: BusMonitorQueryAction = Field(
@@ -412,20 +430,22 @@ class BusMonitorQueryInput(BaseModel):
         ),
         examples=["get_state", "list"],
     )
-    system_index: int = Field(description="System index.", examples=[1])
+    system_index: int = Field(ge=0, description="Zero-based system index.", examples=[1])
     bus_type: BusType = Field(description="Bus type (e.g. 'CAN').", examples=["CAN"])
     monitor_name: Optional[str] = Field(
         default=None,
         description="Name of the monitor. Required for: get_state.",
         examples=["CANMonitor"],
     )
-    bus_platform_index: int = Field(default=0, description="Bus platform index.", examples=[0])
-    physical_bus_access_index: int = Field(default=0, description="Physical bus access index.", examples=[0])
+    bus_platform_index: int = Field(ge=0, default=0, description="Zero-based bus platform index.", examples=[0])
+    physical_bus_access_index: int = Field(
+        ge=0, default=0, description="Zero-based physical bus access index.", examples=[0]
+    )
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum records for 'list'.")
     offset: int = Field(default=0, ge=0, description="Zero-based offset for 'list' pagination.")
 
 
-class BusMonitorManageInput(BaseModel):
+class BusMonitorManageInput(ToolInput):
     """Input for bus_monitor_manage (mutating actions only)."""
 
     action: BusMonitorManageAction = Field(
@@ -436,12 +456,13 @@ class BusMonitorManageInput(BaseModel):
             "'remove' — remove a specific monitor (requires monitor_name; stop first); "
             "'clear_all' — remove all monitors from a physical bus access (requires confirm=True); "
             "'rename' — rename an existing monitor (requires monitor_name and new_name). "
-            "Use bus_monitor_query to query state or list monitors."
+            "Use controldesk_bus_monitor_query to query state or list monitors."
         ),
         examples=["start", "stop", "remove"],
     )
     system_index: int = Field(
-        description="System index.",
+        ge=0,
+        description="Zero-based system index.",
         examples=[1],
     )
     bus_type: BusType = Field(
@@ -454,13 +475,15 @@ class BusMonitorManageInput(BaseModel):
         examples=["CANMonitor"],
     )
     bus_platform_index: int = Field(
+        ge=0,
         default=0,
-        description="Bus platform index.",
+        description="Zero-based bus platform index.",
         examples=[0],
     )
     physical_bus_access_index: int = Field(
+        ge=0,
         default=0,
-        description="Physical bus access index.",
+        description="Zero-based physical bus access index.",
         examples=[0],
     )
     confirm: bool = Field(
@@ -475,7 +498,7 @@ class BusMonitorManageInput(BaseModel):
     )
 
 
-class BusMonitorSaveInput(BaseModel):
+class BusMonitorSaveInput(ToolInput):
     """Input for bus_monitor_save."""
 
     monitor_name: str = Field(
@@ -483,6 +506,7 @@ class BusMonitorSaveInput(BaseModel):
         examples=["CANMonitor"],
     )
     system_index: int = Field(
+        ge=0,
         description="Zero-based index of the target system (e.g. 1).",
         examples=[1],
     )
@@ -499,11 +523,10 @@ class BusMonitorSaveInput(BaseModel):
     time_axis: Optional[TimeAxis] = Field(
         default=None,
         description=(
-            "Optional. Time axis mode: 'Absolute' (UTC wall-clock timestamps), "
-            "'Relative' (seconds from start), or 'RecordingTime' (hardware recording time). "
+            "Optional. Time axis mode: 'ApplicationTime' or 'SyncTime'. "
             "When omitted, uses default save behavior without explicit time axis selection."
         ),
-        examples=["Absolute", "Relative"],
+        examples=["ApplicationTime", "SyncTime"],
     )
 
 
@@ -633,22 +656,3 @@ class BusMonitorRenameResult(DictModelMixin, BaseModel):
     old_name: str
     new_name: str
     timestamp_utc: str
-
-
-# ── Discover result models ────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the bus monitor domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class BusMonitorDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from bus_monitor_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

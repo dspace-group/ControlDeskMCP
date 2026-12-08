@@ -24,7 +24,6 @@ Usage::
 from __future__ import annotations
 
 from controldesk_mcp.com_bridge.errors import (
-    BridgeCircuitOpenError,
     BridgeConnectionError,
     BridgeError,
     BridgeOperationError,
@@ -39,7 +38,6 @@ from controldesk_mcp.models.errors import ErrorEnvelope
 _CATEGORY_MAP: dict[type[BridgeError], str] = {
     BridgeConnectionError: "CONNECTION",
     BridgeUiBlockedError: "UI_BLOCKING",
-    BridgeCircuitOpenError: "CIRCUIT",
     BridgePreconditionError: "PRECONDITION",
     BridgeTimeoutError: "TIMEOUT",
     BridgeVersionError: "VERSION_MISMATCH",
@@ -51,6 +49,7 @@ _CODE_CATEGORY_MAP: dict[str, str] = {
     "BRIDGE_ACCESS_DENIED": "SYSTEM",
     "BRIDGE_OUT_OF_MEMORY": "SYSTEM",
     "BRIDGE_NOT_LICENSED": "SYSTEM",
+    "COM_TYPE_LIBRARY_UNAVAILABLE": "SYSTEM",
     "BRIDGE_BAD_INPUT": "INPUT_VALIDATION",
     "BRIDGE_UNKNOWN": "UNKNOWN",
 }
@@ -80,7 +79,8 @@ def build_envelope(
 
     Args:
         exc: The caught BridgeError subclass.
-        correlation_id: UUID linking this error to an ILoLog entry.
+        correlation_id: UUID linking this error to an ILoLog entry. Reserved: no caller
+            passes one yet.
         com_interface: COM interface name, if available from the domain wrapper.
         com_method: COM method name, if available from the domain wrapper.
 
@@ -103,11 +103,26 @@ def build_envelope(
         message=str(exc),
         detail=detail,
         hresult=exc.hresult,
-        com_interface=com_interface,
-        com_method=com_method,
+        com_interface=com_interface or exc.com_interface,
+        com_method=com_method or exc.com_method,
         retryable=exc.retryable,
         recovery_hint=exc.recovery_hint,
         correlation_id=effective_corr_id,
+    )
+
+
+def unexpected_error_envelope(exc: Exception) -> ErrorEnvelope:
+    """Build a non-retryable ``BRIDGE_UNKNOWN`` envelope without the exception text.
+
+    Exception messages can contain caller-supplied names, paths, or values, so
+    only the exception type is reported.
+    """
+    return build_envelope(
+        BridgeOperationError(
+            f"Unexpected error ({type(exc).__name__}); the operation outcome is unknown.",
+            error_code="BRIDGE_UNKNOWN",
+            recovery_hint="Inspect the relevant ControlDesk state before deciding whether to retry.",
+        )
     )
 
 

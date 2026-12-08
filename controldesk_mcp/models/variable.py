@@ -9,11 +9,11 @@ Convention: one models module per domain under controldesk_mcp/models/<domain>.p
 from __future__ import annotations
 
 from enum import Enum
-from typing import Literal, Optional, Union
+from typing import Optional, Union
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -28,6 +28,7 @@ class VariableType(str, Enum):
     Map = "Map"
     ValueBlock = "ValueBlock"
     Struct = "Struct"
+    StructArray = "StructArray"
     MeasurementArray = "MeasurementArray"
     CommonAxis = "CommonAxis"
     Calculated = "Calculated"
@@ -60,7 +61,7 @@ class VariableReadType(str, Enum):
 # ── Input models ──────────────────────────────────────────────────────────────
 
 
-class VariableFindInput(BaseModel):
+class VariableFindInput(ToolInput):
     """Input for variable_find."""
 
     identifier: str = Field(
@@ -81,7 +82,7 @@ class VariableFindInput(BaseModel):
     )
 
 
-class VariableGetInfoInput(BaseModel):
+class VariableGetInfoInput(ToolInput):
     """Input for variable_get_info."""
 
     variable_name: str = Field(
@@ -90,7 +91,7 @@ class VariableGetInfoInput(BaseModel):
     )
 
 
-class VariableReadScalarInput(BaseModel):
+class VariableReadScalarInput(ToolInput):
     """Input for variable_read_scalar."""
 
     variable_name: str = Field(
@@ -105,7 +106,7 @@ class VariableReadScalarInput(BaseModel):
     )
 
 
-class VariableWriteScalarInput(BaseModel):
+class VariableWriteScalarInput(ToolInput):
     """Input for variable_write_scalar."""
 
     variable_name: str = Field(
@@ -127,7 +128,7 @@ class VariableWriteScalarInput(BaseModel):
     )
 
 
-class VariableReadCurveInput(BaseModel):
+class VariableReadCurveInput(ToolInput):
     """Input for variable_read_curve."""
 
     variable_name: str = Field(
@@ -143,7 +144,7 @@ class VariableReadCurveInput(BaseModel):
     )
 
 
-class VariableWriteCurveInput(BaseModel):
+class VariableWriteCurveInput(ToolInput):
     """Input for variable_write_curve."""
 
     variable_name: str = Field(
@@ -167,7 +168,7 @@ class VariableWriteCurveInput(BaseModel):
     )
 
 
-class VariableReadMapInput(BaseModel):
+class VariableReadMapInput(ToolInput):
     """Input for variable_read_map."""
 
     variable_name: str = Field(
@@ -180,7 +181,7 @@ class VariableReadMapInput(BaseModel):
     )
 
 
-class VariableWriteMapInput(BaseModel):
+class VariableWriteMapInput(ToolInput):
     """Input for variable_write_map."""
 
     variable_name: str = Field(
@@ -207,7 +208,7 @@ class VariableWriteMapInput(BaseModel):
     )
 
 
-class VariableListArrayElementsInput(BaseModel):
+class VariableListArrayElementsInput(ToolInput):
     """Input for variable_list_array_elements."""
 
     variable_name: str = Field(
@@ -227,7 +228,7 @@ class VariableListArrayElementsInput(BaseModel):
     )
 
 
-class VariableReadArrayElementInput(BaseModel):
+class VariableReadArrayElementInput(ToolInput):
     """Input for variable_read_array_element."""
 
     element_path: str = Field(
@@ -242,7 +243,7 @@ class VariableReadArrayElementInput(BaseModel):
     )
 
 
-class VariableWriteArrayElementInput(BaseModel):
+class VariableWriteArrayElementInput(ToolInput):
     """Input for variable_write_array_element."""
 
     element_path: str = Field(
@@ -258,7 +259,7 @@ class VariableWriteArrayElementInput(BaseModel):
     )
 
 
-class VariableListGroupVariablesInput(BaseModel):
+class VariableListGroupVariablesInput(ToolInput):
     """Input for variable_list_group_variables."""
 
     group_path: str = Field(
@@ -282,11 +283,14 @@ class VariableListGroupVariablesInput(BaseModel):
     )
 
 
-class VariableDescriptionListInput(BaseModel):
+class VariableDescriptionListInput(ToolInput):
     """Input for variable_description_list."""
 
     platform_name: str = Field(
-        description=("Name of the platform to query (e.g., 'XCP'). Use platform_list to enumerate valid names."),
+        description=(
+            "Name of the platform to query (e.g., 'XCP'). Use controldesk_platform_query with action='list' to "
+            "enumerate valid names."
+        ),
         examples=["XCP", "SCALEXIO_1"],
     )
     limit: int = Field(
@@ -302,7 +306,7 @@ class VariableDescriptionListInput(BaseModel):
     )
 
 
-class VariableDescriptionActivateInput(BaseModel):
+class VariableDescriptionActivateInput(ToolInput):
     """Input for variable_description_activate."""
 
     platform_name: str = Field(
@@ -317,7 +321,7 @@ class VariableDescriptionActivateInput(BaseModel):
     )
 
 
-class VariableDescriptionRemoveInput(BaseModel):
+class VariableDescriptionRemoveInput(ToolInput):
     """Input for variable_description_remove."""
 
     platform_name: str = Field(
@@ -332,7 +336,7 @@ class VariableDescriptionRemoveInput(BaseModel):
     )
 
 
-class VariableReadStringInput(BaseModel):
+class VariableReadStringInput(ToolInput):
     """Input for variable_read_string."""
 
     variable_name: str = Field(
@@ -341,7 +345,7 @@ class VariableReadStringInput(BaseModel):
     )
 
 
-class VariableWriteStringInput(BaseModel):
+class VariableWriteStringInput(ToolInput):
     """Input for variable_write_string."""
 
     variable_name: str = Field(
@@ -357,7 +361,7 @@ class VariableWriteStringInput(BaseModel):
     )
 
 
-class VariableReadInput(BaseModel):
+class VariableReadInput(ToolInput):
     """Input for the consolidated variable_read tool."""
 
     read_type: VariableReadType = Field(
@@ -407,7 +411,7 @@ class VariableWriteSimpleType(str, Enum):
     string = "string"
 
 
-class VariableWriteSimpleInput(BaseModel):
+class VariableWriteSimpleInput(ToolInput):
     """Input for the consolidated variable_write_simple tool."""
 
     write_type: VariableWriteSimpleType = Field(
@@ -461,8 +465,10 @@ class VariableFindResult(DictModelMixin, BaseModel):
     identifier: dict = {}
     name: str = ""
     is_readable: bool = False
-    is_writable: bool = False
-    is_changeable_only_during_initialization: bool = False
+    is_writable: bool | None = Field(default=None, description="Whether writable; null if the property is unavailable.")
+    is_changeable_only_during_initialization: bool | None = Field(
+        default=None, description="Whether initialization-only; null if the property is unavailable."
+    )
     unit: str = ""
     description: str = ""
     resolution_details: dict = {}
@@ -475,8 +481,10 @@ class VariableGetInfoResult(DictModelMixin, BaseModel):
     identifier: dict = {}
     name: str = ""
     is_readable: bool = False
-    is_writable: bool = False
-    is_changeable_only_during_initialization: bool = False
+    is_writable: bool | None = Field(default=None, description="Whether writable; null if the property is unavailable.")
+    is_changeable_only_during_initialization: bool | None = Field(
+        default=None, description="Whether initialization-only; null if the property is unavailable."
+    )
     unit: str = ""
     description: str = ""
 
@@ -485,6 +493,8 @@ class VariableListAllResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
     total_count: int
     by_type: dict = {}
+    has_more: bool = False
+    next_offset: int | None = None
 
 
 class VariableReadScalarResult(DictModelMixin, BaseModel):
@@ -497,9 +507,15 @@ class VariableReadScalarResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+_WRITE_SUCCESS_DESCRIPTION = (
+    "True when ControlDesk's setter completed. This does not confirm delivery to hardware or VEOS; "
+    "offline parameter writes can affect mirrored memory only."
+)
+
+
 class VariableWriteScalarResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     variable_type: str
     value_written: object
@@ -534,7 +550,7 @@ class VariableReadCurveResult(DictModelMixin, BaseModel):
 
 class VariableWriteCurveResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     function_values_count: int
     axis_values_count: int
@@ -555,7 +571,7 @@ class VariableReadMapResult(DictModelMixin, BaseModel):
 
 class VariableWriteMapResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     rows: int
     cols: int
@@ -581,7 +597,7 @@ class VariableReadArrayElementResult(DictModelMixin, BaseModel):
 
 class VariableWriteArrayElementResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     array_path: str
     index: int
@@ -640,7 +656,7 @@ class VariableReadStringResult(DictModelMixin, BaseModel):
 
 class VariableWriteStringResult(DictModelMixin, BaseModel):
     model_config = {"extra": "allow"}
-    written: bool
+    written: bool = Field(description=_WRITE_SUCCESS_DESCRIPTION)
     variable_name: str
     value_written: str
     timestamp_utc: str
@@ -685,68 +701,99 @@ class VariableDescriptionManageAction(str, Enum):
 # ── Consolidated input models ─────────────────────────────────────────────────
 
 
-class VariableWriteInput(BaseModel):
+class VariableWriteInput(ToolInput):
     """Input for the consolidated variable_write tool."""
 
-    action: VariableWriteAction
-    variable_name: Optional[str] = None
-    element_path: Optional[str] = None
-    value: Optional[Union[float, int, str]] = None
-    value_format: ValueFormat = ValueFormat.Converted
-    function_values: Optional[list] = None
-    axis_values: Optional[list[float]] = None
-    x_axis_values: Optional[list[float]] = None
-    y_axis_values: Optional[list[float]] = None
+    action: VariableWriteAction = Field(
+        description="Write type: 'scalar', 'array_element', 'string', 'curve', or 'map'.",
+        examples=["scalar"],
+    )
+    variable_name: Optional[str] = Field(
+        default=None,
+        description=(
+            "Required for action='scalar', 'string', 'curve', and 'map'. Name or connection path of the variable."
+        ),
+        examples=VariableWriteScalarInput.model_fields["variable_name"].examples,
+    )
+    element_path: Optional[str] = action_field(
+        VariableWriteArrayElementInput, "element_path", "action='array_element' (required)"
+    )
+    value: Optional[Union[float, int, str]] = Field(
+        default=None,
+        description=(
+            "Required for action='scalar', 'array_element', and 'string'. New value: a number in physical "
+            "(engineering) units for scalar and array_element, or a string for action='string'."
+        ),
+        examples=[1.5, "Calibration_v2.0.0"],
+    )
+    value_format: ValueFormat = action_field(
+        VariableWriteScalarInput,
+        "value_format",
+        "action='scalar', 'array_element', 'curve', and 'map'",
+        default=ValueFormat.Converted,
+    )
+    function_values: Optional[list] = Field(
+        default=None,
+        description=(
+            "Required for action='curve' (1-D list of numbers) and 'map' (2-D list of numbers). New function "
+            "values; must match the current length (curve) or [rows, cols] shape (map)."
+        ),
+        examples=[[0.0, 0.5, 1.0]],
+    )
+    axis_values: Optional[list[float]] = action_field(VariableWriteCurveInput, "axis_values", "action='curve'")
+    x_axis_values: Optional[list[float]] = action_field(VariableWriteMapInput, "x_axis_values", "action='map'")
+    y_axis_values: Optional[list[float]] = action_field(VariableWriteMapInput, "y_axis_values", "action='map'")
     dry_run: bool = Field(
         default=False,
         description=(
-            "When True, validates the target variable and returns the current value "
-            "together with the proposed value without writing to the ECU. "
-            "Use this to preview a change before committing it."
+            "When True, reads the scalar value path without writing. This may fail for curves or maps "
+            "and does not preview axis changes, validate permissions, or verify runtime safety."
         ),
     )
 
 
-class VariableListInput(BaseModel):
+class VariableListInput(ToolInput):
     """Input for the consolidated variable_list tool."""
 
-    action: VariableListAction
-    variable_name: Optional[str] = None
-    group_path: str = ""
+    action: VariableListAction = Field(
+        description="Listing to perform: 'list_all', 'list_array_elements', or 'list_group_variables'.",
+        examples=["list_all"],
+    )
+    variable_name: Optional[str] = action_field(
+        VariableListArrayElementsInput, "variable_name", "action='list_array_elements' (required)"
+    )
+    group_path: str = action_field(
+        VariableListGroupVariablesInput, "group_path", "action='list_group_variables'", default=""
+    )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
 
 
-class DataSetManageInput(BaseModel):
+class DataSetManageInput(ToolInput):
     """Input for the consolidated data_set_manage tool."""
 
-    action: DataSetManageAction
+    action: DataSetManageAction = Field(
+        description=(
+            "Page to activate on all eligible platforms: 'activate_working_page' or 'activate_reference_page'."
+        ),
+        examples=["activate_working_page"],
+    )
 
 
-class VariableDescriptionManageInput(BaseModel):
+class VariableDescriptionManageInput(ToolInput):
     """Input for the consolidated variable_description_manage tool."""
 
-    action: VariableDescriptionManageAction
-    platform_name: Optional[str] = None
-    variable_description_name: Optional[str] = None
+    action: VariableDescriptionManageAction = Field(
+        description="Operation to perform: 'list', 'activate', or 'remove'.",
+        examples=["list"],
+    )
+    platform_name: Optional[str] = action_field(
+        VariableDescriptionListInput, "platform_name", "every action (required)"
+    )
+    variable_description_name: Optional[str] = Field(
+        default=None,
+        description="Required for action='activate' and 'remove'. Name of the variable description.",
+        examples=VariableDescriptionActivateInput.model_fields["variable_description_name"].examples,
+    )
     offset: int = Field(default=0, ge=0, description="Zero-based offset for pagination.")
     limit: int = Field(default=200, ge=1, le=1000, description="Maximum number of records to return per call.")
-
-
-# ── Discover result models ─────────────────────────────────────────────────────
-
-
-class ToolActionEntry(DictModelMixin, BaseModel):
-    """Single tool entry in the variable domain catalogue."""
-
-    tool_name: str
-    purpose: str
-    actions: list[str]
-    required_params_per_action: dict[str, list[str]]
-
-
-class VariableDiscoverResult(DictModelMixin, BaseModel):
-    """Successful response from variable_discover."""
-
-    status: Literal["ok"] = "ok"
-    tools: list[ToolActionEntry]

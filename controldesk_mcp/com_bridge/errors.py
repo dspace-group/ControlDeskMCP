@@ -24,6 +24,8 @@ class BridgeError(Exception):
         self.recovery_hint = recovery_hint
         self.hresult = hresult
         self.correlation_id: str = ""
+        self.com_interface: str | None = None
+        self.com_method: str | None = None
 
 
 class BridgeConnectionError(BridgeError):
@@ -34,8 +36,8 @@ class BridgeConnectionError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_DISCONNECTED",
-        retryable: bool = True,
-        recovery_hint: str = "Ensure ControlDesk is running, then retry.",
+        retryable: bool = False,
+        recovery_hint: str = "Call controldesk_app_start_or_attach to connect to ControlDesk, then retry.",
         hresult: int | None = None,
     ) -> None:
         super().__init__(
@@ -55,8 +57,11 @@ class BridgeTimeoutError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_TIMEOUT",
-        retryable: bool = True,
-        recovery_hint: str = "Retry after a short delay.",
+        retryable: bool = False,
+        recovery_hint: str = (
+            "The operation may still be running or may have changed state. "
+            "Wait for ControlDesk to respond and check the operation state before retrying."
+        ),
         hresult: int | None = None,
     ) -> None:
         super().__init__(
@@ -139,10 +144,10 @@ class BridgeUiBlockedError(BridgeError):
         message: str,
         *,
         error_code: str = "COM_UI_BLOCKING",
-        retryable: bool = True,
+        retryable: bool = False,
         recovery_hint: str = (
-            "Dismiss the open ControlDesk dialog, or set "
-            "Platform.DisplayStatusInformation = False before long operations."
+            "Dismiss the open ControlDesk dialog, verify the current operation state, "
+            "then retry only if the operation is safe to repeat."
         ),
         hresult: int | None = None,
     ) -> None:
@@ -165,27 +170,6 @@ class BridgePreconditionError(BridgeError):
         error_code: str = "BRIDGE_PRECONDITION",
         retryable: bool = False,
         recovery_hint: str = "",
-        hresult: int | None = None,
-    ) -> None:
-        super().__init__(
-            message,
-            error_code=error_code,
-            retryable=retryable,
-            recovery_hint=recovery_hint,
-            hresult=hresult,
-        )
-
-
-class BridgeCircuitOpenError(BridgeError):
-    """Circuit breaker is OPEN — the operation has exceeded the failure threshold."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        error_code: str = "CIRCUIT_OPEN",
-        retryable: bool = True,
-        recovery_hint: str = ("Wait 30 s and retry, or call controldesk_app_start_or_attach to reset the connection."),
         hresult: int | None = None,
     ) -> None:
         super().__init__(

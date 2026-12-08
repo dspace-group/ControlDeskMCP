@@ -27,11 +27,11 @@ Our launcher :  scripts/inspect.ps1
 ```mermaid
 graph LR
     Dev["👨‍💻 Developer\n(browser)"]
-    Inspector["MCP Inspector\nnpx @modelcontextprotocol/inspector\n:5173"]
+    Inspector["MCP Inspector\nnpx @modelcontextprotocol/inspector\n:6274 + auth token"]
     Server["ControlDesk MCP Server\npython -m controldesk_mcp\n(stdio)"]
     CD["dSPACE ControlDesk\n(COM — Windows only)"]
 
-    Dev -- "HTTP :5173" --> Inspector
+    Dev -- "HTTP :6274 + auth token" --> Inspector
     Inspector -- "stdio (JSON-RPC)" --> Server
     Server -- "COM / win32com" --> CD
 ```
@@ -66,9 +66,11 @@ The browser UI proxies all MCP messages through the Inspector process.
 The script will:
 
 1. Verify `npx` is on PATH (fails with a helpful message if not).
-2. Run `uv sync --extra dev` to ensure Python deps are up-to-date.
-3. Start `npx -y @modelcontextprotocol/inspector python -m controldesk_mcp`.
-4. Open your browser to **http://localhost:5173**.
+2. Run `uv sync --extra dev` to ensure Python deps are up-to-date without
+   removing the development tools.
+3. Start `npx -y @modelcontextprotocol/inspector uv run python -m controldesk_mcp`.
+4. Open the URL, including its auth token, printed by the Inspector (typically
+   **http://localhost:6274**).
 
 Press **Ctrl+C** to stop both the Inspector and the server.
 
@@ -78,21 +80,23 @@ Press **Ctrl+C** to stop both the Inspector and the server.
 
 ```mermaid
 graph TD
-    UI["MCP Inspector UI\nhttp://localhost:5173"]
+    UI["MCP Inspector UI\nhttp://localhost:6274 + auth token"]
 
     UI --> Conn["🔌 Server Connection Pane\nTransport · command · env vars"]
     UI --> Tools["🔧 Tools Tab\nList · schemas · test calls · results"]
-    UI --> Resources["📄 Resources Tab\n5 resources + 1 URI template"]
-    UI --> Prompts["💬 Prompts Tab\n12 domain workflow prompts"]
-    UI --> Notif["🔔 Notifications Pane\nServer logs · protocol messages"]
+    UI --> Resources["📄 Resources Tab\n5 resources + 2 URI templates"]
+    UI --> Prompts["💬 Prompts Tab\n27 workflow prompts (18 core)"]
+    UI --> Notif["🔔 Notifications Pane\nProtocol messages · list changes"]
 ```
 
 ---
 
 ### Tools Tab
 
-All `@mcp.tool()` functions registered in `controldesk_mcp/tools/**` appear here.
-Registered via `controldesk_mcp/server/registry.py`.
+The tools of the enabled toolsets appear here: 48 with the default `core`,
+79 with `CONTROLDESK_TOOLSETS=all` (see [Toolsets](clients.md#toolsets)). In
+read-only mode only read-only tools are listed. Tools are registered via
+`controldesk_mcp/server/registry.py`.
 
 For each tool you can:
 
@@ -109,18 +113,25 @@ All resources are always available — no ControlDesk connection is required.
 
 Registered via `controldesk_mcp/resources/server_resources.py` and `controldesk_mcp/resources/domain_resources.py`.
 
-| URI                                      | Name              | Description                                              |
-| ---------------------------------------- | ----------------- | -------------------------------------------------------- |
-| `controldesk://server/info`              | ServerInfo        | Server version, transport, COM timeout settings          |
-| `controldesk://server/tool-catalog`      | ToolCatalog       | Full list of registered tools, sorted, with descriptions |
-| `controldesk://server/connection-status` | ConnectionStatus  | In-memory COM bridge state — no COM call made            |
-| `controldesk://server/domains`           | DomainList        | All tool domains + URI template hint                     |
-| `controldesk://tools/{domain}`           | DomainToolCatalog | **URI template** — filtered tool list for one domain     |
+| URI                                      | Name               | Description                                              |
+| ---------------------------------------- | ------------------ | -------------------------------------------------------- |
+| `controldesk://server/info`              | ServerInfo         | Server version, enabled toolsets, read-only mode, output schemas, COM timeouts |
+| `controldesk://server/tool-catalog`      | ToolCatalog        | Listed tools, sorted, with descriptions                  |
+| `controldesk://server/tool-groups`       | ToolGroupHierarchy | Domain → group → tool names for the listed tools         |
+| `controldesk://server/connection-status` | ConnectionStatus   | In-memory COM bridge state — no COM call made            |
+| `controldesk://server/domains`           | DomainList         | Tool domains + URI template hint                         |
+| `controldesk://tools/{domain}`           | DomainToolCatalog  | **URI template** — tool list for one domain              |
+| `controldesk://tools/{domain}/{group}`   | GroupToolCatalog   | **URI template** — tool list for one domain group        |
 
-> **URI Template:** The Inspector shows `controldesk://tools/{domain}` under "Resource Templates".
+The catalogues list only the tools the server lists in this configuration
+(enabled toolsets, read-only mode).
+
+> **URI Template:** The Inspector shows `controldesk://tools/{domain}` and
+> `controldesk://tools/{domain}/{group}` under "Resource Templates".
 > Fill in a domain name (e.g., `measurement`) to get a filtered tool catalog.
 > Valid domain values: `application`, `bus_logging`, `bus_monitor`, `bus_replay`,
-> `calibration`, `measurement`, `platform`, `project`, `recorder`, `tool_window`, `variable`.
+> `calibration`, `ecu_diagnostics`, `instrument`, `layout`, `measurement`,
+> `platform`, `project`, `recorder`, `tool_window`, `variable`.
 
 **How to use in the Inspector:**
 
@@ -145,21 +156,21 @@ a specific ControlDesk workflow. The Inspector lets you fill in prompt arguments
 and preview the generated messages before sending them to an LLM.
 
 Prompts are organised one file per domain under `controldesk_mcp/prompts/`.
+Like tools, they follow the toolsets: a prompt for the `bus`, `ecu` or
+`diagnostics` toolset is listed only when that toolset is enabled. The
+generated [prompts_list.json](customer-api/prompts_list.json) has every prompt
+with its arguments and description.
 
-| Prompt Name                 | File                     | Parameters                                                   | Purpose                                               |
-| --------------------------- | ------------------------ | ------------------------------------------------------------ | ----------------------------------------------------- |
-| `start_automation_session`  | `session_prompts.py`     | `project_path`, `platform_name`, `controldesk_version`       | Full session setup: app → project → platform → verify |
-| `diagnose_connection`       | `session_prompts.py`     | `error_message`, `tool_name`                                 | Diagnose COM / connection failures step by step       |
-| `run_measurement_workflow`  | `measurement_prompts.py` | `raster_name`, `sample_time_ms`, `signals`, `recording_name` | Configure and run a measurement recording end-to-end  |
-| `add_measurement_bookmark`  | `measurement_prompts.py` | `label`                                                      | Annotate a running recording with a bookmark          |
-| `read_write_variables`      | `variable_prompts.py`    | `variable_path`, `write_value`                               | Find, inspect, read, and optionally write a variable  |
-| `run_calibration_workflow`  | `calibration_prompts.py` | `platform_name`                                              | Online calibration: start, page switch, adjust, stop  |
-| `proposed_calibration_flow` | `calibration_prompts.py` | `platform_name`                                              | Propose parameter changes and apply or cancel         |
-| `configure_bus_logging`     | `bus_prompts.py`         | `logger_name`, `database_path`                               | Create, configure, start, and stop a bus logger       |
-| `run_bus_monitor`           | `bus_prompts.py`         | `monitor_name`, `output_path`                                | Capture live bus traffic and save to file             |
-| `replay_bus_data`           | `bus_prompts.py`         | `replay_name`, `source_path`                                 | Replay recorded bus data from a file                  |
-| `manage_project_workflow`   | `project_prompts.py`     | `project_path`, `project_name`, `platform_name`              | Create/open project, add platform, set up experiment  |
-| `export_experiment`         | `project_prompts.py`     | `experiment_name`, `output_path`                             | Export an experiment to a zip archive                 |
+| Toolset       | Prompts |
+| ------------- | ------- |
+| `core`        | `start_automation_session`, `diagnose_connection`, `manage_project_workflow`, `manage_project_roots`, `manage_experiments`, `export_experiment`, `manage_application_window`, `manage_tool_windows`, `run_measurement_workflow`, `add_measurement_bookmark`, `configure_measurement_triggers`, `manage_data_loggers`, `run_recorder_main_workflow`, `discover_variables`, `read_write_variables`, `manage_variable_descriptions`, `manage_layout_workflow`, `manage_instrument_workflow` |
+| `ecu`         | `run_calibration_workflow`, `proposed_calibration_flow`, `manage_calibration_data_sets` |
+| `bus`         | `configure_bus_logging`, `run_bus_monitor`, `replay_bus_data`, `manage_bus_filters` |
+| `diagnostics` | `ecu_diagnostics_setup_workflow`, `ecu_diagnostics_link_configuration` |
+
+Prompt arguments arrive as strings. A typed argument (for example
+`sample_time_ms` or `fullscreen`) must be a valid value such as `10` or
+`true`; anything else returns a `-32602` error that names the argument.
 
 **How to use in the Inspector:**
 
@@ -178,15 +189,18 @@ the Resources tab to verify that resource value independently.
 
 1. Add a `@mcp.prompt(name=..., ...)` function to `controldesk_mcp/prompts/<domain>_prompts.py` (create if new domain).
 2. Import the module in `controldesk_mcp/server/registry.py` under `# ── Prompts`.
-3. Add unit tests in `tests/unit/test_prompts/test_<domain>_prompts.py`.
-4. Update the prompt table in `AGENTS.md` and in this guide.
+3. If it walks through tools of a non-core toolset, add it to `PROMPT_TOOLSETS` in `controldesk_mcp/config/toolsets.py`.
+4. Add unit tests in `tests/unit/test_prompts/test_<domain>_prompts.py`. `test_prompt_contract.py` renders every prompt and checks its tool calls against the tool schemas.
+5. Regenerate the customer API docs (`python scripts/generate_customer_api_docs.py`) and update the table above.
 
 ---
 
 ### Notifications Pane
 
-Streams all `ctx.info()` / `ctx.warning()` / `ctx.error()` messages emitted by
-tool handlers plus the raw MCP protocol frames — useful for tracing COM errors.
+Shows protocol notifications such as tool- and prompt-list changes. The
+server writes its logs to stderr, not as MCP log notifications; the
+Inspector shows stderr output in its UI or in the terminal that started it,
+and every tool call adds one JSON invocation record there.
 
 ---
 
@@ -199,7 +213,7 @@ sequenceDiagram
     participant Srv as MCP Server
     participant CD as ControlDesk
 
-    Dev->>Insp: Open http://localhost:5173
+    Dev->>Insp: Open printed URL (typically localhost:6274 + auth token)
     Insp->>Srv: MCP initialize handshake
     Srv-->>Insp: capabilities (tools list)
     Insp-->>Dev: Show tools/resources/prompts
@@ -220,10 +234,12 @@ sequenceDiagram
    correct descriptions and schemas.
 2. **Check capability negotiation** — the Server Connection pane shows what
    the server advertised.
-3. **Test without ControlDesk first** — tools like `health` and `echo` always
-   work; COM-dependent tools return a structured error when disconnected.
-4. **Use the Notifications pane** when debugging — COM errors and structured
-   log messages appear there in real-time.
+3. **Test without ControlDesk first** — the resources (`controldesk://server/info`,
+   `connection-status`, the catalogues) always work; tools that need
+   ControlDesk return a structured error (`COM_DISCONNECTED`) when it is not
+   connected, and invalid arguments return `INVALID_ARGUMENT` before any COM call.
+4. **Watch stderr** when debugging — COM errors, structured logs and the
+   invocation record of every tool call are written there.
 5. **After changing a tool** — restart the Inspector (`Ctrl+C`, re-run the
    script) and reconnect; no hot-reload.
 
@@ -235,28 +251,27 @@ sequenceDiagram
 | --------------------------------------- | --------------------------------------------------------------- | --------------------------------------------------------------- |
 | `npx not found`                         | Node.js not installed                                           | Install from https://nodejs.org                                 |
 | Browser shows blank page                | Inspector still starting                                        | Wait 3–5 s and refresh                                          |
-| Tool returns `BridgeError`              | ControlDesk not running or not connected                        | Start ControlDesk, call `controldesk_app_start_or_attach` first |
-| Tool not visible in Inspector           | Tool not imported in `registry.py`                              | Add the import; restart Inspector                               |
+| Tool returns `COM_DISCONNECTED`         | ControlDesk not running or not connected                        | Start ControlDesk, call `controldesk_app_start_or_attach` first |
+| Tool returns `TOOLSET_DISABLED`         | Its toolset is not enabled                                      | Start the Inspector with `-e CONTROLDESK_TOOLSETS=all`          |
+| Tool not visible in Inspector           | Its toolset is not enabled, read-only mode, or the module is not imported in `registry.py` | Set `CONTROLDESK_TOOLSETS` / `CONTROLDESK_READ_ONLY`, or add the import; restart Inspector |
 | Schema shows `{}` for a tool            | Pydantic model missing or wrong type                            | Check `controldesk_mcp/models/<domain>.py`                      |
 | **Resources tab is empty**              | Resource modules not imported in `registry.py`                  | Ensure `import controldesk_mcp.resources.<module>` is present   |
 | **Prompts tab is empty**                | Prompt modules not imported in `registry.py`                    | Ensure `import controldesk_mcp.prompts.<module>` is present     |
-| `connection-status` shows `NOT_STARTED` | Server started but `controldesk_app_start_or_attach` not called | Call the tool in the Tools tab first                            |
+| `connection-status` shows `DISCONNECTED` | `controldesk_app_start_or_attach` not called yet (the server connects lazily) | Call the tool in the Tools tab first                  |
 
 ---
 
 ## VS Code Integration
 
-The Inspector is wired into VS Code as the **default build task** via
-[`.vscode/tasks.json`](../.vscode/tasks.json). This means the Inspector
-starts automatically alongside the server whenever you use the standard
-VS Code build shortcut.
+The Inspector task in [`.vscode/tasks.json`](../.vscode/tasks.json) is the
+`preLaunchTask` for the F5 debug configuration in
+[`.vscode/launch.json`](../.vscode/launch.json).
 
 ### Available Tasks
 
-| Task                                  | Shortcut                       | What It Does                                               |
-| ------------------------------------- | ------------------------------ | ---------------------------------------------------------- |
-| **Debug ControlDesk MCP Server**      | **F5**                         | Starts Inspector + server under debugpy — breakpoints work |
-| **Run Quality Gate** _(default test)_ | `Ctrl+Shift+P` → Run Test Task | Runs lint, format-check, layering check, and unit tests    |
+| Task                                  | Shortcut | What It Does                                               |
+| ------------------------------------- | -------- | ---------------------------------------------------------- |
+| **Debug ControlDesk MCP Server**      | **F5**   | Runs the Inspector pre-launch task; the debugger attaches to the server |
 
 ### Start Inspector from VS Code
 
@@ -264,26 +279,31 @@ VS Code build shortcut.
 F5   →   "Debug ControlDesk MCP Server"
 ```
 
-VS Code runs the `preLaunchTask` then launches the server under debugpy:
+F5 makes VS Code listen for a debugger connection on `127.0.0.1:5678` and
+runs the `preLaunchTask`:
 
 1. Starts `npx @modelcontextprotocol/inspector --config .vscode/mcp-inspector.json` in a dedicated terminal
-2. Launches `python -m controldesk_mcp` with `MCP_TRANSPORT=streamable-http` on `http://127.0.0.1:8000/mcp`
-3. Breakpoints in tool and service code are hit immediately
-4. Open the Inspector browser tab → the ControlDesk MCP server is pre-configured → click **Connect**
+2. Open the Inspector browser tab → the **ControlDesk MCP (debug)** server is pre-configured → click **Connect**
+3. Inspector starts the server over stdio as `python -m debugpy --connect 127.0.0.1:5678 -m controldesk_mcp.main`; the server attaches to VS Code
+4. Breakpoints in tool and service code are hit
+
+The server uses the same stdio transport as real clients. `debugpy` comes with
+the `dev` extra (`uv sync --extra dev`). Start F5 before clicking **Connect**:
+if VS Code is not listening, the server cannot attach and exits.
 
 ```mermaid
 sequenceDiagram
     participant Dev as Developer (F5)
-    participant VS as VS Code (debugpy)
+    participant VS as VS Code (debugpy, listening)
     participant NPX as MCP Inspector (npx)
-    participant Srv as MCP Server (streamable-http)
+    participant Srv as MCP Server (stdio)
 
     Dev->>VS: F5 — "Debug ControlDesk MCP Server"
     VS->>NPX: preLaunchTask: npx @modelcontextprotocol/inspector --config mcp-inspector.json
-    VS->>Srv: python -m controldesk_mcp (debugpy attached)
-    Srv-->>VS: Uvicorn running on http://127.0.0.1:8000
     Dev->>NPX: Open Inspector browser → click Connect
-    NPX-->>Srv: HTTP POST /mcp (initialize)
+    NPX->>Srv: spawn python -m debugpy --connect 127.0.0.1:5678 -m controldesk_mcp.main
+    Srv-->>VS: debugger attaches
+    NPX-->>Srv: initialize (stdin/stdout)
     Srv-->>NPX: MCP handshake complete
 ```
 
@@ -349,10 +369,10 @@ The `workbench.mcp.serverOptions` command also opens a quickpick showing Start /
 | File                                                                                                | Purpose                                                                 |
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | [docs/architecture.md](architecture.md)                                                             | Five-layer server architecture, transport protocol, COM bridge          |
-| [AGENTS.md](../AGENTS.md)                                                                           | Non-obvious rules for AI coding agents                                  |
+| [.github/copilot-instructions.md](../.github/copilot-instructions.md)                               | Working rules for AI coding agents                                      |
 | [.vscode/launch.json](../.vscode/launch.json)                                                       | VS Code debug configuration — "Debug ControlDesk MCP Server"            |
 | [.vscode/tasks.json](../.vscode/tasks.json)                                                         | VS Code task definitions (Inspector pre-launch task)                    |
-| [.vscode/mcp-inspector.json](../.vscode/mcp-inspector.json)                                         | Inspector server config — pre-configures the ControlDesk MCP server URL |
+| [.vscode/mcp-inspector.json](../.vscode/mcp-inspector.json)                                         | Inspector server config — starts the server over stdio under debugpy    |
 | [controldesk_mcp/resources/server_resources.py](../controldesk_mcp/resources/server_resources.py)   | Server-level resources                                                  |
 | [controldesk_mcp/resources/domain_resources.py](../controldesk_mcp/resources/domain_resources.py)   | Domain tool catalog + URI template resource                             |
 | [controldesk_mcp/prompts/session_prompts.py](../controldesk_mcp/prompts/session_prompts.py)         | Session setup & diagnosis prompts                                       |

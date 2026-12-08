@@ -3,8 +3,50 @@
 from __future__ import annotations
 
 import json
+from pathlib import PureWindowsPath
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ToolInput(BaseModel):
+    """Tool arguments reject unrecognized fields instead of ignoring them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+def action_field(model: type[BaseModel], name: str, actions: str, **kwargs: Any) -> Any:
+    """Return a consolidated-input Field documented from a per-action model's field.
+
+    Defaults to ``default=None``; pass ``default=...`` to preserve a different existing default.
+    """
+    source = model.model_fields[name]
+    kwargs.setdefault("default", None)
+    return Field(description=f"For {actions}. {source.description}", examples=source.examples, **kwargs)
+
+
+class ToolInputValidationError(ValueError):
+    """Input validation error whose message contains no supplied values."""
+
+
+def is_safe_absolute_path(value: str) -> bool:
+    """Return True if *value* is an absolute Windows path without '..' segments.
+
+    Paths are interpreted as Windows paths on every OS, because they are passed
+    to ControlDesk, which always runs on Windows.
+    """
+    path = PureWindowsPath(value)
+    return path.is_absolute() and ".." not in path.parts
+
+
+def validate_absolute_path(field_name: str, value: str) -> str:
+    """Return *value* unchanged, or raise if it is relative or contains '..' segments."""
+    path = PureWindowsPath(value)
+    if not path.is_absolute():
+        raise ToolInputValidationError(f"{field_name} must be an absolute path.")
+    if ".." in path.parts:
+        raise ToolInputValidationError(f"{field_name} must not contain '..' segments.")
+    return value
 
 
 class DictModelMixin:

@@ -1,9 +1,9 @@
 """Shared test fixtures for the ControlDesk MCP Server test suite."""
 
-# ---------------------------------------------------------------------------
-# Future: add fixtures here for mocking the COM bridge once implemented.
-# Example:
-#   @pytest.fixture
-#   def mock_com_bridge(mocker):
-#       return mocker.patch("controldesk_mcp.com_bridge.connection.ComBridge")
-# ---------------------------------------------------------------------------
+import os
+
+# The server lists only the `core` toolset by default (CONTROLDESK_TOOLSETS).
+# Most tests cover every tool, so the suite runs with all toolsets; tests of
+# the default configuration set toolsets explicitly. Set before any test
+# module imports the server, which reads settings once at import.
+os.environ.setdefault("CONTROLDESK_TOOLSETS", "all")

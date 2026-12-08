@@ -10,6 +10,8 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.config.toolsets import parse_toolsets
+from controldesk_mcp.server.observability import InvocationMiddleware
 from controldesk_mcp.server.server import MCPServer
 from controldesk_mcp.utils.logger import configure_root_level, get_logger
 
@@ -64,7 +66,7 @@ async def _lifespan(server: MCPServer) -> Any:  # type: ignore[type-arg]
     # This keeps the lifespan fast so the MCP `initialize` handshake completes immediately.
     from controldesk_mcp import com_bridge  # noqa: PLC0415
 
-    await com_bridge.startup()
+    await com_bridge.startup(default_timeout_ms=cfg.com_timeout_ms)
     _log.info("STA thread started; COM connection deferred until first tool call")
 
     try:
@@ -84,16 +86,26 @@ _cfg = get_settings()
 
 mcp = MCPServer(
     name="ControlDesk MCP Server",
+    version=_cfg.server_version,
     instructions=(
         "Provides tools to automate dSPACE ControlDesk via COM. "
         "Read the resource `controldesk://server/info` to confirm the server version. "
         "All tools return JSON strings. "
         "On failure, tools return an error envelope with `error_code`, "
-        "`retryable`, and `recovery_hint` fields."
+        "`retryable`, and `recovery_hint` fields. "
+        "Tool names say what a tool does: `_query` and `_list` tools only read; `_manage` tools take an "
+        "`action` and can change state; `_io_manage` exports and imports files; `_admin_manage` removes, "
+        "renames or activates; for bus loggers, monitors, replays and filters, `_create` and `_configure` "
+        "set one up before `_manage` starts it; `_start` and `_stop` tools are not idempotent, so read the "
+        "state before repeating one."
     ),
     lifespan=_lifespan,
     log_level=_cfg.log_level,
+    output_schemas=_cfg.mcp_output_schemas,
+    toolsets=parse_toolsets(_cfg.controldesk_toolsets),
+    read_only=_cfg.controldesk_read_only,
 )
+mcp.add_outer_middleware(InvocationMiddleware(mcp))
 
 
 # ── Domain tool registration ──────────────────────────────────────────────────

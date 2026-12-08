@@ -7,14 +7,12 @@ Tools implemented (domain: application lifecycle):
     stop_controldesk            — Gracefully shut down ControlDesk
         app_get_logs        — Return available ControlDesk application log file paths
 
-  ADD_ON lazy (access via app_discover):
+  Additional operations:
     GROUP: WINDOW_MANAGEMENT
       app_window_manage — Window visibility, state, position, and fullscreen operations
                           (actions: set_visible, get_visibility, set_state, get_state,
                                     set_position, set_fullscreen)
 
-  META / Discovery:
-    app_discover        — Returns a catalogue of all lazy add-on tools and their actions
 
 Layer: MCP Tool (thin adapter) — owns @mcp.tool annotations and parameter declarations only.
 All orchestration is delegated to controldesk_mcp.services.application_service.
@@ -22,11 +20,7 @@ All orchestration is delegated to controldesk_mcp.services.application_service.
 
 from __future__ import annotations
 
-from mcp.server.mcpserver import Context
-
-from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.models.application import (
-    AppDiscoverResult,
     AppGetLogsInput,
     AppGetLogsResult,
     AppGetWindowStateResult,
@@ -46,7 +40,6 @@ from controldesk_mcp.models.application import (
     AppVersionConfirmationRequired,
     AppWindowManageAction,
     AppWindowManageInput,
-    ToolActionEntry,
 )
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -74,20 +67,19 @@ def _to_dict(data):
     name="controldesk_app_start_or_attach",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Starts a new ControlDesk instance or attaches to an existing running instance. "
-        + "If ControlDesk is not running, this launches a new process. "
-        + "If already running, this returns a handle to the existing application "
-        + "without launching a second copy. "
-        + "This is the entry point for all ControlDesk automation. "
-        + "All other tools depend on a successful call to this tool first. "
-        + "WARNING: if force_version_switch=True and a different ControlDesk version "
-        + "is already running, this quits the running instance (discarding unsaved "
-        + "work) before starting the requested version. "
-        + "Dry-run: set dry_run=True to preview whether a forced version switch would "
-        + "be needed and whether the active project has unsaved changes, without "
-        + "quitting or launching anything."
+        "Connects this server to ControlDesk: attaches to a running instance of the requested or "
+        "configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true "
+        "never launches or quits ControlDesk (not combinable with force_version_switch); without "
+        "controldesk_version it attaches to the running instance, preferring the configured "
+        "version. WARNING: "
+        "force_version_switch=true quits a connected instance of another version, discarding unsaved "
+        "work, before starting the requested one. Without it, a detected instance is not quit, but "
+        "starting another version may still affect it. Behaviour depends on COM registration and other "
+        "running versions. make_visible=false leaves the window as it is. Returns the observed window "
+        "visibility and state, or null with warnings. dry_run=true previews the action without launching "
+        "or quitting."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
 )
 async def start_controldesk(
@@ -115,13 +107,10 @@ async def start_controldesk(
     name="controldesk_app_stop",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Gracefully shuts down the ControlDesk application. "
-        + "All windows are closed, COM objects are released, "
-        + "and the ControlDesk process terminates. "
-        + "Optionally saves all open projects before shutting down. "
-        + "Dry-run: set dry_run=True to preview the shutdown — the tool checks whether the "
-        + "active project has unsaved changes and reports the impact of save_all_projects "
-        + "without quitting ControlDesk."
+        "Shuts ControlDesk down: closes every window, releases COM objects and ends the process. "
+        "save_all_projects=true saves all open projects first. To disconnect a single platform instead, "
+        "use controldesk_platform_disconnect. dry_run=true reports whether the active project has unsaved"
+        " changes and what save_all_projects would do, without quitting."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
@@ -149,11 +138,9 @@ async def stop_controldesk(
     name="controldesk_app_get_logs",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Returns available ControlDesk application log file paths for diagnostics. "
-        "Use this when a tool call failed, timed out, or ControlDesk crashed and you "
-        "need to inspect what happened in ControlDesk logs. "
-        "By default, this searches ControlDesk-compatible log folders under LOCALAPPDATA "
-        "and returns files matching ControlDesk*.log."
+        "Lists ControlDesk's own application log files for diagnosis after a failed or timed-out call or "
+        "a crash. Searches the ControlDesk log folders under LOCALAPPDATA for ControlDesk*.log by default"
+        " and returns their paths, paginated. Reads files only; needs no connection to ControlDesk."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
@@ -167,7 +154,7 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-# ADD_ON lazy tools — deferred; access via app_discover
+# Additional tools
 # ═══════════════════════════════════════════════════════════════════════════════
 
 # ── Tool 4 — app_window_manage ───────────────────────────────────────────────
@@ -178,18 +165,13 @@ async def app_get_logs(params: AppGetLogsInput) -> AppGetLogsResult | ErrorEnvel
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Manages ControlDesk main window operations. "
-        "Set 'action' to specify what to do: "
-        "'set_visible' — show or hide the window (requires visible); "
-        "'get_visibility' — query whether the window is currently visible; "
-        "'set_state' — set display state Normal/Maximized/Minimized/Hidden (requires window_state); "
-        "'get_state' — query current display state; "
-        "'set_position' — position and resize the window in pixels "
-        "(requires left, top, width, height); "
-        "'set_fullscreen' — enable or disable full-screen mode (requires enabled). "
-        "Full-screen differs from Maximized: full-screen removes the window frame entirely."
+        "Shows, hides, positions or reads the state of the ControlDesk main window. For panels inside the"
+        " window, use controldesk_tool_window_manage. Actions: 'set_visible' (requires visible); "
+        "'get_visibility'; 'set_state' — Normal, Maximized, Minimized or Hidden (requires window_state); "
+        "'get_state'; 'set_position' — position and size in pixels (requires left, top, width, height); "
+        "'set_fullscreen' (requires enabled). Full screen removes the window frame; Maximized keeps it."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=False, idempotent=True),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.WINDOW_MANAGEMENT),
 )
 async def app_window_manage(
@@ -280,53 +262,3 @@ async def app_window_manage(
     if "error_code" in data_dict:
         return ErrorEnvelope(**{k: v for k, v in data_dict.items() if k != "markdown"})
     return AppSetFullscreenResult(**data_dict)
-
-
-# ═══════════════════════════════════════════════════════════════════════════════
-# META / Discovery — registered only when lazy ADD_ON tools exist
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ── Tool 5 — app_discover ────────────────────────────────────────────────────
-
-
-@mcp.tool(
-    name="controldesk_app_discover",
-    tool_category=MCPToolCategory.SEARCH,
-    description=(
-        "Returns a catalogue of all available application management operations "
-        "that are not loaded by default. Call this tool first when you need to manage "
-        "the ControlDesk window (visibility, state, position, or full-screen). "
-        "The catalogue lists each tool, its purpose, and the actions it supports."
-    ),
-    annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.APPLICATION, ToolGroup.LIFECYCLE),
-)
-async def app_discover(ctx: Context) -> AppDiscoverResult:
-    cfg = get_settings()
-    if cfg.tool_ttl_enabled:
-        await mcp.evict_stale_domains(cfg.tool_ttl_seconds, ctx)
-    await mcp.activate_domain_tools(ToolDomain.APPLICATION, ctx)
-    return AppDiscoverResult(
-        tools=[
-            ToolActionEntry(
-                tool_name="controldesk_app_window_manage",
-                purpose="Manage ControlDesk main window: visibility, state, position, fullscreen.",
-                actions=[
-                    "set_visible",
-                    "get_visibility",
-                    "set_state",
-                    "get_state",
-                    "set_position",
-                    "set_fullscreen",
-                ],
-                required_params_per_action={
-                    "set_visible": ["visible"],
-                    "get_visibility": [],
-                    "set_state": ["window_state"],
-                    "get_state": [],
-                    "set_position": ["left", "top", "width", "height"],
-                    "set_fullscreen": ["enabled"],
-                },
-            ),
-        ]
-    )

@@ -15,12 +15,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import controldesk_mcp.com_bridge as bridge
-from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeTimeoutError
+from controldesk_mcp.com_bridge.domains import application_com
+from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
 from controldesk_mcp.models.application import (
     AppGetLogsInput,
     AppQuitInput,
     AppSetWindowVisibleInput,
     AppStartOrAttachInput,
+    MainWindowState,
 )
 from controldesk_mcp.models.base import DryRunPreviewResult
 from controldesk_mcp.models.errors import ErrorEnvelope
@@ -55,6 +57,180 @@ def _make_connected_bridge() -> MagicMock:
 
 class TestStartOrAttach:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [False, True])
+    async def test_attach_only_rejects_forced_version_switch_before_any_action(self, dry_run: bool) -> None:
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach, start_or_attach
+
+        params = AppStartOrAttachInput(attach_only=True, force_version_switch=True, dry_run=dry_run)
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock) as connect,
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock) as dispatch,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await (dry_run_start_or_attach(params) if dry_run else start_or_attach(params))
+
+        assert result["error_code"] == "APP_ATTACH_ONLY_SWITCH_UNSUPPORTED"
+        connect.assert_not_awaited()
+        dispatch.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_attach_only_rejects_connected_version_conflict_without_switching(self) -> None:
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        params = AppStartOrAttachInput(controldesk_version="2026-B", attach_only=True, make_visible=False)
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value="2026-A"),
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock) as connect,
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock) as dispatch,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await start_or_attach(params)
+
+        assert result["error_code"] == "APP_ATTACH_ONLY_VERSION_CONFLICT"
+        connect.assert_not_awaited()
+        dispatch.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_reports_observed_window_state_without_changing_it(self) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        dispatched_fns = []
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            dispatched_fns.append(fn)
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
+            raise AssertionError(f"Unexpected dispatch: {fn}")
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False),
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
+
+        assert result["action"] == "attached"
+        assert result["window_visible"] is True
+        assert result["window_state"] == "Minimized"
+        assert application_com.show_window not in dispatched_fns
+        assert application_com.set_window_state not in dispatched_fns
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("failed_member", "missing_field"),
+        [("get_window_visible", "window_visible"), ("get_window_state", "window_state")],
+    )
+    async def test_unavailable_window_metadata_preserves_completed_attach_or_launch(
+        self, failed_member: str, missing_field: str
+    ) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        is_new = failed_member == "get_window_state"
+        error = (
+            BridgeTimeoutError("window state read timed out")
+            if is_new
+            else BridgeOperationError("unavailable", error_code="WINDOW_METADATA_UNAVAILABLE")
+        )
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == getattr(application_com, failed_member):
+                raise error
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Minimized"
+            raise AssertionError(f"Unexpected dispatch: {fn}")
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch(
+                "controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=is_new
+            ) as connect,
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
+
+        connect.assert_awaited_once()
+        assert result["action"] == ("launched" if is_new else "attached")
+        assert result[missing_field] is None
+        if missing_field == "window_visible":
+            assert result["window_state"] == "Minimized"
+        else:
+            assert result["window_visible"] is True
+        assert any(error.error_code in warning for warning in result["warnings"])
+        assert any("do not retry" in warning.lower() for warning in result["warnings"])
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("failed_step", ["get_app", "show_window", "set_window_state", "get_version"])
+    async def test_post_connect_failures_report_partial_success(self, failed_step: str) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = _make_connected_bridge()
+        app = conn.get_app.return_value
+        failed_functions = {
+            "get_app": conn.get_app,
+            "show_window": application_com.show_window,
+            "set_window_state": application_com.set_window_state,
+            "get_version": application_com.get_version,
+        }
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            if fn == failed_functions[failed_step]:
+                raise BridgeOperationError(f"{failed_step} failed", error_code="POST_CONNECT_STEP_FAILED")
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Maximized"
+            return None
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            mock_cfg.return_value.com_launch_timeout_ms = 30_000
+            result = await start_or_attach(
+                AppStartOrAttachInput(make_visible=True, initial_window_state=MainWindowState.Maximized)
+            )
+
+        assert result["status"] == "ok"
+        assert result["action"] == "launched"
+        assert result["warnings"]
+        assert any("POST_CONNECT_STEP_FAILED" in warning for warning in result["warnings"])
+        assert any("do not retry start/attach blindly" in warning.lower() for warning in result["warnings"])
+        if failed_step in {"get_app", "get_version"}:
+            assert result["controldesk_version"] is None
+        else:
+            assert result["controldesk_version"] == "26.2"
+
+    @pytest.mark.asyncio
     async def test_returns_attached_result_on_existing_instance(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
@@ -70,7 +246,7 @@ class TestStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, "2026-A"],
+                side_effect=[app_mock, "2026-A", True, "Normal"],
             ),
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -114,7 +290,7 @@ class TestStartOrAttach:
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, "2026-A"],
+                side_effect=[app_mock, "2026-A", True, "Normal"],
             ),
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -128,6 +304,107 @@ class TestStartOrAttach:
 
 
 class TestDryRunStartOrAttach:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("connected_version", ["", "2026-A"])
+    async def test_attach_only_preview_never_claims_to_launch_or_quit(self, connected_version: str) -> None:
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+        params = AppStartOrAttachInput(controldesk_version="2026-B", attach_only=True, make_visible=False, dry_run=True)
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=connected_version),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=["2026-B"]) as dispatch,
+            patch("controldesk_mcp.services.project_service.project_get_info", new_callable=AsyncMock) as project_info,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            result = await dry_run_start_or_attach(params)
+
+        assert isinstance(result, DryRunPreviewResult)
+        assert result["current_state"]["attach_only"] is True
+        assert result["would_execute"] is (not connected_version)
+        if connected_version:
+            assert "cannot quit or switch" in result["message"]
+            dispatch.assert_not_awaited()
+        else:
+            assert "without launching or quitting" in result["message"]
+            assert result["current_state"]["running_version"] == "2026-B"
+            assert result["current_state"]["running_versions"] == ["2026-B"]
+            dispatch.assert_awaited_once_with(application_com.get_running_versions)
+        project_info.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("explicit", "running", "target", "would_execute"),
+        [
+            ("", ["2026-B"], "2026-B", True),
+            ("", [], "2026-A", False),
+            ("2026-A", ["2026-B"], "2026-A", False),
+        ],
+    )
+    async def test_attach_only_preview_resolves_running_version(
+        self, explicit: str, running: list[str], target: str, would_execute: bool
+    ) -> None:
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+        params = AppStartOrAttachInput(controldesk_version=explicit, attach_only=True, make_visible=False, dry_run=True)
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=running),
+        ):
+            mock_cfg.return_value.controldesk_version = "2026-A"
+            result = await dry_run_start_or_attach(params)
+
+        assert result["target"] == target
+        assert result["would_execute"] is would_execute
+        assert result["current_state"]["running_versions"] == running
+        if not would_execute:
+            assert "would fail without launching" in result["message"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("force_version_switch", [False, True])
+    async def test_disconnected_different_version_preview_matches_action(self, force_version_switch: bool) -> None:
+        from controldesk_mcp.com_bridge.domains import application_com
+        from controldesk_mcp.services.application_service import dry_run_start_or_attach, start_or_attach
+
+        conn = MagicMock()
+        app = conn.get_app.return_value
+        params = AppStartOrAttachInput(
+            controldesk_version="2024-A",
+            make_visible=False,
+            force_version_switch=force_version_switch,
+        )
+
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                side_effect=["2026-B", app, "24.1", True, "Minimized"],
+            ) as mock_dispatch,
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+            patch("controldesk_mcp.services.project_service.project_get_info", new_callable=AsyncMock) as project_info,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            preview = await dry_run_start_or_attach(params)
+            result = await start_or_attach(params)
+
+        assert isinstance(preview, DryRunPreviewResult)
+        assert preview["would_execute"] is True
+        assert preview["current_state"]["version_switch_required"] is False
+        assert preview["current_state"]["running_version"] == "2026-B"
+        assert "without explicitly quitting" in preview["message"]
+        assert "cannot determine" in preview["message"]
+        assert result["action"] == "attached"
+        connect.assert_awaited_once_with("2024-A", attach_only=False)
+        project_info.assert_not_awaited()
+        assert all(call.args[0] is not application_com.quit_application for call in mock_dispatch.await_args_list)
+
     @pytest.mark.asyncio
     async def test_reports_forced_switch_with_unsaved_project(self) -> None:
         info = ProjectGetInfoResult(
@@ -193,14 +470,59 @@ class TestDryRunStartOrAttach:
                 )
             )
 
-        assert result["current_state"]["project_open"] is False
+        assert result["current_state"]["project_open"] is None
+        assert result["current_state"]["project_state_available"] is False
         assert "would need to be quit" in result["message"]
+        assert "cannot determine whether unsaved changes" in result["message"]
+
+    @pytest.mark.asyncio
+    async def test_reports_running_instance_when_bridge_is_disconnected(self) -> None:
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                return_value="2026-B",
+            ) as mock_dispatch,
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+            result = await dry_run_start_or_attach(AppStartOrAttachInput(controldesk_version="2026-B", dry_run=True))
+
+        assert result["current_state"]["running_version"] == "2026-B"
+        assert result["current_state"]["version_switch_required"] is False
+        assert "connect to ControlDesk 2026-B" in result["message"]
+        mock_dispatch.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_auto_detect_preview_does_not_assume_detected_instance_is_target(self) -> None:
+        with (
+            patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value="2026-B"),
+        ):
+            mock_cfg.return_value.controldesk_version = ""
+            from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+            result = await dry_run_start_or_attach(AppStartOrAttachInput(dry_run=True))
+
+        assert result["would_execute"] is True
+        assert "auto-detected installed version" in result["message"]
+        assert "cannot determine" in result["message"]
 
     @pytest.mark.asyncio
     async def test_reports_no_switch_when_nothing_running(self) -> None:
         with (
             patch("controldesk_mcp.services.application_service.get_settings") as mock_cfg,
-            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=None),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch(
+                "controldesk_mcp.com_bridge.dispatch",
+                new_callable=AsyncMock,
+                return_value="",
+            ),
         ):
             mock_cfg.return_value.controldesk_version = ""
             from controldesk_mcp.services.application_service import dry_run_start_or_attach
@@ -209,7 +531,7 @@ class TestDryRunStartOrAttach:
 
         assert result["would_execute"] is True
         assert result["current_state"]["version_switch_required"] is False
-        assert "without quitting anything" in result["message"]
+        assert "without explicitly quitting anything" in result["message"]
 
 
 # ── set_window_visible ────────────────────────────────────────────────────────
@@ -362,13 +684,31 @@ class TestDryRunQuitApplication:
         with patch(
             "controldesk_mcp.services.project_service.project_get_info",
             new_callable=AsyncMock,
-            return_value=ErrorEnvelope(error_code="E001", category="UNKNOWN", message="no project", retryable=False),
+            return_value=ErrorEnvelope(
+                error_code="BRIDGE_NO_PROJECT", category="PRECONDITION", message="no project", retryable=False
+            ),
         ):
             from controldesk_mcp.services.application_service import dry_run_quit_application
 
             result = await dry_run_quit_application(AppQuitInput(dry_run=True))
 
         assert result["current_state"]["project_open"] is False
+
+    @pytest.mark.asyncio
+    async def test_preserves_project_query_errors(self) -> None:
+        error = ErrorEnvelope(
+            error_code="BRIDGE_COM_ERROR", category="OPERATION", message="IsModified failed", retryable=False
+        )
+        with patch(
+            "controldesk_mcp.services.project_service.project_get_info",
+            new_callable=AsyncMock,
+            return_value=error,
+        ):
+            from controldesk_mcp.services.application_service import dry_run_quit_application
+
+            result = await dry_run_quit_application(AppQuitInput(dry_run=True))
+
+        assert result is error
 
 
 # ── get_window_visibility ─────────────────────────────────────────────────────
@@ -456,3 +796,46 @@ class TestGetLogs:
         assert result["status"] == "ok"
         assert result["total_found"] == 1
         assert result["files"][0]["path"].endswith("ControlDesk.20240702.log")
+
+    @pytest.mark.asyncio
+    async def test_pages_with_offset_and_stable_order_for_equal_mtimes(self, tmp_path: Path) -> None:
+        log_dir = tmp_path / "Log"
+        log_dir.mkdir(parents=True)
+        for name in ("ControlDesk.c.log", "ControlDesk.a.log", "ControlDesk.b.log"):
+            path = log_dir / name
+            path.write_text(name, encoding="utf-8")
+            os.utime(path, (1_700_000_000, 1_700_000_000))
+
+        with patch(
+            "controldesk_mcp.services.application_service._discover_candidate_log_folders",
+            return_value=[log_dir],
+        ):
+            from controldesk_mcp.services.application_service import get_logs
+
+            first = await get_logs(AppGetLogsInput(limit=2, newest_first=False))
+            last = await get_logs(AppGetLogsInput(limit=2, offset=first["next_offset"], newest_first=False))
+
+        assert [f["name"] for f in first["files"]] == ["ControlDesk.a.log", "ControlDesk.b.log"]
+        assert (first["total_found"], first["total_available"], first["has_more"], first["next_offset"]) == (
+            2,
+            3,
+            True,
+            2,
+        )
+        assert [f["name"] for f in last["files"]] == ["ControlDesk.c.log"]
+        assert (last["offset"], last["total_found"], last["has_more"], last["next_offset"]) == (2, 1, False, None)
+
+    @pytest.mark.asyncio
+    async def test_enumeration_failure_does_not_echo_exception_text(self) -> None:
+        with (
+            patch(
+                "controldesk_mcp.services.application_service._discover_candidate_log_folders",
+                side_effect=PermissionError(r"secret C:\Users\someone\Log"),
+            ),
+        ):
+            from controldesk_mcp.services.application_service import get_logs
+
+            result = await get_logs(AppGetLogsInput())
+
+        assert result["error_code"] == "LOG_ENUMERATION_FAILED"
+        assert "secret" not in result["message"]

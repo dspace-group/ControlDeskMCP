@@ -95,18 +95,21 @@ class TestManageDataLoggers:
         assert len(result) == 1
         assert result[0]["role"] == "user"
 
-    def test_includes_create_configure_start_stop(self) -> None:
+    def test_includes_documented_lifecycle_only(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import manage_data_loggers
 
         text = _text(manage_data_loggers())
-        for tool in (
+        for step in (
             "controldesk_measurement_data_logger_manage",
             "action='create'",
-            "action='configure'",
+            "action='activate'",
             "action='start'",
             "action='stop'",
+            "action='deactivate'",
         ):
-            assert tool in text
+            assert step in text
+        assert "action='configure'" not in text
+        assert "output_file" not in text
 
     def test_includes_list_and_remove_steps(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import manage_data_loggers
@@ -120,10 +123,10 @@ class TestManageDataLoggers:
 
         assert "MyLogger" in _text(manage_data_loggers(logger_name="MyLogger"))
 
-    def test_output_file_in_prompt_when_provided(self) -> None:
+    def test_platform_name_in_prompt_when_provided(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import manage_data_loggers
 
-        assert "C:/data.mf4" in _text(manage_data_loggers(output_file="C:/data.mf4"))
+        assert "platform_name='MABX3'" in _text(manage_data_loggers(platform_name="MABX3"))
 
     def test_defaults_produce_valid_prompt(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import manage_data_loggers
@@ -150,7 +153,11 @@ class TestConfigureMeasurementTriggers:
     def test_includes_time_limit_condition(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers
 
-        assert "condition_time_limit" in _text(configure_measurement_triggers())
+        text = _text(configure_measurement_triggers())
+        assert "condition_time_limit" in text
+        assert "time_limit_seconds" in text
+        assert "stop_after_seconds" not in text
+        assert "with_trigger=true" in text
 
     def test_includes_trigger_based_condition(self) -> None:
         from controldesk_mcp.prompts.measurement_prompts import configure_measurement_triggers
