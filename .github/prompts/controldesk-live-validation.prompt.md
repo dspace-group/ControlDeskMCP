@@ -116,7 +116,7 @@ client.
 | C-16 | T0 | Fresh stdio client with default settings (no `CONTROLDESK_TOOLSETS`): `tools/list`, then `controldesk_bus_logger_query` `list` | 48 tools; the call returns `TOOLSET_DISABLED` naming `bus`, Bus Navigator and `CONTROLDESK_TOOLSETS`; no COM call |
 | C-17 | T0 | Fresh stdio client with `CONTROLDESK_READ_ONLY=true`: `tools/list`, then `controldesk_measurement_start` with `{"params": {"dry_run": true}}` | Only read-only tools listed (14 with `core`); the call returns `READ_ONLY_MODE`; measurement state unchanged |
 | C-18 | T0 | Start the server from a terminal with `CONTROLDESK_TOOLSETS=foo`, then with `MCP_TRANSPORT=streamable-http` | Each exits with code 2 and one line on stderr naming the setting; no traceback |
-| C-19 | T0 | `controldesk_measurement_raster_manage` `raster_list` with `limit=20`, then its returned `next_offset` | Rasters from every measurement platform, correct total and distinct bounded pages; positive sampling periods converted from seconds to milliseconds, `raster_interval_ms=null` for event/merged rasters without a fixed positive period. Do not interpret null as a requested sampling interval or create a replacement raster implicitly |
+| C-19 | T0 | `controldesk_measurement_raster_manage` `raster_list` with `limit=20`, then its returned `next_offset` | Rasters from every measurement platform, correct total and distinct bounded pages; positive sampling periods converted from seconds to milliseconds, `raster_interval_ms=null` for event/merged rasters without a fixed positive period, and `is_additional`/`original_raster` naming the copied raster for additional rasters only. Do not interpret null as a requested sampling interval or create a replacement raster implicitly |
 
 ## BusNavigatorDemo
 

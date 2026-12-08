@@ -1244,39 +1244,113 @@ def run_data_logger_action(app: Any, platform_name: str, logger_name: str, actio
 
 # ── Tool 24: add_raster ───────────────────────────────────────────────────────
 
+_MISSING_MEMBER_HRESULTS = (-2147352570, -2147352573)  # DISP_E_UNKNOWNNAME, DISP_E_MEMBERNOTFOUND
 
-def add_raster(app: Any, platform_name: str, raster_interval_ms: float) -> dict[str, Any]:
-    """Add a measurement raster for a platform.
 
-    Returns: dict with added=True, platform_name, raster_name, raster_interval_ms
-    Raises: BridgeError on COM error; a failed name read after Add is an unknown outcome
-    """
+def _is_missing_member(exc: Exception) -> bool:
+    return isinstance(exc, AttributeError) or bool(exc.args and exc.args[0] in _MISSING_MEMBER_HRESULTS)
+
+
+def _interval_ms(period_seconds: float) -> float | None:
+    if not isfinite(period_seconds) or (period_seconds < 0 and period_seconds != -1):
+        raise ValueError("Invalid measurement raster sampling period")
+    return period_seconds * 1000 if period_seconds > 0 else None
+
+
+def _original_raster_name(raster: Any) -> str | None:
+    """Return the base raster name of an additional raster, or None for other rasters."""
+    try:
+        original = raster.OriginalRaster
+    except Exception as exc:
+        if _is_missing_member(exc):
+            return None
+        raise
+    return None if original is None else str(original.Name)
+
+
+def _resolve_platform_rasters(app: Any, platform_name: str) -> Any:
+    interface, method = "IXaApplication", "MeasurementDataManagement"
     try:
         mdm = app.MeasurementDataManagement
-    except Exception as exc:
-        raise map_com_error(exc, interface="IXaApplication", method="MeasurementDataManagement") from exc
-
-    try:
+        interface, method = "IXaMeasurementDataManagement", "MeasurementConfiguration"
         config = mdm.MeasurementConfiguration
+        interface, method = "IXaMeasurementConfiguration", "Platforms"
+        platforms = config.Platforms
+        interface, method = "IXaMeasurementPlatforms", "Count"
+        count = platforms.Count
+        for i in range(count):
+            interface, method = "IXaMeasurementPlatforms", "Item"
+            platform = platforms.Item(i)
+            interface, method = "IXaMeasurementPlatform", "Name"
+            if str(platform.Name) == platform_name:
+                interface, method = "IXaMeasurementPlatform", "Rasters"
+                return platform.Rasters
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaMeasurementDataManagement", method="MeasurementConfiguration") from exc
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    raise BridgePreconditionError(
+        f"No measurement platform named '{platform_name}' exists in the active experiment.",
+        error_code="MEASUREMENT_RASTER_NOT_FOUND",
+        recovery_hint="Call controldesk_measurement_raster_manage with action='raster_list' to see platform names.",
+    )
+
+
+def _find_raster(rasters: Any, raster_name: str) -> Any | None:
+    interface, method = "IXaMeasurementRasters", "Count"
+    try:
+        count = rasters.Count
+        for i in range(count):
+            interface, method = "IXaMeasurementRasters", "Item"
+            raster = rasters.Item(i)
+            interface, method = "IXaMeasurementRaster", "Name"
+            if str(raster.Name) == raster_name:
+                return raster
+    except Exception as exc:
+        raise _measurement_configuration_com_error(exc, interface, method) from exc
+    return None
+
+
+def _raster_not_found(platform_name: str, raster_name: str) -> BridgePreconditionError:
+    return BridgePreconditionError(
+        f"Platform '{platform_name}' has no measurement raster named '{raster_name}'.",
+        error_code="MEASUREMENT_RASTER_NOT_FOUND",
+        recovery_hint="Call controldesk_measurement_raster_manage with action='raster_list' to see raster names.",
+    )
+
+
+def add_raster(app: Any, platform_name: str, raster_name: str, new_raster_name: str) -> dict[str, Any]:
+    """Add an additional raster as a named copy of an existing platform raster.
+
+    ControlDesk cannot create a raster from an arbitrary interval; the copy inherits the
+    sampling period of ``raster_name``.
+
+    Returns: dict with added=True, platform_name, raster_name, original_raster_name, raster_interval_ms
+    Raises: BridgeError on COM error; a failed read-back after the add is an unknown outcome
+    """
+    rasters = _resolve_platform_rasters(app, platform_name)
+    if _find_raster(rasters, new_raster_name) is not None:
+        raise BridgePreconditionError(
+            f"Platform '{platform_name}' already has a raster named '{new_raster_name}'.",
+            error_code="MEASUREMENT_RASTER_NAME_EXISTS",
+            recovery_hint="Choose a different new_raster_name, or use the existing raster.",
+        )
+    base = _find_raster(rasters, raster_name)
+    if base is None:
+        raise _raster_not_found(platform_name, raster_name)
 
     try:
-        rasters = config.Rasters
+        raster = base.AddAdditionalRaster(new_raster_name)
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaMeasurementConfiguration", method="Rasters") from exc
+        raise map_com_error(exc, interface="IXaMeasurementTriggeredRaster", method="AddAdditionalRaster") from exc
 
+    interface, method = "IXaMeasurementAdditionalTriggeredRaster", "Name"
     try:
-        raster = rasters.Add(platform_name, raster_interval_ms)
+        created_name = str(raster.Name)
+        interface, method = "IXaMeasurementAdditionalTriggeredRaster", "SamplingPeriod"
+        interval_ms = _interval_ms(float(raster.SamplingPeriod))
     except Exception as exc:
-        raise map_com_error(exc, interface="IXaMeasurementRasters", method="Add") from exc
-
-    try:
-        raster_name = str(raster.Name)
-    except Exception as exc:
-        mapped = map_com_error(exc, interface="IXaMeasurementRaster", method="Name")
+        mapped = map_com_error(exc, interface=interface, method=method)
         error = BridgeOperationError(
-            f"Raster add may have succeeded, but reading the created raster name failed: {mapped}",
+            f"Raster add may have succeeded, but reading the created raster failed: {mapped}",
             error_code="MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN",
             retryable=False,
             recovery_hint=(
@@ -1285,14 +1359,15 @@ def add_raster(app: Any, platform_name: str, raster_interval_ms: float) -> dict[
             ),
             hresult=mapped.hresult,
         )
-        error.com_interface, error.com_method = mapped.com_interface, mapped.com_method
+        error.com_interface, error.com_method = interface, method
         raise error from exc
 
     return {
         "added": True,
         "platform_name": platform_name,
-        "raster_name": raster_name,
-        "raster_interval_ms": raster_interval_ms,
+        "raster_name": created_name,
+        "original_raster_name": raster_name,
+        "raster_interval_ms": interval_ms,
         "timestamp_utc": _timestamp_utc(),
     }
 
@@ -1304,6 +1379,7 @@ def list_rasters(app: Any) -> dict[str, Any]:
     """List all measurement rasters for all platforms.
 
     Returns: dict with total_rasters and rasters array; nonperiodic intervals are null.
+    Additional rasters carry is_additional=True and their original_raster name.
     Raises: BridgeError on COM error or invalid raster metadata
     """
     interface, method = "IXaApplication", "MeasurementDataManagement"
@@ -1336,14 +1412,16 @@ def list_rasters(app: Any) -> dict[str, Any]:
                 interface, method = "IXaMeasurementRaster", "Name"
                 raster_name = str(raster.Name)
                 interface, method = "IXaMeasurementRaster", "SamplingPeriod"
-                period_seconds = float(raster.SamplingPeriod)
-                if not isfinite(period_seconds) or (period_seconds < 0 and period_seconds != -1):
-                    raise ValueError("Invalid measurement raster sampling period")
+                interval_ms = _interval_ms(float(raster.SamplingPeriod))
+                interface, method = "IXaMeasurementAdditionalTriggeredRaster", "OriginalRaster"
+                original = _original_raster_name(raster)
                 rasters_list.append(
                     {
                         "platform_name": platform_name,
                         "raster_name": raster_name,
-                        "raster_interval_ms": period_seconds * 1000 if period_seconds > 0 else None,
+                        "raster_interval_ms": interval_ms,
+                        "is_additional": original is not None,
+                        "original_raster": original,
                     }
                 )
 
@@ -1359,29 +1437,41 @@ def list_rasters(app: Any) -> dict[str, Any]:
 
 
 def remove_raster(app: Any, platform_name: str, raster_name: str) -> dict[str, Any]:
-    """Remove a measurement raster by platform and name.
+    """Remove an additional raster by platform and name.
+
+    Platform rasters come from the variable description and cannot be removed.
 
     Returns: dict with removed=True, platform_name, raster_name
-    Raises: BridgeOperationError on COM error
+    Raises: BridgeError on COM error or when the raster is missing or not removable
     """
+    rasters = _resolve_platform_rasters(app, platform_name)
+    raster = _find_raster(rasters, raster_name)
+    if raster is None:
+        raise _raster_not_found(platform_name, raster_name)
     try:
-        mdm = app.MeasurementDataManagement
-        config = mdm.MeasurementConfiguration
-        rasters = config.Rasters
-        raster = rasters.Item(raster_name)
-        rasters.Remove(raster)
-
-        return {
-            "removed": True,
-            "platform_name": platform_name,
-            "raster_name": raster_name,
-            "timestamp_utc": _timestamp_utc(),
-        }
-    except Exception:
-        raise BridgeOperationError(
-            f"Failed to remove raster '{raster_name}' for platform '{platform_name}'. "
-            f"Raster may not exist or measurement is running."
+        original = _original_raster_name(raster)
+    except Exception as exc:
+        raise _measurement_configuration_com_error(
+            exc, "IXaMeasurementAdditionalTriggeredRaster", "OriginalRaster"
+        ) from exc
+    if original is None:
+        raise BridgePreconditionError(
+            f"Raster '{raster_name}' on platform '{platform_name}' is not an additional raster and cannot be removed.",
+            error_code="MEASUREMENT_RASTER_NOT_REMOVABLE",
+            recovery_hint="Only rasters with is_additional=true in action='raster_list' can be removed.",
         )
+
+    try:
+        raster.Remove()
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaMeasurementAdditionalTriggeredRaster", method="Remove") from exc
+
+    return {
+        "removed": True,
+        "platform_name": platform_name,
+        "raster_name": raster_name,
+        "timestamp_utc": _timestamp_utc(),
+    }
 
 
 # ── Tool 27: configure_settings ───────────────────────────────────────────────

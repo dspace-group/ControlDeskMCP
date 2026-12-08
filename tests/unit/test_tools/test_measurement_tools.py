@@ -360,51 +360,47 @@ class TestMeasurementRasterManage:
         expected = MeasurementRasterAddResult(
             added=True,
             platform_name="XCP",
-            raster_name="XCP_5ms",
-            raster_interval_ms=5.0,
+            raster_name="10ms_copy",
+            original_raster_name="10ms",
+            raster_interval_ms=10.0,
             timestamp_utc=_TS,
         )
-        with _patch_svc("add_raster", return_value=expected):
+        with _patch_svc("add_raster", return_value=expected) as service:
             from controldesk_mcp.tools.measurement.management import measurement_raster_manage
 
             result = await measurement_raster_manage(
                 MeasurementRasterManageInput(
                     action=MeasurementRasterManageAction.raster_add,
                     platform_name="XCP",
-                    raster_interval_ms=5.0,
+                    raster_name="10ms",
+                    new_raster_name="10ms_copy",
                 )
             )
 
         assert isinstance(result, MeasurementRasterAddResult)
         assert result["added"] is True
+        sent = service.await_args.args[0]
+        assert (sent.platform_name, sent.raster_name, sent.new_raster_name) == ("XCP", "10ms", "10ms_copy")
 
     @pytest.mark.asyncio
-    async def test_raster_add_missing_platform(self) -> None:
+    @pytest.mark.parametrize(
+        ("fields", "missing"),
+        [
+            ({"raster_name": "10ms", "new_raster_name": "copy"}, "platform_name"),
+            ({"platform_name": "XCP", "new_raster_name": "copy"}, "raster_name"),
+            ({"platform_name": "XCP", "raster_name": "10ms"}, "new_raster_name"),
+        ],
+    )
+    async def test_raster_add_missing_param(self, fields: dict, missing: str) -> None:
         from controldesk_mcp.tools.measurement.management import measurement_raster_manage
 
         result = await measurement_raster_manage(
-            MeasurementRasterManageInput(
-                action=MeasurementRasterManageAction.raster_add,
-                raster_interval_ms=5.0,
-            )
+            MeasurementRasterManageInput(action=MeasurementRasterManageAction.raster_add, **fields)
         )
 
         assert isinstance(result, ErrorEnvelope)
         assert result["error_code"] == "MISSING_PARAM"
-
-    @pytest.mark.asyncio
-    async def test_raster_add_missing_interval(self) -> None:
-        from controldesk_mcp.tools.measurement.management import measurement_raster_manage
-
-        result = await measurement_raster_manage(
-            MeasurementRasterManageInput(
-                action=MeasurementRasterManageAction.raster_add,
-                platform_name="XCP",
-            )
-        )
-
-        assert isinstance(result, ErrorEnvelope)
-        assert result["error_code"] == "MISSING_PARAM"
+        assert missing in result["message"]
 
     @pytest.mark.asyncio
     async def test_raster_list(self) -> None:

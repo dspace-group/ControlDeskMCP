@@ -17,6 +17,7 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     list_signals,
     preview_start_measurement,
     preview_stop_measurement,
+    remove_raster,
     run_data_logger_action,
     signal_add,
     start_measurement,
@@ -425,61 +426,141 @@ def _raster_app(platforms: list[object]) -> SimpleNamespace:
     )
 
 
-def test_raster_add_returns_created_raster_details() -> None:
-    raster = SimpleNamespace(Name="20ms")
-    rasters = SimpleNamespace(Add=MagicMock(return_value=raster))
-    app = SimpleNamespace(
-        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
-    )
+def _platform(name: str, rasters: list[object]) -> SimpleNamespace:
+    return SimpleNamespace(Name=name, Rasters=SimpleNamespace(Count=len(rasters), Item=rasters.__getitem__))
 
-    result = add_raster(app, "Platform", 20.0)
+
+def test_raster_add_copies_base_raster_and_reports_inherited_interval() -> None:
+    created = SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01)
+    base = SimpleNamespace(Name="10ms", SamplingPeriod=0.01, AddAdditionalRaster=MagicMock(return_value=created))
+    app = _raster_app([_platform("Other", []), _platform("Platform", [SimpleNamespace(Name="1ms"), base])])
+
+    result = add_raster(app, "Platform", "10ms", "10ms_copy")
 
     assert result["added"] is True
     assert result["platform_name"] == "Platform"
-    assert result["raster_name"] == "20ms"
-    assert result["raster_interval_ms"] == 20.0
-    rasters.Add.assert_called_once_with("Platform", 20.0)
+    assert result["raster_name"] == "10ms_copy"
+    assert result["original_raster_name"] == "10ms"
+    assert result["raster_interval_ms"] == 10.0
+    base.AddAdditionalRaster.assert_called_once_with("10ms_copy")
+
+
+def test_raster_add_rejects_existing_name_without_mutating() -> None:
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock())
+    app = _raster_app([_platform("Platform", [base, SimpleNamespace(Name="taken")])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", "10ms", "taken")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NAME_EXISTS"
+    base.AddAdditionalRaster.assert_not_called()
+
+
+@pytest.mark.parametrize(("platform_name", "raster_name"), [("Missing", "10ms"), ("Platform", "Missing")])
+def test_raster_add_reports_missing_platform_or_base_raster(platform_name: str, raster_name: str) -> None:
+    app = _raster_app([_platform("Platform", [SimpleNamespace(Name="10ms")])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, platform_name, raster_name, "new")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_FOUND"
+    assert caught.value.retryable is False
 
 
 def test_raster_add_preserves_com_failure_details() -> None:
-    error = Exception(-2147352567, "Exception occurred.", (None, None, "Unsupported raster interval"))
-    rasters = SimpleNamespace(Add=MagicMock(side_effect=error))
-    app = SimpleNamespace(
-        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
-    )
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Too many additional rasters"))
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock(side_effect=error))
+    app = _raster_app([_platform("Platform", [base])])
 
     with pytest.raises(BridgeError) as caught:
-        add_raster(app, "Platform", 20.0)
+        add_raster(app, "Platform", "10ms", "10ms_copy")
 
     assert caught.value.__cause__ is error
     assert caught.value.error_code == "BRIDGE_OPERATION_FAILED"
     assert caught.value.hresult == 0x80020009
-    assert caught.value.com_interface == "IXaMeasurementRasters"
-    assert caught.value.com_method == "Add"
-    assert "Unsupported raster interval" in str(caught.value)
+    assert caught.value.com_interface == "IXaMeasurementTriggeredRaster"
+    assert caught.value.com_method == "AddAdditionalRaster"
+    assert "Too many additional rasters" in str(caught.value)
 
 
 def test_raster_add_reports_unknown_outcome_when_name_read_fails() -> None:
     error = Exception(-2147352567, "Exception occurred.", (None, None, "Name read failed"))
-    raster = MagicMock()
-    setattr(type(raster), "Name", PropertyMock(side_effect=error))
-    rasters = SimpleNamespace(Add=MagicMock(return_value=raster))
-    app = SimpleNamespace(
-        MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=SimpleNamespace(Rasters=rasters))
-    )
+    created = MagicMock()
+    setattr(type(created), "Name", PropertyMock(side_effect=error))
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock(return_value=created))
+    app = _raster_app([_platform("Platform", [base])])
 
     with pytest.raises(BridgeError) as caught:
-        add_raster(app, "Platform", 20.0)
+        add_raster(app, "Platform", "10ms", "10ms_copy")
 
     assert caught.value.__cause__ is error
     assert caught.value.error_code == "MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN"
     assert caught.value.retryable is False
     assert caught.value.hresult == 0x80020009
-    assert caught.value.com_interface == "IXaMeasurementRaster"
+    assert caught.value.com_interface == "IXaMeasurementAdditionalTriggeredRaster"
     assert caught.value.com_method == "Name"
     assert "Name read failed" in str(caught.value)
     assert "action='raster_list'" in caught.value.recovery_hint
-    rasters.Add.assert_called_once_with("Platform", 20.0)
+    base.AddAdditionalRaster.assert_called_once_with("10ms_copy")
+
+
+def test_raster_remove_removes_additional_raster() -> None:
+    additional = SimpleNamespace(Name="10ms_copy", OriginalRaster=SimpleNamespace(Name="10ms"), Remove=MagicMock())
+    app = _raster_app([_platform("Platform", [SimpleNamespace(Name="10ms"), additional])])
+
+    result = remove_raster(app, "Platform", "10ms_copy")
+
+    assert result["removed"] is True
+    assert result["raster_name"] == "10ms_copy"
+    additional.Remove.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "missing_member",
+    [AttributeError("OriginalRaster"), Exception(-2147352570, "Unknown name.")],
+)
+def test_raster_remove_rejects_platform_raster(missing_member: Exception) -> None:
+    class PlatformRaster:
+        Name = "10ms"
+        Remove = MagicMock()
+
+        @property
+        def OriginalRaster(self) -> object:  # noqa: N802
+            raise missing_member
+
+    raster = PlatformRaster()
+    app = _raster_app([_platform("Platform", [raster])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_REMOVABLE"
+    raster.Remove.assert_not_called()
+
+
+def test_raster_remove_reports_missing_raster() -> None:
+    app = _raster_app([_platform("Platform", [])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms_copy")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_FOUND"
+
+
+def test_raster_remove_preserves_com_failure_details() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Raster is in use"))
+    additional = SimpleNamespace(
+        Name="10ms_copy", OriginalRaster=SimpleNamespace(Name="10ms"), Remove=MagicMock(side_effect=error)
+    )
+    app = _raster_app([_platform("Platform", [additional])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms_copy")
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_interface == "IXaMeasurementAdditionalTriggeredRaster"
+    assert caught.value.com_method == "Remove"
+    assert "Raster is in use" in str(caught.value)
 
 
 def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> None:
@@ -487,6 +568,7 @@ def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> No
         SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0),
         SimpleNamespace(Name="Merged", SamplingPeriod=0.0),
         SimpleNamespace(Name="10ms", SamplingPeriod=0.01),
+        SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01, OriginalRaster=SimpleNamespace(Name="10ms")),
     ]
     app = _raster_app(
         [
@@ -502,13 +584,23 @@ def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> No
         ]
     )
 
+    def entry(platform: str, name: str, interval: float | None, original: str | None = None) -> dict:
+        return {
+            "platform_name": platform,
+            "raster_name": name,
+            "raster_interval_ms": interval,
+            "is_additional": original is not None,
+            "original_raster": original,
+        }
+
     assert list_rasters(app) == {
-        "total_rasters": 4,
+        "total_rasters": 5,
         "rasters": [
-            {"platform_name": "Transceiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "Merged", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0},
+            entry("Transceiver Node", "ID: 1041", None),
+            entry("Receiver Node", "ID: 1041", None),
+            entry("Receiver Node", "Merged", None),
+            entry("Receiver Node", "10ms", 10.0),
+            entry("Receiver Node", "10ms_copy", 10.0, "10ms"),
         ],
     }
 

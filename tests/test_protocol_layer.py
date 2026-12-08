@@ -1312,9 +1312,14 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
         (
             "controldesk_measurement_raster_manage",
             "add_raster",
-            {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5},
+            {"action": "raster_add", "platform_name": "VEOS", "raster_name": "5ms", "new_raster_name": "5ms_copy"},
             MeasurementRasterAddResult(
-                added=True, platform_name="VEOS", raster_name="5ms", raster_interval_ms=5, timestamp_utc=timestamp
+                added=True,
+                platform_name="VEOS",
+                raster_name="5ms_copy",
+                original_raster_name="5ms",
+                raster_interval_ms=5,
+                timestamp_utc=timestamp,
             ),
         ),
         (
@@ -1876,7 +1881,10 @@ async def test_raster_list_preserves_nonperiodic_intervals_and_pagination(mode, 
     from controldesk_mcp.server.app import mcp
     from controldesk_mcp.services import measurement_service
 
-    rasters = [SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0), SimpleNamespace(Name="10ms", SamplingPeriod=0.01)]
+    rasters = [
+        SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0),
+        SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01, OriginalRaster=SimpleNamespace(Name="10ms")),
+    ]
     platform = SimpleNamespace(Name="Receiver Node", Rasters=SimpleNamespace(Count=2, Item=rasters.__getitem__))
     config = SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda index: platform))
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
@@ -1900,14 +1908,26 @@ async def test_raster_list_preserves_nonperiodic_intervals_and_pagination(mode, 
     assert second.is_error is False
     page = json.loads(first.content[0].text)
     assert page["rasters"] == [
-        {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None}
+        {
+            "platform_name": "Receiver Node",
+            "raster_name": "ID: 1041",
+            "raster_interval_ms": None,
+            "is_additional": False,
+            "original_raster": None,
+        }
     ]
     assert page["total_rasters"] == 2
     assert page["has_more"] is True
     assert page["next_offset"] == 1
     last_page = json.loads(second.content[0].text)
     assert last_page["rasters"] == [
-        {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0}
+        {
+            "platform_name": "Receiver Node",
+            "raster_name": "10ms_copy",
+            "raster_interval_ms": 10.0,
+            "is_additional": True,
+            "original_raster": "10ms",
+        }
     ]
     assert last_page["total_rasters"] == 2
     assert last_page["has_more"] is False
@@ -1955,6 +1975,7 @@ async def test_addon_measurement_input_is_available_at_startup_and_rejects_unkno
     assert result.is_error is True
     text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
     assert "unexpected" in text
+    assert "raster_interval_ms" in text
     assert "Extra inputs" in text
     service.assert_not_awaited()
 

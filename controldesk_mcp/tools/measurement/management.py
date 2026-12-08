@@ -297,8 +297,10 @@ async def measurement_query(
     lazy_loading=True,
     description=(
         "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: "
-        "'raster_add' — add a raster (requires platform_name, raster_interval_ms); 'raster_list' — list "
-        "the configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name)."
+        "'raster_add' — copy an existing raster into an additional raster with the same period "
+        "(requires platform_name, raster_name, new_raster_name; up to 7 copies per raster); "
+        "'raster_list' — list the configured rasters; 'raster_remove' — remove an additional raster "
+        "(requires platform_name, raster_name; deselect its signals first)."
         " Before 'raster_add' or 'raster_remove', measurement must not be running "
         "(controldesk_measurement_query with action='get_state'). Signals are added with "
         "controldesk_measurement_manage."
@@ -315,19 +317,27 @@ async def measurement_raster_manage(
                 error_code="MISSING_PARAM",
                 category="INPUT_VALIDATION",
                 message="platform_name is required when action='raster_add'.",
-                recovery_hint="Set platform_name to the platform to add the raster to.",
+                recovery_hint="Set platform_name to the platform that owns the raster to copy.",
             )
-        if params.raster_interval_ms is None:
+        if params.raster_name is None:
             return ErrorEnvelope(
                 error_code="MISSING_PARAM",
                 category="INPUT_VALIDATION",
-                message="raster_interval_ms is required when action='raster_add'.",
-                recovery_hint="Set raster_interval_ms (e.g., 5.0 for 5ms).",
+                message="raster_name is required when action='raster_add'.",
+                recovery_hint="Set raster_name to an existing raster from action='raster_list'.",
+            )
+        if params.new_raster_name is None:
+            return ErrorEnvelope(
+                error_code="MISSING_PARAM",
+                category="INPUT_VALIDATION",
+                message="new_raster_name is required when action='raster_add'.",
+                recovery_hint="Set new_raster_name to an unused name for the additional raster.",
             )
         return await measurement_service.add_raster(
             MeasurementRasterAddInput(
                 platform_name=params.platform_name,
-                raster_interval_ms=params.raster_interval_ms,
+                raster_name=params.raster_name,
+                new_raster_name=params.new_raster_name,
             )
         )
     if params.action == MeasurementRasterManageAction.raster_list:

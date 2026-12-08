@@ -9868,7 +9868,7 @@
     },
     {
       "name": "controldesk_measurement_raster_manage",
-      "description": "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: 'raster_add' — add a raster (requires platform_name, raster_interval_ms); 'raster_list' — list the configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name). Before 'raster_add' or 'raster_remove', measurement must not be running (controldesk_measurement_query with action='get_state'). Signals are added with controldesk_measurement_manage.",
+      "description": "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: 'raster_add' — copy an existing raster into an additional raster with the same period (requires platform_name, raster_name, new_raster_name; up to 7 copies per raster); 'raster_list' — list the configured rasters; 'raster_remove' — remove an additional raster (requires platform_name, raster_name; deselect its signals first). Before 'raster_add' or 'raster_remove', measurement must not be running (controldesk_measurement_query with action='get_state'). Signals are added with controldesk_measurement_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -9908,23 +9908,6 @@
                   "XCP"
                 ]
               },
-              "raster_interval_ms": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "Sampling interval in ms (for raster_add).",
-                "examples": [
-                  1.0,
-                  5.0,
-                  10.0
-                ]
-              },
               "raster_name": {
                 "anyOf": [
                   {
@@ -9935,10 +9918,25 @@
                   }
                 ],
                 "default": null,
-                "description": "Raster name to remove (for raster_remove).",
+                "description": "Existing raster to copy (for raster_add) or additional raster to remove (for raster_remove).",
                 "examples": [
-                  "XCP_1ms",
-                  "XCP_5ms"
+                  "10ms",
+                  "10ms_triggered"
+                ]
+              },
+              "new_raster_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Name for the new additional raster (for raster_add).",
+                "examples": [
+                  "10ms_triggered"
                 ]
               },
               "limit": {
@@ -9986,8 +9984,19 @@
               "raster_name": {
                 "type": "string"
               },
+              "original_raster_name": {
+                "type": "string"
+              },
               "raster_interval_ms": {
-                "type": "number"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Inherited sampling period in ms; null for event-based or merged rasters."
               },
               "timestamp_utc": {
                 "type": "string"
@@ -9997,6 +10006,7 @@
               "added",
               "platform_name",
               "raster_name",
+              "original_raster_name",
               "raster_interval_ms",
               "timestamp_utc"
             ],

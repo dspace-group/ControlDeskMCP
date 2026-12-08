@@ -14,6 +14,10 @@ What changes for you when you update from 0.1.0:
 - **Breaking:** `force_driver_reset` in
   `controldesk_platform_hardware_manage` now defaults to `false`. Pass `true`
   explicitly to force a driver reset.
+- **Breaking:** `controldesk_measurement_raster_manage` action `raster_add`
+  now copies an existing raster: pass `platform_name`, `raster_name` (the
+  raster to copy) and `new_raster_name`. `raster_interval_ms` is no longer
+  accepted, because ControlDesk cannot create a raster from an interval.
 - **Only the `core` toolset is listed by default** (48 tools). Bus,
   calibration and ECU diagnostics tools need `CONTROLDESK_TOOLSETS`, for
   example `core,bus` or `all`; a call to a hidden tool returns
@@ -294,6 +298,12 @@ What changes for you when you update from 0.1.0:
   collection and converts sampling periods from seconds to milliseconds.
   Rasters without a fixed positive sampling period report a null interval;
   enumeration failures retain their COM member and HRESULT diagnostics.
+- Measurement raster `raster_add` and `raster_remove` used a raster
+  collection that ControlDesk does not have, so they always failed. `raster_add`
+  now creates an additional raster from an existing platform raster, and
+  `raster_remove` removes only such additional rasters; platform rasters
+  return `MEASUREMENT_RASTER_NOT_REMOVABLE`. `raster_list` entries now include
+  `is_additional` and `original_raster`.
 - The time-limit stop condition writes the documented numeric
   `StopConditionType`, sets the limit before enabling it, and returns the
   previous settings. A partial write returns the non-retryable
