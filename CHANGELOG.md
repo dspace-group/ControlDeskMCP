@@ -228,6 +228,10 @@ What changes for you when you update from 0.1.0:
 
 ### Fixed
 
+- `controldesk_variable_data_set_manage` with `activate_working_page` or
+  `activate_reference_page` now returns `BRIDGE_NO_DATA_SETS` (precondition)
+  when the active variable descriptions have no such data set, such as VEOS
+  SDF descriptions. Before, it failed with `BRIDGE_UNKNOWN`.
 - `controldesk_project_list_recent` now returns subsequent pages across
   project roots. `count` is the page size, `total_count` is the full count,
   and `next_offset` is null when `has_more` is false.

@@ -1264,15 +1264,16 @@ def list_group_variables(app: Any, group_path: str = "") -> dict[str, Any]:
 
 
 def _activate_data_set(app: Any, data_set: str) -> dict[str, Any]:
-    """Activate *data_set* on every active variable description that exposes data sets."""
+    """Activate *data_set* on every active variable description that exposes it."""
     targets: list[tuple[str, Any]] = []
     for platform_name, var_desc in _require_active_descriptions(app):
         try:
-            data_sets = var_desc.DataSets
+            target = getattr(var_desc.DataSets, data_set)
         except Exception:  # noqa: BLE001
             continue
-        if data_sets is not None:
-            targets.append((platform_name, data_sets))
+        # SDF descriptions (e.g. VEOS) expose a DataSets object whose page entries are None.
+        if target is not None:
+            targets.append((platform_name, target))
     if not targets:
         raise BridgePreconditionError(
             "No active variable description exposes calibration data sets.",
@@ -1281,9 +1282,9 @@ def _activate_data_set(app: Any, data_set: str) -> dict[str, Any]:
         )
 
     activated: list[str] = []
-    for platform_name, data_sets in targets:
+    for platform_name, target in targets:
         try:
-            getattr(data_sets, data_set).Activate()
+            target.Activate()
         except Exception as exc:
             mapped = map_com_error(exc, interface="IXaDataSets", method=f"{data_set}.Activate")
             if not activated:
