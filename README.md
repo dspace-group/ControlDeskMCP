@@ -259,7 +259,7 @@ you have not licensed can only fail. The server therefore lists only the
 toolsets named in `CONTROLDESK_TOOLSETS`:
 
 - Default `core`: 48 tools, about 120 KB of `tools/list` (about 30k tokens).
-- `all`: 79 tools, about 194 KB. `core` is always included.
+- `all`: 80 tools, about 195 KB. `core` is always included.
 - A call to a tool outside the enabled toolsets returns `TOOLSET_DISABLED`,
   naming the toolset, its licence and the setting to change.
 - `CONTROLDESK_READ_ONLY=true` lists and runs only read-only tools (14 with

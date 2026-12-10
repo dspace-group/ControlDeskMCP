@@ -404,6 +404,10 @@ exists in the code and that every HRESULT-mapped code is listed.
 | `COM_DISPATCH_ERROR` | `OPERATION` | Other `FACILITY_DISPATCH` HRESULTs | No | Inspect the HRESULT and the installed automation interface |
 | `COM_TYPE_LIBRARY_UNAVAILABLE` | `SYSTEM` | `0x80029C4A` | No | Repair the ControlDesk installation or COM registration |
 | `BRIDGE_OPERATION_FAILED` | `OPERATION` | `0x80004005`, `0x80020009`, `0x80004002`, `0x80000001` | No | Check the ControlDesk Messages pane |
+| `MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN` | `OPERATION` | Underlying COM error while reading the added raster's name or sampling period | No | List rasters and inspect state before retrying |
+| `MEASUREMENT_RASTER_NOT_FOUND` | `PRECONDITION` | — | No | List rasters to get valid platform and raster names |
+| `MEASUREMENT_RASTER_NAME_EXISTS` | `PRECONDITION` | — | No | Choose a different `new_raster_name` or use the existing raster |
+| `MEASUREMENT_RASTER_NOT_REMOVABLE` | `PRECONDITION` | — | No | Only additional rasters (`is_additional=true`) can be removed |
 | `BRIDGE_INVALID_ARGUMENT` | `OPERATION` | `0x80070057`, `0x80020005`, `0x8002000B`, `0x8002000E` | No | Fix the parameter value |
 | `BRIDGE_ACCESS_DENIED` | `SYSTEM` | `0x80070005` | No | Check dSPACE license and user rights |
 | `BRIDGE_OUT_OF_MEMORY` | `SYSTEM` | `0x8007000E` | Yes | Free resources and retry |

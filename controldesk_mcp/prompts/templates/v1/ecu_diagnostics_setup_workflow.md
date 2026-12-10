@@ -32,6 +32,7 @@ Set up an ECU Diagnostics session in ControlDesk.
 
 6. Configure the logical link (protocol + physical connection):
    `controldesk_ecu_diagnostics_link_manage` with `action='configure_link', platform_name='${platform_name}', link_name='${link_arg}', protocol='${protocol}', physical_connection='${physical_connection}'`
+   → verify with `controldesk_ecu_diagnostics_link_query` with `platform_name='${platform_name}', link_name='${link_arg}'`; it reads the configured protocol and physical connection without selecting the link.
 
 7. List available interfaces for the link:
    `controldesk_ecu_diagnostics_link_manage` with `action='list_interfaces', platform_name='${platform_name}', link_name='${link_arg}'`

@@ -79,7 +79,7 @@ name stops the server at startup with the list of valid names.
 A tool outside the enabled toolsets is not listed. If a model calls it anyway,
 the call fails with `TOOLSET_DISABLED` and a hint that names the toolset and
 the setting. With only `core`, `tools/list` is about 120 KB (48 tools); with
-`all`, about 194 KB (79 tools).
+`all`, about 195 KB (80 tools).
 
 Prompts follow the same toolsets: the bus, calibration and diagnostics
 workflow prompts are listed only when their toolset is enabled, and
@@ -161,7 +161,7 @@ change the target between checks. Some lifecycle paths were checked live on
 ### Narrowing the tool list further
 
 The server lists the tools of the enabled [toolsets](#toolsets): 48 with
-`core`, 79 with `all`. Large tool lists use client context and can reduce
+`core`, 80 with `all`. Large tool lists use client context and can reduce
 tool-selection accuracy, so enable only the toolsets you have licensed and
 need; the client's tool picker can narrow the list further.
 

@@ -583,6 +583,42 @@ def list_logical_links(app: Any, platform_name: str) -> dict[str, Any]:
     }
 
 
+# ── get_logical_link_configuration ──────────────────────────────────────────
+
+
+def get_logical_link_configuration(app: Any, platform_name: str, link_name: str) -> dict[str, Any]:
+    """Read a named link's configuration without selecting it or updating the platform."""
+    plat = _require_diagnostic_platform(app, platform_name)
+    selection = _get_logical_link_selection(plat, platform_name)
+    interface, member = "IPmECUDiagnostics2LogicalLinkSelection", "LogicalLinks"
+    try:
+        links = selection.LogicalLinks
+        interface, member = "IPmECUDiagnostics2LogicalLinks", "Item"
+        link = links.Item(link_name)
+        interface, member = "IPmECUDiagnostics2LogicalLink", "Protocol"
+        protocol_code = link.Protocol
+        if type(protocol_code) is not int:
+            raise ValueError("Expected an integer diagnostic protocol code.")
+        member = "PhysicalConnection"
+        connection_code = link.PhysicalConnection
+        if type(connection_code) is not int:
+            raise ValueError("Expected an integer diagnostic physical connection code.")
+    except Exception as exc:
+        raise map_com_error(exc, interface=interface, method=member) from exc
+
+    return {
+        "platform_name": platform_name,
+        "link_name": link_name,
+        # KWP2000 is the canonical read-back name; ISO_14230 is an input alias.
+        "protocol": next((name for name, code in _PROTOCOL_INT.items() if code == protocol_code), None),
+        "protocol_code": protocol_code,
+        "physical_connection": next(
+            (name for name, code in _PHYSICAL_CONNECTION_INT.items() if code == connection_code), None
+        ),
+        "physical_connection_code": connection_code,
+    }
+
+
 # ── select_logical_link ───────────────────────────────────────────────────────
 
 

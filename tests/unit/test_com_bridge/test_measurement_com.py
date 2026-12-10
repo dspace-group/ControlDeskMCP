@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, PropertyMock
 import pytest
 
 from controldesk_mcp.com_bridge.domains.measurement_com import (
+    add_raster,
     configure_time_limit_condition,
     get_configuration,
     get_measurement_state,
@@ -16,6 +17,7 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     list_signals,
     preview_start_measurement,
     preview_stop_measurement,
+    remove_raster,
     run_data_logger_action,
     signal_add,
     start_measurement,
@@ -424,11 +426,149 @@ def _raster_app(platforms: list[object]) -> SimpleNamespace:
     )
 
 
+def _platform(name: str, rasters: list[object]) -> SimpleNamespace:
+    return SimpleNamespace(Name=name, Rasters=SimpleNamespace(Count=len(rasters), Item=rasters.__getitem__))
+
+
+def test_raster_add_copies_base_raster_and_reports_inherited_interval() -> None:
+    created = SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01)
+    base = SimpleNamespace(Name="10ms", SamplingPeriod=0.01, AddAdditionalRaster=MagicMock(return_value=created))
+    app = _raster_app([_platform("Other", []), _platform("Platform", [SimpleNamespace(Name="1ms"), base])])
+
+    result = add_raster(app, "Platform", "10ms", "10ms_copy")
+
+    assert result["added"] is True
+    assert result["platform_name"] == "Platform"
+    assert result["raster_name"] == "10ms_copy"
+    assert result["original_raster_name"] == "10ms"
+    assert result["raster_interval_ms"] == 10.0
+    base.AddAdditionalRaster.assert_called_once_with("10ms_copy")
+
+
+def test_raster_add_rejects_existing_name_without_mutating() -> None:
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock())
+    app = _raster_app([_platform("Platform", [base, SimpleNamespace(Name="taken")])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", "10ms", "taken")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NAME_EXISTS"
+    base.AddAdditionalRaster.assert_not_called()
+
+
+@pytest.mark.parametrize(("platform_name", "raster_name"), [("Missing", "10ms"), ("Platform", "Missing")])
+def test_raster_add_reports_missing_platform_or_base_raster(platform_name: str, raster_name: str) -> None:
+    app = _raster_app([_platform("Platform", [SimpleNamespace(Name="10ms")])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, platform_name, raster_name, "new")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_FOUND"
+    assert caught.value.retryable is False
+
+
+def test_raster_add_preserves_com_failure_details() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Too many additional rasters"))
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock(side_effect=error))
+    app = _raster_app([_platform("Platform", [base])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", "10ms", "10ms_copy")
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "BRIDGE_OPERATION_FAILED"
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaMeasurementTriggeredRaster"
+    assert caught.value.com_method == "AddAdditionalRaster"
+    assert "Too many additional rasters" in str(caught.value)
+
+
+def test_raster_add_reports_unknown_outcome_when_name_read_fails() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Name read failed"))
+    created = MagicMock()
+    setattr(type(created), "Name", PropertyMock(side_effect=error))
+    base = SimpleNamespace(Name="10ms", AddAdditionalRaster=MagicMock(return_value=created))
+    app = _raster_app([_platform("Platform", [base])])
+
+    with pytest.raises(BridgeError) as caught:
+        add_raster(app, "Platform", "10ms", "10ms_copy")
+
+    assert caught.value.__cause__ is error
+    assert caught.value.error_code == "MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaMeasurementAdditionalTriggeredRaster"
+    assert caught.value.com_method == "Name"
+    assert "Name read failed" in str(caught.value)
+    assert "action='raster_list'" in caught.value.recovery_hint
+    base.AddAdditionalRaster.assert_called_once_with("10ms_copy")
+
+
+def test_raster_remove_removes_additional_raster() -> None:
+    additional = SimpleNamespace(Name="10ms_copy", OriginalRaster=SimpleNamespace(Name="10ms"), Remove=MagicMock())
+    app = _raster_app([_platform("Platform", [SimpleNamespace(Name="10ms"), additional])])
+
+    result = remove_raster(app, "Platform", "10ms_copy")
+
+    assert result["removed"] is True
+    assert result["raster_name"] == "10ms_copy"
+    additional.Remove.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "missing_member",
+    [AttributeError("OriginalRaster"), Exception(-2147352570, "Unknown name.")],
+)
+def test_raster_remove_rejects_platform_raster(missing_member: Exception) -> None:
+    class PlatformRaster:
+        Name = "10ms"
+        Remove = MagicMock()
+
+        @property
+        def OriginalRaster(self) -> object:  # noqa: N802
+            raise missing_member
+
+    raster = PlatformRaster()
+    app = _raster_app([_platform("Platform", [raster])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_REMOVABLE"
+    raster.Remove.assert_not_called()
+
+
+def test_raster_remove_reports_missing_raster() -> None:
+    app = _raster_app([_platform("Platform", [])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms_copy")
+
+    assert caught.value.error_code == "MEASUREMENT_RASTER_NOT_FOUND"
+
+
+def test_raster_remove_preserves_com_failure_details() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Raster is in use"))
+    additional = SimpleNamespace(
+        Name="10ms_copy", OriginalRaster=SimpleNamespace(Name="10ms"), Remove=MagicMock(side_effect=error)
+    )
+    app = _raster_app([_platform("Platform", [additional])])
+
+    with pytest.raises(BridgeError) as caught:
+        remove_raster(app, "Platform", "10ms_copy")
+
+    assert caught.value.__cause__ is error
+    assert caught.value.com_interface == "IXaMeasurementAdditionalTriggeredRaster"
+    assert caught.value.com_method == "Remove"
+    assert "Raster is in use" in str(caught.value)
+
+
 def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> None:
     rasters = [
         SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0),
         SimpleNamespace(Name="Merged", SamplingPeriod=0.0),
         SimpleNamespace(Name="10ms", SamplingPeriod=0.01),
+        SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01, OriginalRaster=SimpleNamespace(Name="10ms")),
     ]
     app = _raster_app(
         [
@@ -444,13 +584,23 @@ def test_raster_list_uses_platform_rasters_and_converts_sampling_periods() -> No
         ]
     )
 
+    def entry(platform: str, name: str, interval: float | None, original: str | None = None) -> dict:
+        return {
+            "platform_name": platform,
+            "raster_name": name,
+            "raster_interval_ms": interval,
+            "is_additional": original is not None,
+            "original_raster": original,
+        }
+
     assert list_rasters(app) == {
-        "total_rasters": 4,
+        "total_rasters": 5,
         "rasters": [
-            {"platform_name": "Transceiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "Merged", "raster_interval_ms": None},
-            {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0},
+            entry("Transceiver Node", "ID: 1041", None),
+            entry("Receiver Node", "ID: 1041", None),
+            entry("Receiver Node", "Merged", None),
+            entry("Receiver Node", "10ms", 10.0),
+            entry("Receiver Node", "10ms_copy", 10.0, "10ms"),
         ],
     }
 
@@ -607,11 +757,61 @@ def test_get_stop_condition_reads_existing_settings_without_writing() -> None:
     condition = _RecordingStopCondition()
     object.__setattr__(condition, "Enabled", True)
     object.__setattr__(condition, "TimeLimit", 6.6)
+    start_condition = SimpleNamespace(
+        Enabled=True,
+        RecordingCycles=3,
+        TriggerDelay=0.25,
+        Trigger=SimpleNamespace(Name="StartRule"),
+    )
+    app = _stop_condition_app(condition)
+    app.MeasurementDataManagement.MainRecorder.StartCondition = start_condition
 
-    result = get_stop_condition(_stop_condition_app(condition))
+    result = get_stop_condition(app)
 
-    assert result == {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+    assert result == {
+        "enabled": True,
+        "condition_type": "TimeLimit",
+        "time_limit_seconds": 6.6,
+        "start_condition": {
+            "enabled": True,
+            "trigger_rule_name": "StartRule",
+            "trigger_delay_seconds": 0.25,
+            "recording_cycles": 3,
+        },
+    }
     assert condition.writes == []
+    assert start_condition.__dict__ == {
+        "Enabled": True,
+        "RecordingCycles": 3,
+        "TriggerDelay": 0.25,
+        "Trigger": start_condition.Trigger,
+    }
+
+
+def test_get_stop_condition_reports_start_property_com_failure() -> None:
+    error = Exception(-2147352567, "Exception occurred.", (None, None, "Could not read trigger delay"))
+
+    class StartCondition:
+        Enabled = False
+        RecordingCycles = 1
+        Trigger = None
+
+        def __getattr__(self, name: str) -> object:
+            if name == "TriggerDelay":
+                raise error
+            raise AttributeError(name)
+
+    app = _stop_condition_app(_RecordingStopCondition())
+    app.MeasurementDataManagement.MainRecorder.StartCondition = StartCondition()
+
+    with pytest.raises(BridgeError) as caught:
+        get_stop_condition(app)
+
+    assert caught.value.__cause__ is error
+    assert caught.value.hresult == 0x80020009
+    assert caught.value.com_interface == "IXaStartCondition"
+    assert caught.value.com_method == "TriggerDelay"
+    assert "Could not read trigger delay" in str(caught.value)
 
 
 def test_get_stop_condition_reports_when_main_recorder_is_unavailable() -> None:

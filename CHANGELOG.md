@@ -14,6 +14,10 @@ What changes for you when you update from 0.1.0:
 - **Breaking:** `force_driver_reset` in
   `controldesk_platform_hardware_manage` now defaults to `false`. Pass `true`
   explicitly to force a driver reset.
+- **Breaking:** `controldesk_measurement_raster_manage` action `raster_add`
+  now copies an existing raster: pass `platform_name`, `raster_name` (the
+  raster to copy) and `new_raster_name`. `raster_interval_ms` is no longer
+  accepted, because ControlDesk cannot create a raster from an interval.
 - **Only the `core` toolset is listed by default** (48 tools). Bus,
   calibration and ECU diagnostics tools need `CONTROLDESK_TOOLSETS`, for
   example `core,bus` or `all`; a call to a hidden tool returns
@@ -42,8 +46,14 @@ What changes for you when you update from 0.1.0:
 
 ### Added
 
+- `controldesk_ecu_diagnostics_link_query` reads a named Diagnostic2 link's
+  configured protocol and physical connection type without selecting or
+  updating the link. It returns raw ControlDesk codes for unrecognized values.
+  The ECU diagnostics setup prompt uses it to verify `configure_link`.
+
 - Read-only `controldesk_recorder_query` action `get_condition` returns the main
-  recorder stop condition.
+  recorder stop condition and, under `start_condition`, its enabled state,
+  trigger rule name, trigger delay and recording cycles.
 - Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
   value is empty and global measurement is stopped.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
@@ -118,7 +128,7 @@ What changes for you when you update from 0.1.0:
 
 - **Breaking:** only the `core` toolset is listed by default: 48 tools,
   about 120 KB of `tools/list` (about 30k tokens). Set
-  `CONTROLDESK_TOOLSETS=all` for all 79 tools (about 194 KB).
+  `CONTROLDESK_TOOLSETS=all` for all 80 tools (about 195 KB).
 - **Breaking:** all tools are registered at startup; lazy loading and
   tool eviction are removed, so the tool list no longer changes during a
   session (except through `controldesk_toolset_enable`). `TOOL_TTL_ENABLED`
@@ -218,6 +228,10 @@ What changes for you when you update from 0.1.0:
 
 ### Fixed
 
+- `controldesk_variable_data_set_manage` with `activate_working_page` or
+  `activate_reference_page` now returns `BRIDGE_NO_DATA_SETS` (precondition)
+  when the active variable descriptions have no such data set, such as VEOS
+  SDF descriptions. Before, it failed with `BRIDGE_UNKNOWN`.
 - `controldesk_project_list_recent` now returns subsequent pages across
   project roots. `count` is the page size, `total_count` is the full count,
   and `next_offset` is null when `has_more` is false.
@@ -294,6 +308,14 @@ What changes for you when you update from 0.1.0:
   collection and converts sampling periods from seconds to milliseconds.
   Rasters without a fixed positive sampling period report a null interval;
   enumeration failures retain their COM member and HRESULT diagnostics.
+- Measurement raster `raster_add` and `raster_remove` used a raster
+  collection that ControlDesk does not have, so they always failed. `raster_add`
+  now creates an additional raster from an existing platform raster, and
+  `raster_remove` removes only such additional rasters; platform rasters
+  return `MEASUREMENT_RASTER_NOT_REMOVABLE`. `raster_list` entries now include
+  `is_additional` and `original_raster`. A COM failure during the add keeps its
+  interface, method and HRESULT; if reading the new raster back fails, the
+  result is the non-retryable `MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN`.
 - The time-limit stop condition writes the documented numeric
   `StopConditionType`, sets the limit before enabling it, and returns the
   previous settings. A partial write returns the non-retryable

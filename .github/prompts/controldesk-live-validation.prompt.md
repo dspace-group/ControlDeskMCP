@@ -98,7 +98,7 @@ client.
 
 | ID | Tier | Call | Expected |
 |---|---|---|---|
-| C-1 | T0 | `tools/list`, `prompts/list` and `controldesk://server/tool-catalog` | With `all`: 79 tools and 27 prompts (`controldesk_toolset_enable` only for subscribed 2026-07-28 clients); the catalogue lists the same tools. No `*_discover` tools |
+| C-1 | T0 | `tools/list`, `prompts/list` and `controldesk://server/tool-catalog` | With `all`: 80 tools and 27 prompts (`controldesk_toolset_enable` only for subscribed 2026-07-28 clients); the catalogue lists the same tools. No `*_discover` tools |
 | C-2 | T0 | `controldesk_layout_list`, `controldesk_instrument_list` (`limit=20`) | Paginated results; no COM object placeholders |
 | C-3 | T0 | `controldesk_app_get_logs` (`limit=5`), then again with `offset` set to the returned `next_offset` | Bounded pages with `total_available`, `has_more`, and `next_offset`; no file repeats across the two pages |
 | C-4 | T0 | `controldesk_app_get_logs` with an unknown field in `params`; `controldesk_measurement_query` `get_state` with an invalid `limit` | `INVALID_ARGUMENT`, `retryable=false`, and the affected field; rejected values and mapping keys are omitted |
@@ -116,7 +116,10 @@ client.
 | C-16 | T0 | Fresh stdio client with default settings (no `CONTROLDESK_TOOLSETS`): `tools/list`, then `controldesk_bus_logger_query` `list` | 48 tools; the call returns `TOOLSET_DISABLED` naming `bus`, Bus Navigator and `CONTROLDESK_TOOLSETS`; no COM call |
 | C-17 | T0 | Fresh stdio client with `CONTROLDESK_READ_ONLY=true`: `tools/list`, then `controldesk_measurement_start` with `{"params": {"dry_run": true}}` | Only read-only tools listed (14 with `core`); the call returns `READ_ONLY_MODE`; measurement state unchanged |
 | C-18 | T0 | Start the server from a terminal with `CONTROLDESK_TOOLSETS=foo`, then with `MCP_TRANSPORT=streamable-http` | Each exits with code 2 and one line on stderr naming the setting; no traceback |
-| C-19 | T0 | `controldesk_measurement_raster_manage` `raster_list` with `limit=20`, then its returned `next_offset` | Rasters from every measurement platform, correct total and distinct bounded pages; positive sampling periods converted from seconds to milliseconds, `raster_interval_ms=null` for event/merged rasters without a fixed positive period. Do not interpret null as a requested sampling interval or create a replacement raster implicitly |
+| C-19 | T0 | `controldesk_measurement_raster_manage` `raster_list` with `limit=20`, then its returned `next_offset` | Rasters from every measurement platform, correct total and distinct bounded pages; positive sampling periods converted from seconds to milliseconds, `raster_interval_ms=null` for event/merged rasters without a fixed positive period, and `is_additional`/`original_raster` naming the copied raster for additional rasters only. Do not interpret null as a requested sampling interval or create a replacement raster implicitly |
+| C-20 | T0 | `controldesk_recorder_query` `get_condition` | Stop-condition settings plus `start_condition` with `enabled`, `trigger_rule_name`, `trigger_delay_seconds` and `recording_cycles`; recorder state unchanged. Keep this snapshot as the baseline before any condition change |
+| C-21 | T2 | With measurement stopped: `raster_add` copying an existing platform raster to a new name → `raster_list` → `raster_remove` of the copy → `raster_list` | The copy inherits the base interval and lists `is_additional=true` with `original_raster` naming the base; after removal the raster list matches the baseline |
+| C-22 | T2 | `raster_remove` on a built-in platform raster | Non-retryable `MEASUREMENT_RASTER_NOT_REMOVABLE`; raster list unchanged |
 
 ## BusNavigatorDemo
 
@@ -135,9 +138,11 @@ client.
 |---|---|---|---|
 | D-1 | T0 | `ecu_diagnostics_vehicle_manage` `list_vehicles` | `VI_DemoCar` selected |
 | D-2 | T0 | `ecu_diagnostics_link_manage` `list_links` | `LL_DemoECU` selected |
+| D-2a | T0 | `controldesk_ecu_diagnostics_link_query` on `ECUDiagnostics` / `LL_DemoECU` | Configured protocol `ISO_14229_UDS` (`2`) and physical connection type `CAN` (`1`) on the standard DiagDemo baseline; selection and platform connectivity unchanged. This is not a runtime connectivity check. |
 | D-3 | T0 | `ecu_diagnostics_db_manage` `list_files` | Recorded source paths as strings, not COM objects |
 | D-4 | T0 | `ecu_diagnostics_link_manage` `configure_link` and `ecu_diagnostics_link_setup` `configure_logical_link` with `physical_connection=LIN` | Non-retryable `BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION`; no mutation |
 | D-5 | T2 | `platform_disconnect` ECUDiagnostics → `configure_link` with the existing UDS/CAN values → `platform_connect` | Success; selection and protocol values are unchanged on read-back |
+| D-5a | T2 | Disconnected ECUDiagnostics: `configure_link` `LL_DemoECU` to UDS/`Ethernet` → `link_query` → `configure_link` back to UDS/`CAN` → `link_query` → `platform_connect` | Read-back shows physical connection `Ethernet` (`4`), then `CAN` (`1`); selection unchanged and the runtime baseline restored after reconnect. The project stays modified; do not save. This does not test Ethernet communication |
 | D-6 | T2 | `instrument_signal_manage` `connect` of a Display instrument to a read-only diagnostic variable | `instrument_query` `get_info` returns the exact path |
 
 ## VEOS demo

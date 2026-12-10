@@ -6259,6 +6259,119 @@
       }
     },
     {
+      "name": "controldesk_ecu_diagnostics_link_query",
+      "description": "Reads a logical link's configured diagnostic protocol and physical connection type, not its runtime connection state (requires platform_name and link_name). Does not select or update the link and can run while connected. Returns raw ControlDesk codes even when their names are unknown. Find link names with controldesk_ecu_diagnostics_link_manage with action='list_links'; check runtime connectivity with controldesk_platform_query with action='get_connection_state'.",
+      "inputSchema": {
+        "type": "object",
+        "$defs": {
+          "DiagGetLogicalLinkInput": {
+            "additionalProperties": false,
+            "description": "Input for the read-only logical-link configuration query.",
+            "properties": {
+              "platform_name": {
+                "description": "Name of the Diagnostic2 platform.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "link_name": {
+                "description": "Logical link short name, e.g. 'LL_DemoECU'.",
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "platform_name",
+              "link_name"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "params": {
+            "$ref": "#/$defs/DiagGetLogicalLinkInput",
+            "description": "Arguments for this tool, passed as one object. Fields not listed in its schema are rejected."
+          }
+        },
+        "required": [
+          "params"
+        ]
+      },
+      "outputSchema": {
+        "$defs": {
+          "DiagGetLogicalLinkResult": {
+            "description": "Configured diagnostic protocol and physical connection, not runtime connectivity.",
+            "properties": {
+              "platform_name": {
+                "type": "string"
+              },
+              "link_name": {
+                "type": "string"
+              },
+              "protocol": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Canonical protocol name (KWP2000 for ISO_14230), or null if unknown."
+              },
+              "protocol_code": {
+                "description": "Raw ControlDesk protocol code.",
+                "type": "integer"
+              },
+              "physical_connection": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Configured connection type, or null if unknown."
+              },
+              "physical_connection_code": {
+                "description": "Raw ControlDesk physical connection code.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "platform_name",
+              "link_name",
+              "protocol",
+              "protocol_code",
+              "physical_connection",
+              "physical_connection_code"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "result": {
+            "$ref": "#/$defs/DiagGetLogicalLinkResult"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "domain": "ecu_diagnostics",
+        "group": "link_management"
+      }
+    },
+    {
       "name": "controldesk_ecu_diagnostics_link_setup",
       "description": "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. Deprecated: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, controldesk_ecu_diagnostics_link_manage for links and interfaces, and the ecu_diagnostics_setup_workflow prompt for the full sequence. All actions require platform_name: 'list_vehicles'; 'select_vehicle' (vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); 'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; channel_index optional). Successful results carry deprecation (code TOOL_DEPRECATED, replacement_tool, replacement_action). Selecting or configuring a link needs the platform disconnected. A failed selection may have changed state; inspect ControlDesk before retrying.",
       "inputSchema": {
@@ -9868,7 +9981,7 @@
     },
     {
       "name": "controldesk_measurement_raster_manage",
-      "description": "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: 'raster_add' — add a raster (requires platform_name, raster_interval_ms); 'raster_list' — list the configured rasters; 'raster_remove' — remove a raster (requires platform_name, raster_name). Before 'raster_add' or 'raster_remove', measurement must not be running (controldesk_measurement_query with action='get_state'). Signals are added with controldesk_measurement_manage.",
+      "description": "Adds, lists or removes measurement rasters, the sampling intervals of a platform. Actions: 'raster_add' — copy an existing raster into an additional raster with the same period (requires platform_name, raster_name, new_raster_name; up to 7 copies per raster); 'raster_list' — list the configured rasters; 'raster_remove' — remove an additional raster (requires platform_name, raster_name; deselect its signals first). Before 'raster_add' or 'raster_remove', measurement must not be running (controldesk_measurement_query with action='get_state'). Signals are added with controldesk_measurement_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -9908,23 +10021,6 @@
                   "XCP"
                 ]
               },
-              "raster_interval_ms": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "Sampling interval in ms (for raster_add).",
-                "examples": [
-                  1.0,
-                  5.0,
-                  10.0
-                ]
-              },
               "raster_name": {
                 "anyOf": [
                   {
@@ -9935,10 +10031,25 @@
                   }
                 ],
                 "default": null,
-                "description": "Raster name to remove (for raster_remove).",
+                "description": "Existing raster to copy (for raster_add) or additional raster to remove (for raster_remove).",
                 "examples": [
-                  "XCP_1ms",
-                  "XCP_5ms"
+                  "10ms",
+                  "10ms_triggered"
+                ]
+              },
+              "new_raster_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Name for the new additional raster (for raster_add).",
+                "examples": [
+                  "10ms_triggered"
                 ]
               },
               "limit": {
@@ -9986,8 +10097,19 @@
               "raster_name": {
                 "type": "string"
               },
+              "original_raster_name": {
+                "type": "string"
+              },
               "raster_interval_ms": {
-                "type": "number"
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Inherited sampling period in ms; null for event-based or merged rasters."
               },
               "timestamp_utc": {
                 "type": "string"
@@ -9997,6 +10119,7 @@
               "added",
               "platform_name",
               "raster_name",
+              "original_raster_name",
               "raster_interval_ms",
               "timestamp_utc"
             ],
@@ -15074,7 +15197,7 @@
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state, settings or stop condition; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns whether the stop condition is enabled, its type and time limit. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state, settings or start/stop conditions; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled state, trigger rule, delay and recording cycles. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15115,6 +15238,30 @@
       },
       "outputSchema": {
         "$defs": {
+          "RecorderConditionSnapshot": {
+            "description": "Main recorder stop-condition settings and start-condition snapshot.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "condition_type": {
+                "type": "string"
+              },
+              "time_limit_seconds": {
+                "type": "number"
+              },
+              "start_condition": {
+                "$ref": "#/$defs/StartConditionSnapshot"
+              }
+            },
+            "required": [
+              "enabled",
+              "condition_type",
+              "time_limit_seconds",
+              "start_condition"
+            ],
+            "type": "object"
+          },
           "RecorderMainGetConfigResult": {
             "additionalProperties": true,
             "properties": {
@@ -15212,23 +15359,34 @@
             ],
             "type": "object"
           },
-          "StopConditionSnapshot": {
-            "description": "Main recorder stop-condition settings.",
+          "StartConditionSnapshot": {
+            "description": "Main recorder start-condition settings.",
             "properties": {
               "enabled": {
                 "type": "boolean"
               },
-              "condition_type": {
-                "type": "string"
+              "trigger_rule_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
-              "time_limit_seconds": {
+              "trigger_delay_seconds": {
                 "type": "number"
+              },
+              "recording_cycles": {
+                "type": "integer"
               }
             },
             "required": [
               "enabled",
-              "condition_type",
-              "time_limit_seconds"
+              "trigger_delay_seconds",
+              "recording_cycles"
             ],
             "type": "object"
           }
@@ -15243,7 +15401,7 @@
                 "$ref": "#/$defs/RecorderMainGetConfigResult"
               },
               {
-                "$ref": "#/$defs/StopConditionSnapshot"
+                "$ref": "#/$defs/RecorderConditionSnapshot"
               }
             ]
           }

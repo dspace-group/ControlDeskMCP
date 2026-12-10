@@ -94,7 +94,7 @@ graph TD
 ### Tools Tab
 
 The tools of the enabled toolsets appear here: 48 with the default `core`,
-79 with `CONTROLDESK_TOOLSETS=all` (see [Toolsets](clients.md#toolsets)). In
+80 with `CONTROLDESK_TOOLSETS=all` (see [Toolsets](clients.md#toolsets)). In
 read-only mode only read-only tools are listed. Tools are registered via
 `controldesk_mcp/server/registry.py`.
 

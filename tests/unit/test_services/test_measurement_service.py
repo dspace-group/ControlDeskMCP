@@ -902,8 +902,9 @@ class TestAddRaster:
         expected = {
             "added": True,
             "platform_name": "XCP",
-            "raster_name": "XCP_5ms",
-            "raster_interval_ms": 5.0,
+            "raster_name": "10ms_copy",
+            "original_raster_name": "10ms",
+            "raster_interval_ms": 10.0,
             "timestamp_utc": "2026-05-04T10:00:00.000Z",
         }
 
@@ -911,13 +912,16 @@ class TestAddRaster:
             "controldesk_mcp.com_bridge.dispatch",
             new_callable=AsyncMock,
             side_effect=[app_mock, expected],
-        ):
+        ) as dispatch:
             from controldesk_mcp.services.measurement_service import add_raster
 
-            result = await add_raster(MeasurementRasterAddInput(platform_name="XCP", raster_interval_ms=5.0))
+            result = await add_raster(
+                MeasurementRasterAddInput(platform_name="XCP", raster_name="10ms", new_raster_name="10ms_copy")
+            )
 
         assert result["added"] is True
-        assert result["raster_interval_ms"] == 5.0
+        assert result["original_raster_name"] == "10ms"
+        assert dispatch.await_args_list[1].args[2:] == ("XCP", "10ms", "10ms_copy")
 
 
 # ── Test list_rasters ─────────────────────────────────────────────────────────

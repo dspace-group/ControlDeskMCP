@@ -11,7 +11,7 @@ import pytest
 
 import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge.errors import BridgeOperationError
-from controldesk_mcp.models.measurement import StopConditionSnapshot
+from controldesk_mcp.models.measurement import RecorderConditionSnapshot, StartConditionSnapshot
 from controldesk_mcp.models.recorder import (
     RecorderMainAddSignalInput,
     RecorderMainConfigureInput,
@@ -380,7 +380,17 @@ class TestGetStopCondition:
     async def test_returns_snapshot_on_success(self) -> None:
         conn = _make_connected_bridge()
         app_mock = conn.get_app.return_value
-        expected = {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+        expected = {
+            "enabled": True,
+            "condition_type": "TimeLimit",
+            "time_limit_seconds": 6.6,
+            "start_condition": {
+                "enabled": False,
+                "trigger_rule_name": None,
+                "trigger_delay_seconds": 0.0,
+                "recording_cycles": 1,
+            },
+        }
 
         with patch(
             "controldesk_mcp.com_bridge.dispatch",
@@ -391,9 +401,15 @@ class TestGetStopCondition:
 
             result = await get_stop_condition()
 
-        assert isinstance(result, StopConditionSnapshot)
+        assert isinstance(result, RecorderConditionSnapshot)
         assert result.condition_type == "TimeLimit"
         assert result.time_limit_seconds == 6.6
+        assert result.start_condition == StartConditionSnapshot(
+            enabled=False,
+            trigger_rule_name=None,
+            trigger_delay_seconds=0.0,
+            recording_cycles=1,
+        )
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_bridge_error(self) -> None:

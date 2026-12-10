@@ -880,6 +880,53 @@ async def test_odx_import_reports_total_separately_from_unknown_added_count(mode
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(
+    ("protocol", "connection", "expected_protocol", "expected_connection"),
+    [(2, 1, "ISO_14229_UDS", "CAN"), (1, 4, "KWP2000", "Ethernet"), (99, 42, None, None)],
+)
+async def test_diagnostic_link_query_in_read_only_mode(
+    mode, protocol, connection, expected_protocol, expected_connection, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    link = SimpleNamespace(Protocol=protocol, PhysicalConnection=connection)
+    links = SimpleNamespace(Item={"LL_DemoECU": link}.__getitem__)
+    platform = SimpleNamespace(Type=27, LogicalLinkSelection=SimpleNamespace(LogicalLinks=links))
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+    monkeypatch.setattr(mcp, "read_only", True)
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core,diagnostics"))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    name = "controldesk_ecu_diagnostics_link_query"
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        assert tools[name].annotations.read_only_hint
+        assert "controldesk_ecu_diagnostics_link_manage" not in tools
+        response = await client.call_tool(name, {"params": {"platform_name": "Diagnostic2", "link_name": "LL_DemoECU"}})
+
+    assert not response.is_error
+    assert json.loads(response.content[0].text) == {
+        "platform_name": "Diagnostic2",
+        "link_name": "LL_DemoECU",
+        "protocol": expected_protocol,
+        "protocol_code": protocol,
+        "physical_connection": expected_connection,
+        "physical_connection_code": connection,
+    }
+    assert vars(link) == {"Protocol": protocol, "PhysicalConnection": connection}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
     ("tool", "action", "kind"),
     [
         ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", "vehicle"),
@@ -1312,9 +1359,14 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
         (
             "controldesk_measurement_raster_manage",
             "add_raster",
-            {"action": "raster_add", "platform_name": "VEOS", "raster_interval_ms": 5},
+            {"action": "raster_add", "platform_name": "VEOS", "raster_name": "5ms", "new_raster_name": "5ms_copy"},
             MeasurementRasterAddResult(
-                added=True, platform_name="VEOS", raster_name="5ms", raster_interval_ms=5, timestamp_utc=timestamp
+                added=True,
+                platform_name="VEOS",
+                raster_name="5ms_copy",
+                original_raster_name="5ms",
+                raster_interval_ms=5,
+                timestamp_utc=timestamp,
             ),
         ),
         (
@@ -1408,7 +1460,8 @@ async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mo
     from controldesk_mcp.server.app import mcp
 
     condition = SimpleNamespace(Enabled=True, Type=0, TimeLimit=6.6)
-    recorder = SimpleNamespace(StopCondition=condition)
+    start_condition = SimpleNamespace(Enabled=False, RecordingCycles=1, TriggerDelay=0.0, Trigger=None)
+    recorder = SimpleNamespace(StopCondition=condition, StartCondition=start_condition)
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
     monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
 
@@ -1430,11 +1483,18 @@ async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mo
         "enabled": True,
         "condition_type": "TimeLimit",
         "time_limit_seconds": 6.6,
+        "start_condition": {
+            "enabled": False,
+            "trigger_rule_name": None,
+            "trigger_delay_seconds": 0.0,
+            "recording_cycles": 1,
+        },
     }
     assert tool.annotations.read_only_hint is True
     assert len(tool.description) <= 900
     assert "get_condition" in json.dumps(tool.input_schema)
-    assert "StopConditionSnapshot" in json.dumps(tool.output_schema)
+    assert "RecorderConditionSnapshot" in json.dumps(tool.output_schema)
+    assert "StartConditionSnapshot" in json.dumps(tool.output_schema)
 
 
 @pytest.mark.asyncio
@@ -1868,7 +1928,10 @@ async def test_raster_list_preserves_nonperiodic_intervals_and_pagination(mode, 
     from controldesk_mcp.server.app import mcp
     from controldesk_mcp.services import measurement_service
 
-    rasters = [SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0), SimpleNamespace(Name="10ms", SamplingPeriod=0.01)]
+    rasters = [
+        SimpleNamespace(Name="ID: 1041", SamplingPeriod=-1.0),
+        SimpleNamespace(Name="10ms_copy", SamplingPeriod=0.01, OriginalRaster=SimpleNamespace(Name="10ms")),
+    ]
     platform = SimpleNamespace(Name="Receiver Node", Rasters=SimpleNamespace(Count=2, Item=rasters.__getitem__))
     config = SimpleNamespace(Platforms=SimpleNamespace(Count=1, Item=lambda index: platform))
     app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MeasurementConfiguration=config))
@@ -1892,14 +1955,26 @@ async def test_raster_list_preserves_nonperiodic_intervals_and_pagination(mode, 
     assert second.is_error is False
     page = json.loads(first.content[0].text)
     assert page["rasters"] == [
-        {"platform_name": "Receiver Node", "raster_name": "ID: 1041", "raster_interval_ms": None}
+        {
+            "platform_name": "Receiver Node",
+            "raster_name": "ID: 1041",
+            "raster_interval_ms": None,
+            "is_additional": False,
+            "original_raster": None,
+        }
     ]
     assert page["total_rasters"] == 2
     assert page["has_more"] is True
     assert page["next_offset"] == 1
     last_page = json.loads(second.content[0].text)
     assert last_page["rasters"] == [
-        {"platform_name": "Receiver Node", "raster_name": "10ms", "raster_interval_ms": 10.0}
+        {
+            "platform_name": "Receiver Node",
+            "raster_name": "10ms_copy",
+            "raster_interval_ms": 10.0,
+            "is_additional": True,
+            "original_raster": "10ms",
+        }
     ]
     assert last_page["total_rasters"] == 2
     assert last_page["has_more"] is False
@@ -1947,6 +2022,7 @@ async def test_addon_measurement_input_is_available_at_startup_and_rejects_unkno
     assert result.is_error is True
     text = "\n".join(block.text for block in result.content if hasattr(block, "text"))
     assert "unexpected" in text
+    assert "raster_interval_ms" in text
     assert "Extra inputs" in text
     service.assert_not_awaited()
 

@@ -485,7 +485,7 @@ async def run_data_logger_action(
 async def add_raster(
     params: MeasurementRasterAddInput,
 ) -> MeasurementRasterAddResult | ErrorEnvelope:
-    """Add a measurement raster for a platform."""
+    """Add an additional raster that copies an existing raster of a platform."""
     try:
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
@@ -493,7 +493,8 @@ async def add_raster(
             com_bridge.domains.measurement_com.add_raster,
             app,
             params.platform_name,
-            params.raster_interval_ms,
+            params.raster_name,
+            params.new_raster_name,
         )
         return MeasurementRasterAddResult(**result)
     except BridgeError as exc:

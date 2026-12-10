@@ -417,12 +417,16 @@ class MeasurementRasterAddInput(ToolInput):
     """Input for measurement_raster_add."""
 
     platform_name: str = Field(
-        description="Name of the platform to add the raster to (e.g., 'XCP').",
+        description="Name of the platform that owns the raster to copy (e.g., 'XCP').",
         examples=["XCP"],
     )
-    raster_interval_ms: float = Field(
-        description=("Sampling interval in milliseconds (e.g., 1.0 for 1ms, 5.0 for 5ms, 10.0 for 10ms)."),
-        examples=[1.0, 5.0, 10.0],
+    raster_name: str = Field(
+        description="Existing raster to copy; the new raster inherits its sampling period.",
+        examples=["10ms"],
+    )
+    new_raster_name: str = Field(
+        description="Name for the new additional raster; must not exist on the platform.",
+        examples=["10ms_triggered"],
     )
 
 
@@ -591,12 +595,30 @@ class TriggerRuleRemoveResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class StartConditionSnapshot(BaseModel):
+    """Main recorder start-condition settings."""
+
+    enabled: bool
+    trigger_rule_name: Optional[str] = None
+    trigger_delay_seconds: float
+    recording_cycles: int
+
+
 class StopConditionSnapshot(BaseModel):
     """Main recorder stop-condition settings."""
 
     enabled: bool
     condition_type: str
     time_limit_seconds: float
+
+
+class RecorderConditionSnapshot(BaseModel):
+    """Main recorder stop-condition settings and start-condition snapshot."""
+
+    enabled: bool
+    condition_type: str
+    time_limit_seconds: float
+    start_condition: StartConditionSnapshot
 
 
 class TriggerConditionTimeLimitResult(DictModelMixin, BaseModel):
@@ -702,7 +724,10 @@ class MeasurementRasterAddResult(DictModelMixin, BaseModel):
     added: bool
     platform_name: str
     raster_name: str
-    raster_interval_ms: float
+    original_raster_name: str
+    raster_interval_ms: Optional[float] = Field(
+        description="Inherited sampling period in ms; null for event-based or merged rasters."
+    )
     timestamp_utc: str
 
 
@@ -815,15 +840,15 @@ class MeasurementRasterManageInput(ToolInput):
         description="Platform name (for raster_add and raster_remove).",
         examples=["XCP"],
     )
-    raster_interval_ms: Optional[float] = Field(
-        default=None,
-        description="Sampling interval in ms (for raster_add).",
-        examples=[1.0, 5.0, 10.0],
-    )
     raster_name: Optional[str] = Field(
         default=None,
-        description="Raster name to remove (for raster_remove).",
-        examples=["XCP_1ms", "XCP_5ms"],
+        description="Existing raster to copy (for raster_add) or additional raster to remove (for raster_remove).",
+        examples=["10ms", "10ms_triggered"],
+    )
+    new_raster_name: Optional[str] = Field(
+        default=None,
+        description="Name for the new additional raster (for raster_add).",
+        examples=["10ms_triggered"],
     )
     limit: int = Field(default=200, ge=1, le=1000, description="Pagination limit.")
     offset: int = Field(default=0, ge=0, description="Pagination offset.")

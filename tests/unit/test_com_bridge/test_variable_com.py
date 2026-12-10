@@ -906,6 +906,14 @@ class TestActivateWorkingPage:
         with pytest.raises(BridgePreconditionError):
             activate_working_page(app)
 
+    def test_raises_no_data_sets_when_working_data_set_is_none(self) -> None:
+        app = _make_app_with_variables([])
+        var_desc = app.ActiveExperiment.Platforms.Item(1).ActiveVariableDescription
+        var_desc.DataSets.WorkingDataSet = None
+        with pytest.raises(BridgePreconditionError) as exc_info:
+            activate_working_page(app)
+        assert exc_info.value.error_code == "BRIDGE_NO_DATA_SETS"
+
 
 # ── activate_reference_page ───────────────────────────────────────────────────
 
