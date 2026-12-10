@@ -21,7 +21,7 @@ def load_release_validator():
 def test_validate_release_accepts_current_version() -> None:
     validator = load_release_validator()
 
-    validator.validate_release("v0.1.0")
+    validator.validate_release("v1.0.0")
 
 
 def test_validate_release_rejects_mismatched_tag() -> None:
