@@ -24,6 +24,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from controldesk_mcp.com_bridge.domains.measurement_com import is_measurement_running
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
 
@@ -277,6 +278,19 @@ _READ_TYPE_FOR_VARIABLE_TYPE: dict[str, str] = {
     "ValueBlock": "array_element",
     "MeasurementArray": "array_element",
 }
+
+
+def _measurement_read_warnings(app: Any, variable_type: str, value: Any) -> list[dict[str, str]]:
+    if value is not None or variable_type not in {"Measurement", "MeasurementArray"}:
+        return []
+    if is_measurement_running(app):
+        return []
+    return [
+        {
+            "code": "MEASUREMENT_NOT_RUNNING",
+            "message": "Measurement is not running; the measurement signal value is unavailable.",
+        }
+    ]
 
 
 def _require_variable_type(var: Any, expected: str, target: str) -> None:
@@ -625,15 +639,17 @@ def read_scalar_variable(app: Any, variable_name: str, value_format: str = "Conv
         except Exception:  # noqa: BLE001
             pass
 
+        variable_type = _variable_type_str(var)
         return {
             "variable_name": variable_name,
-            "variable_type": _variable_type_str(var),
+            "variable_type": variable_type,
             "value": value,
             "value_format": value_format,
             "unit": unit if value_format != "Source" else "raw",
             "timestamp_utc": _utc_now(),
+            "warnings": _measurement_read_warnings(app, variable_type, value),
         }
-    except (BridgeOperationError, BridgePreconditionError):
+    except BridgeError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaVariableBase", method=method) from exc
@@ -1017,6 +1033,7 @@ def read_array_element(app: Any, element_path: str, value_format: str = "Convert
         except Exception:  # noqa: BLE001
             pass
 
+        variable_type = _variable_type_str(elem)
         # Extract index from path (e.g., "XCP()://ParamVector[3]" → 3)
         index = None
         try:
@@ -1028,14 +1045,15 @@ def read_array_element(app: Any, element_path: str, value_format: str = "Convert
 
         return {
             "element_path": element_path,
-            "variable_type": _variable_type_str(elem),
+            "variable_type": variable_type,
             "index": index,
             "value": value,
             "value_format": value_format,
             "unit": unit if value_format != "Source" else "raw",
             "timestamp_utc": _utc_now(),
+            "warnings": _measurement_read_warnings(app, variable_type, value),
         }
-    except (BridgeOperationError, BridgePreconditionError):
+    except BridgeError:
         raise
     except Exception as exc:
         raise map_com_error(exc, interface="IXaVariableBase", method="ValueConverted") from exc

@@ -52,7 +52,8 @@ class AppStartOrAttachInput(ToolInput):
         default="",
         description=(
             "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). "
-            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version."
+            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. "
+            "With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly."
         ),
         examples=["2026-A", "2025-B", ""],
     )
@@ -89,7 +90,8 @@ class AppStartOrAttachInput(ToolInput):
             "quit that connected instance and start the requested or configured version. "
             "Only set to True after the user has explicitly confirmed the switch. "
             "When disconnected, this does not explicitly quit a detected instance; "
-            "starting another version may still affect it. Cannot be combined with attach_only=True."
+            "starting another version may still affect it. Not allowed with attach_only=True "
+            "or when CONTROLDESK_PROCESS_ID is set."
         ),
         examples=[False, True],
     )
@@ -271,7 +273,19 @@ class AppStartOrAttachResult(DictModelMixin, BaseModel):
     status: Literal["ok"] = "ok"
     action: Literal["launched", "attached"]
     is_new_instance: bool
-    controldesk_version: str | None = Field(description="Observed ControlDesk version, or null if unavailable.")
+    controldesk_version: str | None = Field(
+        description=(
+            "Build version reported by ControlDesk, e.g. '26.2', or null if unavailable. "
+            "Use controldesk_release for the name that inputs and error messages use."
+        )
+    )
+    controldesk_release: str | None = Field(
+        default=None,
+        description=(
+            "Connected release in YYYY-L format, e.g. '2026-B', as accepted by the controldesk_version input and "
+            "used in error messages; null if the connection does not name a release."
+        ),
+    )
     window_visible: bool | None = Field(description="Observed window visibility, or null if unavailable.")
     window_state: str | None = Field(description="Observed window state, or null if unavailable.")
     warnings: list[str] = Field(

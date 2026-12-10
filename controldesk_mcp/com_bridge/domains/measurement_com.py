@@ -285,6 +285,11 @@ def _is_measuring(mdm: Any) -> bool:
     )
 
 
+def is_measurement_running(app: Any) -> bool:
+    """Return whether global measurement is running."""
+    return _is_measuring(_current_measurement_management(app))
+
+
 def _change_measurement_state(
     mdm: Any,
     *,
@@ -666,6 +671,19 @@ def _read_stop_condition(stop_condition: Any) -> dict[str, Any]:
         "condition_type": _STOP_CONDITION_TYPE_NAMES.get(raw_type, str(raw_type)),
         "time_limit_seconds": float(stop_condition.TimeLimit),
     }
+
+
+def get_stop_condition(app: Any) -> dict[str, Any]:
+    """Read the main recorder stop-condition settings without changing them."""
+    try:
+        main_recorder = app.MeasurementDataManagement.MainRecorder
+        if main_recorder is None:
+            raise BridgeOperationError("Main recorder is unavailable for the active ControlDesk target.")
+        return _read_stop_condition(main_recorder.StopCondition)
+    except BridgeError:
+        raise
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaStopCondition", method="") from exc
 
 
 def configure_time_limit_condition(

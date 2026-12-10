@@ -9,6 +9,7 @@ from controldesk_mcp.com_bridge.domains.measurement_com import (
     configure_time_limit_condition,
     get_configuration,
     get_measurement_state,
+    get_stop_condition,
     list_data_loggers,
     list_rasters,
     list_recordings,
@@ -600,6 +601,24 @@ def test_time_limit_writes_numeric_type_and_limit_before_enabling() -> None:
 
     assert condition.writes == [("Type", 0), ("TimeLimit", 6.6), ("Enabled", True)]
     assert result["previous"] == {"enabled": False, "condition_type": "TimeLimit", "time_limit_seconds": 3600.0}
+
+
+def test_get_stop_condition_reads_existing_settings_without_writing() -> None:
+    condition = _RecordingStopCondition()
+    object.__setattr__(condition, "Enabled", True)
+    object.__setattr__(condition, "TimeLimit", 6.6)
+
+    result = get_stop_condition(_stop_condition_app(condition))
+
+    assert result == {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+    assert condition.writes == []
+
+
+def test_get_stop_condition_reports_when_main_recorder_is_unavailable() -> None:
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=None))
+
+    with pytest.raises(BridgeError, match="Main recorder is unavailable"):
+        get_stop_condition(app)
 
 
 def test_disabling_time_limit_keeps_type_and_limit() -> None:

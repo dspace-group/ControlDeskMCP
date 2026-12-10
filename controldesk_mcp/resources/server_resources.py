@@ -1,8 +1,9 @@
 """MCP resources exposing server metadata for the MCP Inspector and LLM context.
 
-Resources registered (all read-only; none require a live ControlDesk connection):
+Resources registered (all read-only):
+  controldesk://project/active-root      — live active project root (requires ControlDesk)
   controldesk://server/info              — version, tool surface, and COM settings
-  controldesk://server/tool-catalog      — full list of registered tools with descriptions
+  controldesk://server/tool-catalog      — listed tools with descriptions
   controldesk://server/connection-status — live COM bridge state (reads in-memory state only)
 
 Annotations carry audience and priority only. lastModified is omitted: these
@@ -10,7 +11,7 @@ values are fixed at startup or reflect live in-memory state.
 
 Layer: MCP Resource adapter — owns @mcp.resource annotations only.
 All config access goes through controldesk_mcp.config.settings.
-All bridge state queries go through the controldesk_mcp.com_bridge public API.
+Bridge state queries use the com_bridge public API; live project reads use the project service.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import controldesk_mcp.com_bridge as com_bridge
 from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.config.toolsets import TOOLSET_DOMAINS
 from controldesk_mcp.server.app import mcp
+from controldesk_mcp.services import project_service
 
 # ── Resource 1 — Server Info ──────────────────────────────────────────────────
 
@@ -71,8 +73,8 @@ def get_server_info() -> str:
     name="ToolCatalog",
     title="Tool Catalog",
     description=(
-        "Full catalog of all registered MCP tools sorted alphabetically, "
-        "with each tool's name and description. "
+        "Catalog of the MCP tools visible with the current toolsets and read-only setting, "
+        "sorted alphabetically with each tool's name and description. "
         "Always available — no ControlDesk connection required. "
         "Use this to discover available automation capabilities before calling tools."
     ),
@@ -80,7 +82,7 @@ def get_server_info() -> str:
     annotations=Annotations(audience=["assistant"], priority=0.6),
 )
 def get_tool_catalog() -> str:
-    """Return all registered tool names and descriptions as JSON.
+    """Return visible tool names and descriptions as JSON.
 
     Lists the tools this configuration offers (enabled toolsets, read-only
     mode), the same set as ``tools/list``.
@@ -100,6 +102,7 @@ def get_tool_catalog() -> str:
     description=(
         "Current COM bridge connection state: whether a ControlDesk instance is attached, "
         "its version, and the connection health. "
+        "Includes fixed_version and fixed_process_id when a process is configured. "
         "Reads in-memory bridge state only — makes no COM calls. "
         "Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop."
     ),
@@ -121,3 +124,20 @@ def get_connection_status() -> str:
                 ),
             }
         )
+
+
+@mcp.resource(
+    uri="controldesk://project/active-root",
+    name="ActiveProjectRoot",
+    title="Active Project Root",
+    description=(
+        "Current project root folder read from the attached ControlDesk instance. Returns active_root_path "
+        "(null if no root is active) or a ControlDesk error envelope if the read fails. Available in read-only mode; "
+        "does not attach, open a project, or switch roots."
+    ),
+    mime_type="application/json",
+    annotations=Annotations(audience=["user", "assistant"], priority=0.6),
+)
+async def read_active_project_root() -> str:
+    result = await project_service.get_active_project_root()
+    return result.model_dump_json()

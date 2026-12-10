@@ -4,7 +4,7 @@
       "name": "DomainList",
       "title": "Tool Domain List",
       "uri": "controldesk://server/domains",
-      "description": "List of all tool domains available on this server. Use a domain name with the resource template `controldesk://tools/{domain}` to get tools for a specific domain. Always available — no ControlDesk connection required.",
+      "description": "List of domains with tools visible under the current toolsets and read-only setting. Use a domain name with the resource template `controldesk://tools/{domain}` to get tools for a specific domain. Always available — no ControlDesk connection required.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [
@@ -17,7 +17,7 @@
       "name": "ToolGroupHierarchy",
       "title": "Tool Group Hierarchy",
       "uri": "controldesk://server/tool-groups",
-      "description": "Full domain → group → [tool names] hierarchy for all registered tools. Each tool carries domain and group metadata (set via meta field). Use this to understand how tools are organized into logical sub-groups within each domain. Always available — no ControlDesk connection required.",
+      "description": "Domain → group → [tool names] hierarchy for tools visible with the current toolsets and read-only setting. Each tool carries domain and group metadata (set via meta field). Use this to understand how tools are organized into logical sub-groups within each domain. Always available — no ControlDesk connection required.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [
@@ -44,7 +44,7 @@
       "name": "ToolCatalog",
       "title": "Tool Catalog",
       "uri": "controldesk://server/tool-catalog",
-      "description": "Full catalog of all registered MCP tools sorted alphabetically, with each tool's name and description. Always available — no ControlDesk connection required. Use this to discover available automation capabilities before calling tools.",
+      "description": "Catalog of the MCP tools visible with the current toolsets and read-only setting, sorted alphabetically with each tool's name and description. Always available — no ControlDesk connection required. Use this to discover available automation capabilities before calling tools.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [
@@ -57,7 +57,7 @@
       "name": "ConnectionStatus",
       "title": "Connection Status",
       "uri": "controldesk://server/connection-status",
-      "description": "Current COM bridge connection state: whether a ControlDesk instance is attached, its version, and the connection health. Reads in-memory bridge state only — makes no COM calls. Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop.",
+      "description": "Current COM bridge connection state: whether a ControlDesk instance is attached, its version, and the connection health. Includes fixed_version and fixed_process_id when a process is configured. Reads in-memory bridge state only — makes no COM calls. Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [
@@ -65,6 +65,20 @@
           "assistant"
         ],
         "priority": 0.8
+      }
+    },
+    {
+      "name": "ActiveProjectRoot",
+      "title": "Active Project Root",
+      "uri": "controldesk://project/active-root",
+      "description": "Current project root folder read from the attached ControlDesk instance. Returns active_root_path (null if no root is active) or a ControlDesk error envelope if the read fails. Available in read-only mode; does not attach, open a project, or switch roots.",
+      "mimeType": "application/json",
+      "annotations": {
+        "audience": [
+          "user",
+          "assistant"
+        ],
+        "priority": 0.6
       }
     }
   ]

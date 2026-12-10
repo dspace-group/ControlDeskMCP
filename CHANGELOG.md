@@ -42,6 +42,10 @@ What changes for you when you update from 0.1.0:
 
 ### Added
 
+- Read-only `controldesk_recorder_query` action `get_condition` returns the main
+  recorder stop condition.
+- Measurement signal reads return a `MEASUREMENT_NOT_RUNNING` warning when the
+  value is empty and global measurement is stopped.
 - Toolsets by ControlDesk licence, chosen with `CONTROLDESK_TOOLSETS`:
   `core` (Main version), `ecu` (ECU Interface Module), `bus` (Bus Navigator),
   `diagnostics` (ECU Diagnostics Module), or `all`. Tools outside the enabled
@@ -79,6 +83,9 @@ What changes for you when you update from 0.1.0:
 - Security policy, code of conduct, code owners, and issue and pull-request
   templates.
 - `attach_only` mode for `controldesk_app_start_or_attach`.
+- Optional `CONTROLDESK_PROCESS_ID` pins an already running ControlDesk
+  instance, verifies the registered COM object's process, and prevents MCP
+  launch, switch, and quit on that server. Existing configurations are unchanged.
 - `dry_run` previews for measurement start and stop and for online
   calibration stop.
 - Offset pagination for `controldesk_app_get_logs` and for diagnostic
@@ -94,6 +101,8 @@ What changes for you when you update from 0.1.0:
 - `COM_STATE_CHANGE_TIMEOUT_MS` for platform connect/disconnect and
   measurement and calibration start/stop.
 - Audience and priority annotations on resources.
+- `controldesk://project/active-root` reads the current project root from
+  the attached ControlDesk instance, including in read-only mode.
 - `controldesk_recorder_query` with action='get_config' reads the main
   recorder settings that `configure` writes, including the next
   automatic-naming index. `configure` now returns the replaced settings as
@@ -173,6 +182,20 @@ What changes for you when you update from 0.1.0:
   architecture, error-handling and Inspector guides were corrected, and
   `tests/unit/test_docs_error_codes.py` checks the error-code tables.
 
+### Deprecated
+
+- `controldesk_ecu_diagnostics_link_setup` still accepts its existing actions
+  but runs only one setup step per call. For new integrations, use
+  `controldesk_ecu_diagnostics_vehicle_manage` for `list_vehicles` and
+  `select_vehicle`. Use `controldesk_ecu_diagnostics_link_manage` with
+  `list_links`, `select_link`, or `configure_link` instead of
+  `list_logical_links`, `select_logical_link`, or `configure_logical_link`,
+  respectively; `list_interfaces` and `select_interface` keep their names.
+  Use the `ecu_diagnostics_setup_workflow` prompt for the full sequence.
+  Successful results now also carry a `deprecation` object with the stable
+  code `TOOL_DEPRECATED` and the `replacement_tool` and `replacement_action`
+  for the called action. The other result fields are unchanged.
+
 ### Removed
 
 - **Breaking:** the Streamable HTTP transport and `scripts/serve-http.ps1`.
@@ -195,6 +218,22 @@ What changes for you when you update from 0.1.0:
 
 ### Fixed
 
+- `controldesk_project_list_recent` now returns subsequent pages across
+  project roots. `count` is the page size, `total_count` is the full count,
+  and `next_offset` is null when `has_more` is false.
+- Tools that read caller-selected files, including starting a configured bus
+  replay, now advertise `openWorldHint: true`. Tool behavior is unchanged.
+- The `controldesk_measurement_recording_manage` description now says that
+  every `bookmark_add` adds another bookmark, even with the same title, and
+  that bookmark indexes shift after a removal. Behavior is unchanged.
+- `controldesk_app_start_or_attach` results now include `controldesk_release`,
+  the connected release in the `2026-B` form that the `controldesk_version`
+  input and error messages use. The existing `controldesk_version` result
+  field still holds the build number ControlDesk reports, such as `26.2`.
+- When arguments are sent outside the `params` object, the `INVALID_ARGUMENT`
+  recovery hint now shows an example with the called tool's own first action,
+  or `{"params": {...}}` for tools without an `action`, instead of always
+  `action: "get_state"`.
 - Closing ControlDesk no longer leaves the server stuck. The connection used
   to stay `CONNECTED` with a dead COM object, so every call failed until the
   MCP server was restarted. A call that finds ControlDesk gone now marks the

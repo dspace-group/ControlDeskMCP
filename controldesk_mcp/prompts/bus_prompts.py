@@ -30,7 +30,7 @@ from controldesk_mcp.server.app import mcp
     description=(
         "Step-by-step guide for setting up ControlDesk bus logging: "
         "create a logger, configure it, activate, start capturing, and stop. "
-        "Accepts an optional logger name and log file path (database_path)."
+        "Accepts logger_name and database_path; database_path is the output log path, passed as log_file_full_path."
     ),
 )
 def configure_bus_logging(

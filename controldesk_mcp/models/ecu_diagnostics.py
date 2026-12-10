@@ -11,7 +11,7 @@ from typing import Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DeprecationNotice, DictModelMixin, ToolInput
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -424,6 +424,41 @@ class DiagSelectInterfaceResult(DictModelMixin, BaseModel):
     interface_name: str
     channel_index: int
     timestamp: str
+
+
+# ── Deprecated controldesk_ecu_diagnostics_link_setup results ──────────────────
+
+
+class _LinkSetupDeprecation(BaseModel):
+    deprecation: DeprecationNotice = Field(description="Names the tool and action that replace this call.")
+
+
+class DiagLinkSetupListVehiclesResult(_LinkSetupDeprecation, DiagListVehiclesResult):
+    """list_vehicles result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupSelectVehicleResult(_LinkSetupDeprecation, DiagSelectVehicleResult):
+    """select_vehicle result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupListLogicalLinksResult(_LinkSetupDeprecation, DiagListLogicalLinksResult):
+    """list_logical_links result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupSelectLogicalLinkResult(_LinkSetupDeprecation, DiagSelectLogicalLinkResult):
+    """select_logical_link result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupConfigureLogicalLinkResult(_LinkSetupDeprecation, DiagConfigureLogicalLinkResult):
+    """configure_logical_link result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupListInterfacesResult(_LinkSetupDeprecation, DiagListInterfacesResult):
+    """list_interfaces result from the deprecated link-setup tool."""
+
+
+class DiagLinkSetupSelectInterfaceResult(_LinkSetupDeprecation, DiagSelectInterfaceResult):
+    """select_interface result from the deprecated link-setup tool."""
 
 
 # ── Consolidated action inputs (MAIN tools) ────────────────────────────────────

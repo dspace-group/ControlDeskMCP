@@ -98,16 +98,16 @@ from controldesk_mcp.utils.pagination import paginate
     name="controldesk_platform_connect",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Connects ControlDesk to one platform of the active experiment, the last step before online "
-        "calibration or measurement. Use controldesk_platform_disconnect to release it. Before calling, "
-        "by platform type: XCPonCAN and CCP need an interface (controldesk_platform_manage with "
-        "action='select_interface_manual' or 'configure'); CAN, LIN and FlexRay monitoring on virtual CAN"
+        "Connects ControlDesk to a platform of the active experiment before calibration or measurement. "
+        "Use controldesk_platform_disconnect to release it. Before calling: XCPonCAN and CCP need an interface "
+        "(controldesk_platform_manage with action='select_interface_manual' or 'configure'); "
+        "CAN, LIN and FlexRay monitoring on virtual CAN"
         " needs can_interface='Virtual' set with action='configure'; SCALEXIO, DS1202, DS1203, DS1403 and"
         " MABX need a loaded variable description and powered hardware; VEOS needs a running VEOS "
         "(default 127.0.0.1) and a variable description; XCPonEthernet needs "
-        "action='configure_transport'. Connecting an already connected platform succeeds without change; "
-        "an unknown state is refused. If the outcome is unclear, check controldesk_platform_query with "
-        "action='get_connection_state' before retrying."
+        "action='configure_transport'. An already connected platform is a no-op; unknown states are refused. "
+        "Do not retry automatically: names can resolve differently if the active experiment changes. "
+        "Verify the target and check controldesk_platform_query with action='get_connection_state' first."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -123,12 +123,12 @@ async def platform_connect(params: PlatformConnectInput) -> PlatformConnectResul
     name="controldesk_platform_disconnect",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Disconnects ControlDesk from one platform, which can interrupt calibration or measurement on it."
-        " Before calling: stop online calibration (controldesk_calibration_stop) and measurement "
+        "Disconnects ControlDesk from one platform of the active experiment, which can interrupt calibration "
+        "or measurement on it. Before calling: stop online calibration (controldesk_calibration_stop) and measurement "
         "(controldesk_measurement_stop) for the platform; an unknown state is refused. State checks are "
-        "snapshots, so coordinate with other ControlDesk users. Disconnecting an already disconnected "
-        "platform succeeds without change. If the outcome is unclear, check controldesk_platform_query "
-        "with action='get_connection_state' before retrying."
+        "snapshots; an already disconnected platform is a no-op. Do not retry automatically: the same name can "
+        "refer to a different platform if the active experiment changes. Verify the target and check "
+        "controldesk_platform_query with action='get_connection_state' first."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONNECTIVITY),
@@ -160,7 +160,7 @@ async def platform_disconnect(
         "file_path). Not idempotent: 'add' again can create a duplicate, so check action='list' of "
         "controldesk_platform_query first."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.CONFIGURATION),
 )
 async def platform_manage(

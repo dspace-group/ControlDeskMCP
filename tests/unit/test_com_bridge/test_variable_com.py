@@ -30,7 +30,7 @@ from controldesk_mcp.com_bridge.domains.variable_com import (
     write_scalar_variable,
     write_string_variable,
 )
-from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgePreconditionError
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -372,6 +372,79 @@ class TestReadScalarVariable:
         app = _make_app_with_variables([var])
         result = read_scalar_variable(app, "f_Kp_1")
         assert result["timestamp_utc"].endswith("Z")
+
+    def test_warns_when_measurement_value_is_empty_and_measurement_is_stopped(self) -> None:
+        var = _make_variable(name="Engine_rpm", var_type=7)
+        type(var).ValueConverted = PropertyMock(return_value=None)
+        app = _make_app_with_variables([var])
+        app.MeasurementDataManagement = SimpleNamespace(IsMeasuring=False)
+
+        result = read_scalar_variable(app, "Engine_rpm")
+
+        assert result["value"] is None
+        assert result["warnings"] == [
+            {
+                "code": "MEASUREMENT_NOT_RUNNING",
+                "message": "Measurement is not running; the measurement signal value is unavailable.",
+            }
+        ]
+
+    def test_does_not_warn_or_query_state_for_an_empty_parameter_value(self, monkeypatch) -> None:
+        from controldesk_mcp.com_bridge.domains import variable_com
+
+        var = _make_variable(name="empty_parameter")
+        type(var).ValueConverted = PropertyMock(return_value=None)
+        app = _make_app_with_variables([var])
+        state_read = MagicMock(side_effect=AssertionError("measurement state must not be queried"))
+        monkeypatch.setattr(variable_com, "is_measurement_running", state_read)
+
+        result = read_scalar_variable(app, "empty_parameter")
+
+        assert result["value"] is None
+        assert result["warnings"] == []
+        state_read.assert_not_called()
+
+    def test_does_not_query_state_for_a_nonempty_measurement_value(self, monkeypatch) -> None:
+        from controldesk_mcp.com_bridge.domains import variable_com
+
+        var = _make_variable(name="Engine_rpm", var_type=7, value_converted=0.0)
+        app = _make_app_with_variables([var])
+        state_read = MagicMock(side_effect=AssertionError("measurement state must not be queried"))
+        monkeypatch.setattr(variable_com, "is_measurement_running", state_read)
+
+        result = read_scalar_variable(app, "Engine_rpm")
+
+        assert result["value"] == 0
+        assert result["warnings"] == []
+        state_read.assert_not_called()
+
+    def test_does_not_warn_when_empty_measurement_value_is_observed_running(self, monkeypatch) -> None:
+        from controldesk_mcp.com_bridge.domains import variable_com
+
+        var = _make_variable(name="Engine_rpm", var_type=7)
+        type(var).ValueConverted = PropertyMock(return_value=None)
+        app = _make_app_with_variables([var])
+        monkeypatch.setattr(variable_com, "is_measurement_running", lambda _app: True)
+
+        result = read_scalar_variable(app, "Engine_rpm")
+
+        assert result["value"] is None
+        assert result["warnings"] == []
+
+    def test_surfaces_measurement_state_query_errors(self, monkeypatch) -> None:
+        from controldesk_mcp.com_bridge.domains import variable_com
+
+        var = _make_variable(name="Engine_rpm", var_type=7)
+        type(var).ValueConverted = PropertyMock(return_value=None)
+        app = _make_app_with_variables([var])
+        monkeypatch.setattr(
+            variable_com,
+            "is_measurement_running",
+            MagicMock(side_effect=BridgeConnectionError("ControlDesk disconnected")),
+        )
+
+        with pytest.raises(BridgeConnectionError, match="ControlDesk disconnected"):
+            read_scalar_variable(app, "Engine_rpm")
 
 
 # ── write_scalar_variable ─────────────────────────────────────────────────────
@@ -746,6 +819,32 @@ class TestReadArrayElement:
 
         result = read_array_element(app, "XCP()://ParamVector[1]")
         assert result["timestamp_utc"].endswith("Z")
+
+    def test_warns_when_measurement_array_element_is_empty_and_measurement_is_stopped(self, monkeypatch) -> None:
+        from controldesk_mcp.com_bridge.domains import variable_com
+
+        elem = MagicMock()
+        type(elem).Type = PropertyMock(return_value="Measurement")
+        type(elem).ValueConverted = PropertyMock(return_value=None)
+        type(elem).Unit = PropertyMock(return_value="rpm")
+        col = _make_variables_collection([])
+        col.ItemByPath.side_effect = None
+        col.ItemByPath.return_value = elem
+        app = MagicMock()
+        exp = MagicMock()
+        plats = MagicMock()
+        type(plats).Count = PropertyMock(return_value=1)
+        plat = MagicMock()
+        plat.ActiveVariableDescription = SimpleNamespace(Variables=col)
+        plats.Item.return_value = plat
+        exp.Platforms = plats
+        app.ActiveExperiment = exp
+        monkeypatch.setattr(variable_com, "is_measurement_running", lambda _app: False)
+
+        result = read_array_element(app, "XCP()://Engine_rpm[0]")
+
+        assert result["value"] is None
+        assert result["warnings"][0]["code"] == "MEASUREMENT_NOT_RUNNING"
 
 
 # ── write_array_element ───────────────────────────────────────────────────────

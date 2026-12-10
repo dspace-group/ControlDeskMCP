@@ -192,7 +192,7 @@
     },
     {
       "name": "controldesk_app_start_or_attach",
-      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call it before any other ControlDesk tool. attach_only=true never launches or quits ControlDesk (not combinable with force_version_switch); without controldesk_version it attaches to the running instance, preferring the configured version. WARNING: force_version_switch=true quits a connected instance of another version, discarding unsaved work, before starting the requested one. Without it, a detected instance is not quit, but starting another version may still affect it. Behaviour depends on COM registration and other running versions. make_visible=false leaves the window as it is. Returns the observed window visibility and state, or null with warnings. dry_run=true previews the action without launching or quitting.",
+      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call before other ControlDesk tools. attach_only=true never launches or quits and prefers the configured running version when controldesk_version is omitted. If CONTROLDESK_PROCESS_ID is set, only that verified process can be attached; launch and switch are refused. Otherwise force_version_switch=true can quit a connected instance of another version and discard unsaved work. Without it, starting another version may still affect existing instances. make_visible=false leaves the window unchanged. Returns observed visibility and state, or null with warnings. dry_run=true previews without launching or quitting.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -202,7 +202,7 @@
             "properties": {
               "controldesk_version": {
                 "default": "",
-                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version.",
+                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly.",
                 "examples": [
                   "2026-A",
                   "2025-B",
@@ -239,7 +239,7 @@
               },
               "force_version_switch": {
                 "default": false,
-                "description": "When True and this MCP server is connected to a different ControlDesk version, quit that connected instance and start the requested or configured version. Only set to True after the user has explicitly confirmed the switch. When disconnected, this does not explicitly quit a detected instance; starting another version may still affect it. Cannot be combined with attach_only=True.",
+                "description": "When True and this MCP server is connected to a different ControlDesk version, quit that connected instance and start the requested or configured version. Only set to True after the user has explicitly confirmed the switch. When disconnected, this does not explicitly quit a detected instance; starting another version may still affect it. Not allowed with attach_only=True or when CONTROLDESK_PROCESS_ID is set.",
                 "examples": [
                   false,
                   true
@@ -302,7 +302,19 @@
                     "type": "null"
                   }
                 ],
-                "description": "Observed ControlDesk version, or null if unavailable."
+                "description": "Build version reported by ControlDesk, e.g. '26.2', or null if unavailable. Use controldesk_release for the name that inputs and error messages use."
+              },
+              "controldesk_release": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Connected release in YYYY-L format, e.g. '2026-B', as accepted by the controldesk_version input and used in error messages; null if the connection does not name a release."
               },
               "window_visible": {
                 "anyOf": [
@@ -460,7 +472,7 @@
     },
     {
       "name": "controldesk_app_stop",
-      "description": "Shuts ControlDesk down: closes every window, releases COM objects and ends the process. save_all_projects=true saves all open projects first. To disconnect a single platform instead, use controldesk_platform_disconnect. dry_run=true reports whether the active project has unsaved changes and what save_all_projects would do, without quitting.",
+      "description": "Shuts ControlDesk down: closes every window, releases COM objects and ends the process. save_all_projects=true saves all open projects first. To disconnect a single platform instead, use controldesk_platform_disconnect. dry_run=true reports whether the active project has unsaved changes and what save_all_projects would do, without quitting. Not available when CONTROLDESK_PROCESS_ID is configured.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -3211,7 +3223,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "bus_monitor",
@@ -4797,7 +4809,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "bus_replay",
@@ -5811,7 +5823,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "ecu_diagnostics",
@@ -6248,7 +6260,7 @@
     },
     {
       "name": "controldesk_ecu_diagnostics_link_setup",
-      "description": "Runs the whole diagnostics setup after the ODX database is loaded: vehicle, logical link, protocol and interface, in one tool. For only the vehicle or only the link, controldesk_ecu_diagnostics_vehicle_manage and controldesk_ecu_diagnostics_link_manage do the same with fewer actions. All actions require platform_name: 'list_vehicles'; 'select_vehicle' (vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); 'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; channel_index optional). Selecting or configuring a link needs the platform disconnected. A failed selection may still have changed state; inspect ControlDesk before retrying.",
+      "description": "Runs one vehicle, logical-link or interface action per call on a Diagnostic2 platform. Deprecated: use controldesk_ecu_diagnostics_vehicle_manage for vehicles, controldesk_ecu_diagnostics_link_manage for links and interfaces, and the ecu_diagnostics_setup_workflow prompt for the full sequence. All actions require platform_name: 'list_vehicles'; 'select_vehicle' (vehicle_name); 'list_logical_links'; 'select_logical_link' (link_name); 'configure_logical_link' (link_name, protocol, physical_connection; CAN, K_Line or Ethernet); 'list_interfaces' (link_name); 'select_interface' (link_name, vendor_name, interface_name; channel_index optional). Successful results carry deprecation (code TOOL_DEPRECATED, replacement_tool, replacement_action). Selecting or configuring a link needs the platform disconnected. A failed selection may have changed state; inspect ControlDesk before retrying.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -6446,8 +6458,46 @@
       },
       "outputSchema": {
         "$defs": {
-          "DiagConfigureLogicalLinkResult": {
-            "description": "Result of configure_logical_link.",
+          "DeprecationNotice": {
+            "description": "Machine-readable notice returned by a deprecated tool until it is removed.",
+            "properties": {
+              "code": {
+                "const": "TOOL_DEPRECATED",
+                "default": "TOOL_DEPRECATED",
+                "description": "Stable warning code.",
+                "examples": [
+                  "TOOL_DEPRECATED"
+                ],
+                "type": "string"
+              },
+              "replacement_tool": {
+                "description": "Tool to call instead.",
+                "examples": [
+                  "controldesk_ecu_diagnostics_vehicle_manage"
+                ],
+                "type": "string"
+              },
+              "replacement_action": {
+                "description": "Action to use on the replacement tool.",
+                "examples": [
+                  "list_vehicles"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "description": "Human-readable migration hint.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "replacement_tool",
+              "replacement_action",
+              "message"
+            ],
+            "type": "object"
+          },
+          "DiagLinkSetupConfigureLogicalLinkResult": {
+            "description": "configure_logical_link result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6463,6 +6513,10 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
@@ -6470,12 +6524,13 @@
               "link_name",
               "protocol",
               "physical_connection",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListInterfacesResult": {
-            "description": "Result of list_interfaces.",
+          "DiagLinkSetupListInterfacesResult": {
+            "description": "list_interfaces result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6488,17 +6543,22 @@
                   "$ref": "#/$defs/VendorInfo"
                 },
                 "type": "array"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "link_name",
-              "vendors"
+              "vendors",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListLogicalLinksResult": {
-            "description": "Result of list_logical_links.",
+          "DiagLinkSetupListLogicalLinksResult": {
+            "description": "list_logical_links result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6539,17 +6599,22 @@
                 ],
                 "default": null,
                 "description": "Offset for the next page; null on the last page."
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "logical_links",
-              "count"
+              "count",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagListVehiclesResult": {
-            "description": "Result of list_vehicles.",
+          "DiagLinkSetupListVehiclesResult": {
+            "description": "list_vehicles result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6590,17 +6655,22 @@
                 ],
                 "default": null,
                 "description": "Offset for the next page; null on the last page."
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "vehicles",
-              "count"
+              "count",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectInterfaceResult": {
-            "description": "Result of select_interface_channel.",
+          "DiagLinkSetupSelectInterfaceResult": {
+            "description": "select_interface result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6619,6 +6689,10 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
@@ -6627,12 +6701,13 @@
               "vendor_name",
               "interface_name",
               "channel_index",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectLogicalLinkResult": {
-            "description": "Result of select_logical_link.",
+          "DiagLinkSetupSelectLogicalLinkResult": {
+            "description": "select_logical_link result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6642,17 +6717,22 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "link_name",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
-          "DiagSelectVehicleResult": {
-            "description": "Result of select_vehicle.",
+          "DiagLinkSetupSelectVehicleResult": {
+            "description": "select_vehicle result from the deprecated link-setup tool.",
             "properties": {
               "platform_name": {
                 "type": "string"
@@ -6662,12 +6742,17 @@
               },
               "timestamp": {
                 "type": "string"
+              },
+              "deprecation": {
+                "$ref": "#/$defs/DeprecationNotice",
+                "description": "Names the tool and action that replace this call."
               }
             },
             "required": [
               "platform_name",
               "vehicle_name",
-              "timestamp"
+              "timestamp",
+              "deprecation"
             ],
             "type": "object"
           },
@@ -6757,25 +6842,25 @@
           "result": {
             "anyOf": [
               {
-                "$ref": "#/$defs/DiagListVehiclesResult"
+                "$ref": "#/$defs/DiagLinkSetupListVehiclesResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectVehicleResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectVehicleResult"
               },
               {
-                "$ref": "#/$defs/DiagListLogicalLinksResult"
+                "$ref": "#/$defs/DiagLinkSetupListLogicalLinksResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectLogicalLinkResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectLogicalLinkResult"
               },
               {
-                "$ref": "#/$defs/DiagConfigureLogicalLinkResult"
+                "$ref": "#/$defs/DiagLinkSetupConfigureLogicalLinkResult"
               },
               {
-                "$ref": "#/$defs/DiagListInterfacesResult"
+                "$ref": "#/$defs/DiagLinkSetupListInterfacesResult"
               },
               {
-                "$ref": "#/$defs/DiagSelectInterfaceResult"
+                "$ref": "#/$defs/DiagLinkSetupSelectInterfaceResult"
               }
             ]
           }
@@ -6798,7 +6883,7 @@
     },
     {
       "name": "controldesk_ecu_diagnostics_setup",
-      "description": "Loads an ODX diagnostic database into a Diagnostic2 platform from a directory, or lists its files. Before calling: the platform exists (controldesk_platform_manage with action='add', platform_type='Diagnostic2'). Actions: 'add_odx_directory' — add every ODX file in a directory (requires platform_name, directory_path; db_name and optimize optional; may also update the database name and optimization); 'list_odx_files' — recorded source paths, which may no longer exist (requires platform_name). To suppress blocking dialogs it sets DisplayStatusInformation=False for the import and restores it. files_added is null; database_file_count is the observed total. If an import fails after starting, inspect the database before retrying. Next: controldesk_ecu_diagnostics_link_setup.",
+      "description": "Loads an ODX diagnostic database into a Diagnostic2 platform from a directory, or lists its files. Before calling: the platform exists (controldesk_platform_manage with action='add', platform_type='Diagnostic2'). Actions: 'add_odx_directory' — add every ODX file in a directory (requires platform_name, directory_path; db_name and optimize optional; may also update the database name and optimization); 'list_odx_files' — recorded source paths, which may no longer exist (requires platform_name). To suppress blocking dialogs it sets DisplayStatusInformation=False for the import and restores it. files_added is null; database_file_count is the observed total. If an import fails after starting, inspect the database before retrying. Next: controldesk_ecu_diagnostics_vehicle_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -7042,7 +7127,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "ecu_diagnostics",
@@ -8514,7 +8599,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "layout",
@@ -9992,7 +10077,7 @@
     },
     {
       "name": "controldesk_measurement_recording_manage",
-      "description": "Lists, exports and imports recordings in the data pool, and adds, lists or removes their bookmarks. To record, use controldesk_recorder_main_start. Actions: 'list_recordings' — opened measurements in the data pool with metadata and signal paths; 'export_recording' — write a recording to an MF4 file (requires recording_index, export_path); 'import_recording' — load an MF4 file into the data pool (requires import_path); 'bookmark_add' — bookmark the running measurement (requires title; measurement must be running); 'bookmark_list' — bookmarks of a recording (requires recording_index); 'bookmark_remove' — remove a bookmark (requires recording_index, bookmark_index). Get recording_index from 'list_recordings'.",
+      "description": "Lists, exports and imports data-pool recordings, and adds, lists or removes their bookmarks. To record, use controldesk_recorder_main_start. Actions: 'list_recordings' — recordings with metadata and signal paths; 'export_recording' — write one to an MF4 file (requires recording_index, export_path); 'import_recording' — load an MF4 file (requires import_path); 'bookmark_add' — bookmark the running measurement (requires title). Not idempotent: each call adds another bookmark, even with the same title; after an unclear outcome, check 'bookmark_list' instead of repeating. 'bookmark_list' — a recording's bookmarks (requires recording_index); 'bookmark_remove' (requires recording_index, bookmark_index; indexes shift after a removal, so list again first). Get recording_index from 'list_recordings'.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -10324,7 +10409,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "measurement",
@@ -10757,7 +10842,7 @@
       "outputSchema": {
         "$defs": {
           "StopConditionSnapshot": {
-            "description": "Main recorder stop-condition settings observed before a change.",
+            "description": "Main recorder stop-condition settings.",
             "properties": {
               "enabled": {
                 "type": "boolean"
@@ -11126,7 +11211,7 @@
     },
     {
       "name": "controldesk_platform_connect",
-      "description": "Connects ControlDesk to one platform of the active experiment, the last step before online calibration or measurement. Use controldesk_platform_disconnect to release it. Before calling, by platform type: XCPonCAN and CCP need an interface (controldesk_platform_manage with action='select_interface_manual' or 'configure'); CAN, LIN and FlexRay monitoring on virtual CAN needs can_interface='Virtual' set with action='configure'; SCALEXIO, DS1202, DS1203, DS1403 and MABX need a loaded variable description and powered hardware; VEOS needs a running VEOS (default 127.0.0.1) and a variable description; XCPonEthernet needs action='configure_transport'. Connecting an already connected platform succeeds without change; an unknown state is refused. If the outcome is unclear, check controldesk_platform_query with action='get_connection_state' before retrying.",
+      "description": "Connects ControlDesk to a platform of the active experiment before calibration or measurement. Use controldesk_platform_disconnect to release it. Before calling: XCPonCAN and CCP need an interface (controldesk_platform_manage with action='select_interface_manual' or 'configure'); CAN, LIN and FlexRay monitoring on virtual CAN needs can_interface='Virtual' set with action='configure'; SCALEXIO, DS1202, DS1203, DS1403 and MABX need a loaded variable description and powered hardware; VEOS needs a running VEOS (default 127.0.0.1) and a variable description; XCPonEthernet needs action='configure_transport'. An already connected platform is a no-op; unknown states are refused. Do not retry automatically: names can resolve differently if the active experiment changes. Verify the target and check controldesk_platform_query with action='get_connection_state' first.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -11215,7 +11300,7 @@
     },
     {
       "name": "controldesk_platform_disconnect",
-      "description": "Disconnects ControlDesk from one platform, which can interrupt calibration or measurement on it. Before calling: stop online calibration (controldesk_calibration_stop) and measurement (controldesk_measurement_stop) for the platform; an unknown state is refused. State checks are snapshots, so coordinate with other ControlDesk users. Disconnecting an already disconnected platform succeeds without change. If the outcome is unclear, check controldesk_platform_query with action='get_connection_state' before retrying.",
+      "description": "Disconnects ControlDesk from one platform of the active experiment, which can interrupt calibration or measurement on it. Before calling: stop online calibration (controldesk_calibration_stop) and measurement (controldesk_measurement_stop) for the platform; an unknown state is refused. State checks are snapshots; an already disconnected platform is a no-op. Do not retry automatically: the same name can refer to a different platform if the active experiment changes. Verify the target and check controldesk_platform_query with action='get_connection_state' first.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -12274,7 +12359,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "platform",
@@ -12678,7 +12763,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "project",
@@ -12920,7 +13005,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "project",
@@ -13187,7 +13272,7 @@
     },
     {
       "name": "controldesk_project_list_recent",
-      "description": "Lists the most recently modified projects across all project roots, newest first, like ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. limit sets how many (default 10). Needs only a running ControlDesk.",
+      "description": "Lists the most recently modified projects across all project roots, newest first, like ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. Pass next_offset as offset to fetch more projects (default limit 10). Needs only a running ControlDesk.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -13197,7 +13282,7 @@
             "properties": {
               "limit": {
                 "default": 10,
-                "description": "Maximum number of projects to return, ordered by most recently used first. Mirrors the count shown in ControlDesk's Recent section.",
+                "description": "Maximum projects per page, most recently modified first.",
                 "examples": [
                   10,
                   5,
@@ -13244,7 +13329,27 @@
                 "type": "array"
               },
               "count": {
+                "description": "Number of projects returned in this page.",
                 "type": "integer"
+              },
+              "total_count": {
+                "description": "Number of projects across all project roots.",
+                "type": "integer"
+              },
+              "has_more": {
+                "description": "Whether another page is available.",
+                "type": "boolean"
+              },
+              "next_offset": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Offset for the next page; null when there are no more projects."
               },
               "timestamp_utc": {
                 "type": "string"
@@ -13253,6 +13358,9 @@
             "required": [
               "projects",
               "count",
+              "total_count",
+              "has_more",
+              "next_offset",
               "timestamp_utc"
             ],
             "type": "object"
@@ -13665,7 +13773,7 @@
     },
     {
       "name": "controldesk_project_open",
-      "description": "Opens a project by name from the active project root and makes it the active project. Find names with controldesk_project_list_recent. Before calling: at least one project root is registered (controldesk_project_root_manage).",
+      "description": "Opens a project by name from the active project root and makes it the active project. Find names with controldesk_project_list_recent. Check controldesk://project/active-root before opening a project, especially if the same name exists in more than one root.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14330,7 +14438,7 @@
         "readOnlyHint": false,
         "destructiveHint": true,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "_meta": {
         "domain": "recorder",
@@ -14966,7 +15074,7 @@
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state and settings; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings that controldesk_recorder_main_manage with action='configure' writes: base_filename, automatic naming (enabled, next start index, minimum digits), write_to_file_enabled, data-pool and experiment integration, automatic signal configuration and description. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state, settings or stop condition; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns whether the stop condition is enabled, its type and time limit. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14974,7 +15082,8 @@
             "description": "Actions for recorder_query read-only tool.",
             "enum": [
               "get_state",
-              "get_config"
+              "get_config",
+              "get_condition"
             ],
             "type": "string"
           },
@@ -14985,10 +15094,11 @@
               "action": {
                 "$ref": "#/$defs/RecorderQueryAction",
                 "default": "get_state",
-                "description": "Query to perform: 'get_state' or 'get_config'.",
+                "description": "Query to perform: 'get_state', 'get_config' or 'get_condition'.",
                 "examples": [
                   "get_state",
-                  "get_config"
+                  "get_config",
+                  "get_condition"
                 ]
               }
             },
@@ -15101,6 +15211,26 @@
               "timestamp_utc"
             ],
             "type": "object"
+          },
+          "StopConditionSnapshot": {
+            "description": "Main recorder stop-condition settings.",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "condition_type": {
+                "type": "string"
+              },
+              "time_limit_seconds": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "enabled",
+              "condition_type",
+              "time_limit_seconds"
+            ],
+            "type": "object"
           }
         },
         "properties": {
@@ -15111,6 +15241,9 @@
               },
               {
                 "$ref": "#/$defs/RecorderMainGetConfigResult"
+              },
+              {
+                "$ref": "#/$defs/StopConditionSnapshot"
               }
             ]
           }
@@ -16622,6 +16755,16 @@
               },
               "timestamp_utc": {
                 "type": "string"
+              },
+              "warnings": {
+                "description": "Machine-readable warnings about unavailable measurement values.",
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -16725,6 +16868,16 @@
               },
               "timestamp_utc": {
                 "type": "string"
+              },
+              "warnings": {
+                "description": "Machine-readable warnings about unavailable measurement values.",
+                "items": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [

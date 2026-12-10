@@ -15,6 +15,7 @@ from mcp import Client
 from mcp.types import TextContent
 
 from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.measurement import StopConditionSnapshot
 from controldesk_mcp.models.recorder import (
     RecorderConfigManageAction,
     RecorderConfigManageInput,
@@ -320,6 +321,27 @@ class TestRecorderQuery:
             from controldesk_mcp.tools.recorder.management import recorder_query
 
             result = await recorder_query(RecorderQueryInput(action=RecorderQueryAction.get_state))
+
+        assert isinstance(result, ErrorEnvelope)
+
+    @pytest.mark.asyncio
+    async def test_get_condition(self) -> None:
+        expected = StopConditionSnapshot(enabled=True, condition_type="TimeLimit", time_limit_seconds=6.6)
+        with _patch_svc("get_stop_condition", return_value=expected):
+            from controldesk_mcp.tools.recorder.management import recorder_query
+
+            result = await recorder_query(RecorderQueryInput(action=RecorderQueryAction.get_condition))
+
+        assert isinstance(result, StopConditionSnapshot)
+        assert result.enabled is True
+        assert result.time_limit_seconds == 6.6
+
+    @pytest.mark.asyncio
+    async def test_get_condition_returns_error(self) -> None:
+        with _patch_svc("get_stop_condition", return_value=_ERROR):
+            from controldesk_mcp.tools.recorder.management import recorder_query
+
+            result = await recorder_query(RecorderQueryInput(action=RecorderQueryAction.get_condition))
 
         assert isinstance(result, ErrorEnvelope)
 

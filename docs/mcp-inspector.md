@@ -109,7 +109,7 @@ For each tool you can:
 ### Resources Tab
 
 Resources are **read-only data** the Inspector and LLMs can fetch by URI.
-All resources are always available — no ControlDesk connection is required.
+Only the active project root resource requires an attached ControlDesk instance.
 
 Registered via `controldesk_mcp/resources/server_resources.py` and `controldesk_mcp/resources/domain_resources.py`.
 
@@ -119,6 +119,7 @@ Registered via `controldesk_mcp/resources/server_resources.py` and `controldesk_
 | `controldesk://server/tool-catalog`      | ToolCatalog        | Listed tools, sorted, with descriptions                  |
 | `controldesk://server/tool-groups`       | ToolGroupHierarchy | Domain → group → tool names for the listed tools         |
 | `controldesk://server/connection-status` | ConnectionStatus   | In-memory COM bridge state — no COM call made            |
+| `controldesk://project/active-root`     | ActiveProjectRoot   | Actual active root path (or `null` when no root is active) |
 | `controldesk://server/domains`           | DomainList         | Tool domains + URI template hint                         |
 | `controldesk://tools/{domain}`           | DomainToolCatalog  | **URI template** — tool list for one domain              |
 | `controldesk://tools/{domain}/{group}`   | GroupToolCatalog   | **URI template** — tool list for one domain group        |
@@ -139,6 +140,9 @@ The catalogues list only the tools the server lists in this configuration
 2. Click any resource URI to fetch it.
 3. For `controldesk://tools/{domain}`, expand "Resource Templates", enter a domain name, and click Fetch.
 4. `connection-status` reflects the bridge state live — re-fetch after calling `controldesk_app_start_or_attach`.
+5. Use `controldesk://project/active-root` to read the current root without switching it.
+   If the read fails, the resource contains an error envelope rather than a root path.
+   The result is a snapshot, not a guarantee that later calls act on the same root.
 
 **Adding a new resource:**
 
@@ -192,6 +196,11 @@ the Resources tab to verify that resource value independently.
 3. If it walks through tools of a non-core toolset, add it to `PROMPT_TOOLSETS` in `controldesk_mcp/config/toolsets.py`.
 4. Add unit tests in `tests/unit/test_prompts/test_<domain>_prompts.py`. `test_prompt_contract.py` renders every prompt and checks its tool calls against the tool schemas.
 5. Regenerate the customer API docs (`python scripts/generate_customer_api_docs.py`) and update the table above.
+
+Keep long workflow bodies in the versioned
+[prompt templates directory](../controldesk_mcp/prompts/templates/v1).
+The prompt function supplies the template values and retains its MCP argument
+definitions. Include any new template version in the executable build.
 
 ---
 

@@ -355,6 +355,7 @@ class RecorderQueryAction(str, Enum):
 
     get_state = "get_state"
     get_config = "get_config"
+    get_condition = "get_condition"
 
 
 class RecorderMainManageAction(str, Enum):
@@ -387,8 +388,8 @@ class RecorderQueryInput(ToolInput):
 
     action: RecorderQueryAction = Field(
         default=RecorderQueryAction.get_state,
-        description="Query to perform: 'get_state' or 'get_config'.",
-        examples=["get_state", "get_config"],
+        description="Query to perform: 'get_state', 'get_config' or 'get_condition'.",
+        examples=["get_state", "get_config", "get_condition"],
     )
 
 

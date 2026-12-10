@@ -193,7 +193,7 @@ async def layout_manage(
         "file into the experiment (requires connection_file_path). To open or save layouts, use "
         "controldesk_layout_manage."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.LAYOUT, ToolGroup.LAYOUT_IO),
 )
 async def layout_io_manage(

@@ -592,7 +592,7 @@ class TriggerRuleRemoveResult(DictModelMixin, BaseModel):
 
 
 class StopConditionSnapshot(BaseModel):
-    """Main recorder stop-condition settings observed before a change."""
+    """Main recorder stop-condition settings."""
 
     enabled: bool
     condition_type: str

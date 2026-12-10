@@ -115,7 +115,7 @@ async def bus_replay_configure(
         "action='get_state' before retrying. To remove, rename or change activation, use "
         "controldesk_bus_replay_admin_manage."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.BUS_REPLAY, ToolGroup.REPLAY_MANAGEMENT),
 )
 async def bus_replay_manage(

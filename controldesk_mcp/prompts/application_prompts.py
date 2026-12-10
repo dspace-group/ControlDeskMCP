@@ -27,7 +27,7 @@ from controldesk_mcp.server.app import mcp
         "check visibility, show/hide, resize, reposition, and set fullscreen. "
         "Use before running automated workflows to ensure ControlDesk is visible "
         "and correctly positioned on screen. "
-        "Accepts optional position and state parameters."
+        "Accepts optional window_state and fullscreen arguments. Set exact placement in the window tool itself."
     ),
 )
 def manage_application_window(

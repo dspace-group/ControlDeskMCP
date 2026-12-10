@@ -15,6 +15,7 @@ from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.models.envelope_builder import build_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.project import (
+    ActiveProjectRootResult,
     ExperimentActivateInput,
     ExperimentActivateResult,
     ExperimentCreateInput,
@@ -61,6 +62,7 @@ from controldesk_mcp.models.project import (
     ProjectSaveResult,
 )
 from controldesk_mcp.utils.logger import get_logger
+from controldesk_mcp.utils.pagination import paginate
 
 _log = get_logger(__name__)
 
@@ -114,6 +116,17 @@ async def project_root_list() -> ProjectRootListResult | ErrorEnvelope:
         )
     except BridgeError as exc:
         _log.warning("project_root_list failed (error_code=%s)", exc.error_code)
+        return build_envelope(exc)
+
+
+async def get_active_project_root() -> ActiveProjectRootResult | ErrorEnvelope:
+    def read_active_root() -> str | None:
+        return com_bridge.domains.project_com.get_active_project_root_path(_get_app())
+
+    try:
+        return ActiveProjectRootResult(active_root_path=await com_bridge.dispatch(read_active_root))
+    except BridgeError as exc:
+        _log.warning("Active project root read failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
 
@@ -512,10 +525,10 @@ def _mtime_utc(path: str) -> str:
 async def project_list_recent(
     params: ProjectListRecentInput,
 ) -> ProjectListRecentResult | ErrorEnvelope:
-    """Return projects sorted by last-modified timestamp (most recent first).
+    """Return one page of projects sorted by last-modified timestamp.
 
-    Filesystem metadata (last_modified_utc, experiments) is resolved from the
-    project CDP file and its parent directory — no project needs to be opened.
+    Read timestamps from project files and look up experiments only for the
+    returned page. No project needs to be opened.
     """
     try:
         app = await com_bridge.dispatch(_get_app)
@@ -524,21 +537,15 @@ async def project_list_recent(
         _log.warning("controldesk_project_list_recent failed (error_code=%s)", exc.error_code)
         return build_envelope(exc)
 
-    enriched: list[dict] = []
-    for proj in raw_projects:
-        full_path: str = proj.get("full_path", "")
-        proj_dir = ntpath.dirname(full_path) if full_path else ""
-        entry = dict(proj)
-        entry["last_modified_utc"] = _mtime_utc(full_path)
-        entry["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []
-        enriched.append(entry)
-
-    # Sort: projects with a known timestamp first (most recent), unknowns last
-    enriched.sort(key=lambda p: p["last_modified_utc"], reverse=True)
-    limited = enriched[: params.limit]
+    projects = [dict(proj, last_modified_utc=_mtime_utc(proj.get("full_path") or "")) for proj in raw_projects]
+    projects.sort(key=lambda p: (p["last_modified_utc"], p["root_path"], p["name"]), reverse=True)
+    page = paginate(projects, params.offset, params.limit, "projects")
+    for project in page["projects"]:
+        proj_dir = ntpath.dirname(project.get("full_path") or "")
+        project["experiments"] = _experiments_from_disk(proj_dir) if proj_dir else []
 
     return ProjectListRecentResult(
-        projects=limited,
-        count=len(limited),
+        count=len(page["projects"]),
         timestamp_utc=_now_utc(),
+        **page,
     )

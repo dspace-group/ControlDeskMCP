@@ -102,7 +102,7 @@ from controldesk_mcp.utils.pagination import paginate
         "Lists the most recently modified projects across all project roots, newest first, like "
         "ControlDesk's Recent list. Use it to find a project to open with controldesk_project_open. Each "
         "entry has root_path, name, full_path, last_modified_utc and the experiment names found on disk. "
-        "limit sets how many (default 10). Needs only a running ControlDesk."
+        "Pass next_offset as offset to fetch more projects (default limit 10). Needs only a running ControlDesk."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -110,10 +110,7 @@ from controldesk_mcp.utils.pagination import paginate
 async def project_list_recent(
     params: ProjectListRecentInput,
 ) -> ProjectListRecentResult | ErrorEnvelope:
-    result = await project_service.project_list_recent(params)
-    if isinstance(result, ErrorEnvelope):
-        return result
-    return ProjectListRecentResult(**paginate(result.model_dump(), params.offset, params.limit, "projects"))
+    return await project_service.project_list_recent(params)
 
 
 # ── Tool 2 — project_open ─────────────────────────────────────────────────────
@@ -124,8 +121,8 @@ async def project_list_recent(
     tool_category=MCPToolCategory.MAIN,
     description=(
         "Opens a project by name from the active project root and makes it the active project. Find names"
-        " with controldesk_project_list_recent. Before calling: at least one project root is registered "
-        "(controldesk_project_root_manage)."
+        " with controldesk_project_list_recent. Check controldesk://project/active-root before opening "
+        "a project, especially if the same name exists in more than one root."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
@@ -285,7 +282,7 @@ async def project_manage(
         "autosaving the current project (requires backup_path; project_name optional; overwrite must be "
         "false). Save the current project first with controldesk_project_manage if needed."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.PROJECT_MANAGEMENT),
     lazy_loading=True,
 )
@@ -405,7 +402,7 @@ async def experiment_manage(
         "import_path; new_experiment_name optional); 'rename' (requires new_name); 'save_as' — save a "
         "copy under a new name (requires new_name)."
     ),
-    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
+    annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
     meta=MetaInfo(ToolDomain.PROJECT, ToolGroup.EXPERIMENT_MANAGEMENT),
     lazy_loading=True,
 )

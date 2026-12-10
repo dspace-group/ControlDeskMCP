@@ -65,6 +65,25 @@ def _validate_attach_only(params: AppStartOrAttachInput) -> None:
         )
 
 
+def _validate_fixed_target(params: AppStartOrAttachInput, fixed_version: str) -> None:
+    requested = params.controldesk_version.strip().upper()
+    if params.force_version_switch or (requested and requested != fixed_version):
+        raise BridgePreconditionError(
+            f"This server is pinned to ControlDesk {fixed_version} and cannot switch instances.",
+            error_code="APP_FIXED_TARGET_CONFLICT",
+            recovery_hint="Omit controldesk_version and force_version_switch to attach to the configured instance.",
+        )
+
+
+def _disallow_fixed_quit() -> None:
+    if get_settings().controldesk_process_id is not None:
+        raise BridgePreconditionError(
+            "This attach-only server cannot quit the pinned ControlDesk process.",
+            error_code="APP_FIXED_TARGET_CONFLICT",
+            recovery_hint="Close ControlDesk manually if you intend to end this process.",
+        )
+
+
 def _discover_candidate_log_folders() -> list[Path]:
     """Return candidate ControlDesk log folders under LOCALAPPDATA.
 
@@ -175,14 +194,18 @@ async def start_or_attach(
 ) -> AppVersionConfirmationRequired | AppStartOrAttachResult | ErrorEnvelope:
     """Launch or attach to a ControlDesk instance."""
     cfg = get_settings()
+    fixed = cfg.controldesk_process_id is not None
     version = params.controldesk_version or cfg.controldesk_version
     attach_warning: str | None = None
     try:
-        _validate_attach_only(params)
-        if version:
+        if fixed:
+            _validate_fixed_target(params, cfg.controldesk_version)
+        else:
+            _validate_attach_only(params)
+        if version and not fixed:
             version = com_bridge.normalize_user_version(version)
 
-        if params.attach_only and not params.controldesk_version:
+        if not fixed and params.attach_only and not params.controldesk_version:
             connected_version = com_bridge.get_connected_version()
             if connected_version:
                 version = connected_version
@@ -192,7 +215,7 @@ async def start_or_attach(
                     raise _no_running_instance_error(version, running)
                 version, attach_warning = _attach_only_target(version, running)
 
-        if version:
+        if version and not fixed:
             if not com_bridge.is_version_installed(version):
                 raise BridgeNotInstalledError(
                     f"ControlDesk version '{version}' is not installed on this machine. "
@@ -232,12 +255,16 @@ async def start_or_attach(
                 await com_bridge.dispatch(com_bridge.domains.application_com.quit_application, app)
                 await com_bridge.disconnect_for_switch()
 
-        try:
-            is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
-        except BridgeError as exc:
-            if params.attach_only and exc.error_code == "COM_ACTIVE_OBJECT_UNAVAILABLE" and version:
-                raise _no_running_instance_error(version, await _running_versions_or_empty()) from exc
-            raise
+        if fixed:
+            await com_bridge.dispatch(com_bridge.get_connection().attach_fixed_process)
+            is_new = False
+        else:
+            try:
+                is_new = await com_bridge.ensure_connected(version, attach_only=params.attach_only)
+            except BridgeError as exc:
+                if params.attach_only and exc.error_code == "COM_ACTIVE_OBJECT_UNAVAILABLE" and version:
+                    raise _no_running_instance_error(version, await _running_versions_or_empty()) from exc
+                raise
         launched_at: str | None = _now_utc() if is_new else None
         warnings: list[str] = [attach_warning] if attach_warning else []
         app = None
@@ -301,6 +328,7 @@ async def start_or_attach(
             action=action_word,
             is_new_instance=is_new,
             controldesk_version=cd_version,
+            controldesk_release=com_bridge.get_connected_version() or None,
             window_visible=window_visible,
             window_state=window_state,
             warnings=warnings,
@@ -321,6 +349,23 @@ async def dry_run_start_or_attach(
     version = params.controldesk_version or cfg.controldesk_version
 
     try:
+        if cfg.controldesk_process_id is not None:
+            _validate_fixed_target(params, cfg.controldesk_version)
+            await com_bridge.dispatch(com_bridge.get_connection().attach_fixed_process, True)
+            return DryRunPreviewResult(
+                tool="controldesk_app_start_or_attach",
+                action="start_or_attach",
+                target=f"ControlDesk {cfg.controldesk_version} (PID {cfg.controldesk_process_id})",
+                would_execute=True,
+                current_state={
+                    "attach_only": True,
+                    "fixed_process_id": cfg.controldesk_process_id,
+                    "make_visible": params.make_visible,
+                    "initial_window_state": params.initial_window_state.value,
+                },
+                message="Would attach to the verified running process without launching or quitting ControlDesk."
+                + (" The window may be made visible." if params.make_visible else ""),
+            )
         _validate_attach_only(params)
         if version:
             version = com_bridge.normalize_user_version(version)
@@ -538,6 +583,7 @@ async def get_window_state() -> AppGetWindowStateResult | ErrorEnvelope:
 async def quit_application(params: AppQuitInput) -> AppQuitResult | ErrorEnvelope:  # noqa: ARG001
     """Gracefully shut down ControlDesk."""
     try:
+        _disallow_fixed_quit()
         conn = com_bridge.get_connection()
         app = await com_bridge.dispatch(conn.get_app)
         await com_bridge.dispatch(com_bridge.domains.application_com.quit_application, app)
@@ -561,6 +607,11 @@ async def dry_run_quit_application(
     nothing to save; any other query error is returned unchanged.
     """
     from controldesk_mcp.services import project_service
+
+    try:
+        _disallow_fixed_quit()
+    except BridgePreconditionError as exc:
+        return build_envelope(exc)
 
     info_result = await project_service.project_get_info()
     if isinstance(info_result, ErrorEnvelope):

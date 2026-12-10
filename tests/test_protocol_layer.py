@@ -38,6 +38,214 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("operation", "initial", "final"), [("connect", 1, 0), ("disconnect", 0, 1)])
+async def test_platform_repeat_is_no_op_after_an_unconfirmed_change_on_same_target(
+    mode, operation, initial, final, monkeypatch
+):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    platform = MagicMock(ConnectionState=initial, CalibrationState=0, MeasurementState=0)
+    change = getattr(platform, operation.capitalize())
+
+    def lose_response():
+        platform.ConnectionState = final
+        raise RuntimeError("Response lost after the operation took effect")
+
+    change.side_effect = lose_response
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    name = f"controldesk_platform_{operation}"
+    args = {"params": {"platform_name": "Platform"}}
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == name)
+        first = await client.call_tool(name, args)
+        repeated = await client.call_tool(name, args)
+
+    assert first.is_error
+    error = json.loads(first.content[0].text)
+    assert error["error_code"] == "PLATFORM_OPERATION_OUTCOME_UNKNOWN"
+    assert error["retryable"] is False
+    assert not repeated.is_error
+    assert json.loads(repeated.content[0].text)[f"already_{operation}ed"] is True
+    change.assert_called_once()
+    assert tool.annotations.idempotent_hint is False
+    assert "if the active experiment changes" in tool.description
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_active_project_root_resource_reads_live_state_without_changing_it(mode, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.com_bridge.errors import BridgeConnectionError
+    from controldesk_mcp.server.app import mcp
+
+    app = MagicMock(ActiveProjectRoot=SimpleNamespace(PathName=r"C:\First"))
+    get_app = MagicMock(return_value=app)
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=get_app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(mcp, "read_only", True)
+    uri = "controldesk://project/active-root"
+    async with Client(mcp, mode=mode) as client:
+        assert uri in {str(resource.uri) for resource in (await client.list_resources()).resources}
+        (first,) = (await client.read_resource(uri)).contents
+        app.ActiveProjectRoot = SimpleNamespace(PathName=r"C:\Second")
+        (second,) = (await client.read_resource(uri)).contents
+        app.ActiveProjectRoot = None
+        (absent,) = (await client.read_resource(uri)).contents
+        get_app.side_effect = BridgeConnectionError("Not connected")
+        (disconnected,) = (await client.read_resource(uri)).contents
+
+    assert json.loads(first.text) == {"active_root_path": r"C:\First"}
+    assert json.loads(second.text) == {"active_root_path": r"C:\Second"}
+    assert json.loads(absent.text) == {"active_root_path": None}
+    error = json.loads(disconnected.text)
+    assert error["error_code"] == "COM_DISCONNECTED"
+    assert "active_root_path" not in error
+    assert app.mock_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_experiment_catalog_uses_group_metadata_and_visibility(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    group_uri = "controldesk://tools/project/experiment_management"
+    domain_uri = "controldesk://tools/experiment"
+    name = "controldesk_project_experiment_manage"
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core"))
+    monkeypatch.setattr(mcp, "read_only", False)
+
+    async with Client(mcp, mode=mode) as client:
+        templates = {t.uri_template: t.description for t in (await client.list_resource_templates()).resource_templates}
+        assert name in templates["controldesk://tools/{domain}/{group}"]
+        assert "metadata" in templates["controldesk://tools/{domain}"]
+        for uri in (domain_uri, group_uri):
+            (data,) = (await client.read_resource(uri)).contents
+            assert name in {tool["name"] for tool in json.loads(data.text)["tools"]}
+
+    monkeypatch.setattr(mcp, "read_only", True)
+    async with Client(mcp, mode=mode) as client:
+        (data,) = (await client.read_resource(domain_uri)).contents
+        result = json.loads(data.text)
+        assert result["tools"] == []
+        assert "no visible tools" in result["hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_export_prompt_requests_dsa_destination_over_wire(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        prompt = next(p for p in (await client.list_prompts()).prompts if p.name == "export_experiment")
+        assert ".DSA" in prompt.description
+        assert {argument.name for argument in prompt.arguments} == {"experiment_name", "output_path"}
+        result = await client.get_prompt("export_experiment")
+
+    (message,) = result.messages
+    assert "export_path set to the chosen .DSA path" in message.content.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_workflow_template_renders_arguments_as_literal_text(mode):
+    from controldesk_mcp.server.app import mcp
+
+    async with Client(mcp, mode=mode) as client:
+        default = await client.get_prompt("manage_project_workflow")
+        result = await client.get_prompt(
+            "manage_project_workflow",
+            {"project_path": r"C:\Projects\$Team\Example.cdxs", "project_name": "Example"},
+        )
+
+    (default_message,) = default.messages
+    (message,) = result.messages
+    assert default_message.role == message.role == "user"
+    assert "(create new)" in default_message.content.text
+    assert "`controldesk_project_manage` with action='create'" in default_message.content.text
+    assert r"C:\Projects\$Team\Example.cdxs" in message.content.text
+    assert "`controldesk_project_open` with name set to the project's name" in message.content.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recent_projects_can_be_paged_across_roots(mode, monkeypatch):
+    from types import SimpleNamespace
+
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import project_service
+
+    def root(path, *names):
+        projects = [SimpleNamespace(Name=name, FullPath=rf"{path}\{name}\{name}.cdxs") for name in names]
+        return SimpleNamespace(PathName=path, Projects=SimpleNamespace(Count=len(projects), Item=projects.__getitem__))
+
+    roots = [root(r"C:\A", "Oldest", "Shared"), root(r"C:\B", "Shared", "New", "Newest")]
+    app = SimpleNamespace(ProjectRoots=SimpleNamespace(Count=len(roots), Item=roots.__getitem__))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    mtimes = {
+        "Oldest": "2000-01-01T00:00:00+00:00",
+        "Shared": "2000-01-02T00:00:00+00:00",
+        "New": "2000-01-03T00:00:00+00:00",
+        "Newest": "2000-01-04T00:00:00+00:00",
+    }
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(project_service, "_mtime_utc", lambda path: mtimes[path.split("\\")[-2]])
+    monkeypatch.setattr(project_service, "_experiments_from_disk", lambda _: ["Experiment"])
+    monkeypatch.setattr(mcp, "output_schemas", True)
+    expected = [(r"C:\B", "Newest"), (r"C:\B", "New"), (r"C:\B", "Shared"), (r"C:\A", "Shared"), (r"C:\A", "Oldest")]
+    tool_name = "controldesk_project_list_recent"
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == tool_name)
+        schema = tool.output_schema
+        assert schema is not None
+        for args, projects, next_offset in (
+            ({}, expected, None),
+            ({"limit": 2}, expected[:2], 2),
+            ({"limit": 2, "offset": 2}, expected[2:4], 4),
+            ({"limit": 2, "offset": 4}, expected[4:], None),
+            ({"limit": 2, "offset": 6}, [], None),
+        ):
+            response = await client.call_tool(tool_name, {"params": args} if args else {})
+            assert response.is_error is False
+            page = json.loads(response.content[0].text)
+            assert response.structured_content == {"result": page}
+            assert [(p["root_path"], p["name"]) for p in page["projects"]] == projects
+            assert page["count"] == len(projects)
+            assert page["total_count"] == len(expected)
+            assert page["has_more"] is (next_offset is not None)
+            assert page["next_offset"] == next_offset
+
+    result_schema = schema["properties"]["result"]
+    if "$ref" in result_schema:
+        result_schema = schema["$defs"][result_schema["$ref"].rsplit("/", 1)[-1]]
+    assert {"total_count", "has_more", "next_offset"} <= result_schema["properties"].keys()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_configured_server_version_matches_stdio_identity(mode):
     import os
     import sys
@@ -291,6 +499,59 @@ async def test_validation_error_identifies_list_element_without_its_value(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_misplaced_params_hint_uses_the_tools_own_shape(mode):
+    from enum import Enum
+    from typing import Literal
+
+    from controldesk_mcp.models.base import ToolInput
+
+    class Verb(str, Enum):
+        start = "start"
+        stop = "stop"
+
+    class EnumInput(ToolInput):
+        action: Verb
+
+    class LiteralInput(ToolInput):
+        action: Literal["rename", "remove"]
+
+    class PlainInput(ToolInput):
+        name: str
+
+    server = MCPServer(name="params-hint-contract")
+
+    @server.tool(name="enum_action")
+    async def enum_action(params: EnumInput) -> str:
+        return "ok"
+
+    @server.tool(name="literal_action")
+    async def literal_action(params: LiteralInput) -> str:
+        return "ok"
+
+    @server.tool(name="no_action")
+    async def no_action(params: PlainInput) -> str:
+        return "ok"
+
+    calls = [
+        ("enum_action", {"action": "stop"}),
+        ("literal_action", {"action": "remove"}),
+        ("no_action", {"name": "x"}),
+    ]
+    async with Client(server, mode=mode) as client:
+        hints = {}
+        for tool, flat in calls:
+            result = await client.call_tool(tool, flat)
+            assert result.is_error
+            hints[tool] = json.loads(result.content[0].text)["recovery_hint"]
+
+    assert '{"params": {"action": "start"}}' in hints["enum_action"]
+    assert '{"params": {"action": "rename"}}' in hints["literal_action"]
+    assert '{"params": {...}}' in hints["no_action"]
+    assert all("get_state" not in hint for hint in hints.values())
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_path_validation_preserves_safe_expected_constraint(mode, monkeypatch):
 
     from controldesk_mcp.services import recorder_service
@@ -445,6 +706,31 @@ async def test_replay_manage_rejects_repeated_start_before_com_call(mode, monkey
     assert payload["error_code"] == "BUS_REPLAY_ALREADY_RUNNING"
     assert payload["retryable"] is False
     replay.Start.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_diagnostics_prompts_guide_clients_to_preferred_tools(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("core,diagnostics"))
+    legacy_name = "controldesk_ecu_diagnostics_link_setup"
+    vehicle_name = "controldesk_ecu_diagnostics_vehicle_manage"
+    link_name = "controldesk_ecu_diagnostics_link_manage"
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        (setup,) = (await client.get_prompt("ecu_diagnostics_setup_workflow")).messages
+        (link,) = (await client.get_prompt("ecu_diagnostics_link_configuration")).messages
+
+    assert {legacy_name, vehicle_name, link_name} <= tools.keys()
+    description = tools[legacy_name].description
+    assert "one vehicle, logical-link or interface action per call" in description
+    assert vehicle_name in description and link_name in description
+    assert legacy_name not in setup.content.text and legacy_name not in link.content.text
+    assert f"`{vehicle_name}` with `action='select_vehicle'" in setup.content.text
+    assert f"`{link_name}` with `action='configure_link'" in setup.content.text
+    assert f"`{link_name}` with `action='select_link'" in link.content.text
 
 
 @pytest.mark.asyncio
@@ -698,6 +984,62 @@ async def test_diagnostic_lists_page_through_mcp(mode, tool, action, kind, monke
     everything = json.loads(full.content[0].text)
     assert (len(everything[kind]), everything["count"], everything["has_more"]) == (3, 3, False)
     assert invalid.is_error is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("tool", "action", "replacement"),
+    [
+        (
+            "controldesk_ecu_diagnostics_link_setup",
+            "list_vehicles",
+            ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles"),
+        ),
+        (
+            "controldesk_ecu_diagnostics_link_setup",
+            "list_logical_links",
+            ("controldesk_ecu_diagnostics_link_manage", "list_links"),
+        ),
+        ("controldesk_ecu_diagnostics_vehicle_manage", "list_vehicles", None),
+        ("controldesk_ecu_diagnostics_link_manage", "list_links", None),
+    ],
+)
+async def test_deprecated_link_setup_names_its_replacement(mode, tool, action, replacement, monkeypatch):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    collection = SimpleNamespace(
+        Count=1,
+        Item=lambda _: SimpleNamespace(ShortName="N", LongName="", Description="", DisplayName="", IsSelected=False),
+    )
+    db = SimpleNamespace(VehicleSelection=SimpleNamespace(Vehicles=collection))
+    platform = SimpleNamespace(
+        Type=27, ActiveDiagnosticsDatabase=db, LogicalLinkSelection=SimpleNamespace(LogicalLinks=collection)
+    )
+    app = SimpleNamespace(ActiveExperiment=SimpleNamespace(Platforms=SimpleNamespace(Item=lambda _: platform)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": {"action": action, "platform_name": "Diagnostic2"}})
+
+    assert response.is_error is False
+    payload = json.loads(response.content[0].text)
+    assert payload["count"] == 1
+    if replacement is None:
+        assert "deprecation" not in payload
+    else:
+        notice = payload["deprecation"]
+        assert notice["code"] == "TOOL_DEPRECATED"
+        assert (notice["replacement_tool"], notice["replacement_action"]) == replacement
+        assert replacement[0] in notice["message"]
 
 
 @pytest.mark.asyncio
@@ -1021,6 +1363,82 @@ async def test_measurement_success_outputs_match_published_schemas(mode, monkeyp
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_variable_read_measurement_warning_is_in_wire_result_and_output_schema(mode, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.models.variable import VariableReadScalarResult
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.services import variable_service
+
+    expected = VariableReadScalarResult(
+        variable_name="Engine_rpm",
+        variable_type="Measurement",
+        value=None,
+        value_format="Converted",
+        unit="rpm",
+        timestamp_utc="2024-01-01T00:00:00Z",
+        warnings=[
+            {
+                "code": "MEASUREMENT_NOT_RUNNING",
+                "message": "Measurement is not running; the measurement signal value is unavailable.",
+            }
+        ],
+    )
+    monkeypatch.setattr(mcp, "output_schemas", True)
+    monkeypatch.setattr(variable_service, "read_scalar_variable", AsyncMock(return_value=expected))
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "controldesk_variable_read")
+        response = await client.call_tool(
+            "controldesk_variable_read",
+            {"params": {"read_type": "scalar", "variable_name": "Engine_rpm"}},
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text) == expected.model_dump(mode="json")
+    assert "warnings" in json.dumps(tool.output_schema)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_query_get_condition_is_read_only_and_returns_snapshot(mode, monkeypatch):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp import com_bridge
+    from controldesk_mcp.server.app import mcp
+
+    condition = SimpleNamespace(Enabled=True, Type=0, TimeLimit=6.6)
+    recorder = SimpleNamespace(StopCondition=condition)
+    app = SimpleNamespace(MeasurementDataManagement=SimpleNamespace(MainRecorder=recorder))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    monkeypatch.setattr(mcp, "output_schemas", True)
+
+    async with Client(mcp, mode=mode) as client:
+        tool = next(tool for tool in (await client.list_tools()).tools if tool.name == "controldesk_recorder_query")
+        response = await client.call_tool(
+            "controldesk_recorder_query",
+            {"params": {"action": "get_condition"}},
+        )
+
+    assert response.is_error is False
+    assert json.loads(response.content[0].text) == {
+        "enabled": True,
+        "condition_type": "TimeLimit",
+        "time_limit_seconds": 6.6,
+    }
+    assert tool.annotations.read_only_hint is True
+    assert len(tool.description) <= 900
+    assert "get_condition" in json.dumps(tool.input_schema)
+    assert "StopConditionSnapshot" in json.dumps(tool.output_schema)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_time_limit_condition_reports_previous_settings_and_partial_writes(mode, monkeypatch):
     import json
     from types import SimpleNamespace
@@ -1304,6 +1722,57 @@ async def test_recorder_start_refusal_is_a_definite_error(mode, monkeypatch):
     assert "already exists" in payload["message"]
     assert "still Idling" in payload["recovery_hint"]
     recorder.Start.assert_called_once_with(False, False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_file_ingestion_tools_advertise_open_world(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    file_ingestion_tools = {
+        "controldesk_bus_monitor_load_data",
+        "controldesk_bus_replay_manage",
+        "controldesk_ecu_diagnostics_db_manage",
+        "controldesk_ecu_diagnostics_setup",
+        "controldesk_layout_io_manage",
+        "controldesk_measurement_recording_manage",
+        "controldesk_platform_manage",
+        "controldesk_project_backup_manage",
+        "controldesk_project_experiment_io_manage",
+        "controldesk_recorder_config_manage",
+    }
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("all"))
+    monkeypatch.setattr(mcp, "read_only", False)
+    async with Client(mcp, mode=mode) as client:
+        annotations = {tool.name: tool.annotations for tool in (await client.list_tools()).tools}
+
+    assert file_ingestion_tools <= annotations.keys()
+    for name in file_ingestion_tools:
+        assert annotations[name].open_world_hint is True, name
+        assert annotations[name].read_only_hint is False, name
+    assert annotations["controldesk_measurement_query"].open_world_hint is False
+
+    monkeypatch.setattr(mcp, "read_only", True)
+    async with Client(mcp, mode=mode) as client:
+        assert file_ingestion_tools.isdisjoint(tool.name for tool in (await client.list_tools()).tools)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_bookmark_listing_explains_repeated_calls(mode, monkeypatch):
+    from controldesk_mcp.config.toolsets import parse_toolsets
+    from controldesk_mcp.server.app import mcp
+
+    monkeypatch.setattr(mcp, "toolsets", parse_toolsets("all"))
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+
+    tool = tools["controldesk_measurement_recording_manage"]
+    assert tool.annotations.idempotent_hint is False
+    assert "each call adds another bookmark, even with the same title" in tool.description
+    assert "check 'bookmark_list' instead of repeating" in tool.description
+    assert "indexes shift after a removal" in tool.description
 
 
 @pytest.mark.asyncio

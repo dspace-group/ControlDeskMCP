@@ -188,6 +188,12 @@ class TestReadScalar:
             "variable_type": "Measurement",
             "value_format": "Converted",
             "timestamp_utc": "2024-01-01T00:00:00Z",
+            "warnings": [
+                {
+                    "code": "MEASUREMENT_NOT_RUNNING",
+                    "message": "Measurement is not running; the measurement signal value is unavailable.",
+                }
+            ],
         }
 
         with (
@@ -207,6 +213,7 @@ class TestReadScalar:
             result = await read_scalar_variable(VariableReadScalarInput(variable_name="control_out"))
 
         assert result["value"] == 3.14
+        assert result["warnings"][0]["code"] == "MEASUREMENT_NOT_RUNNING"
 
     @pytest.mark.asyncio
     async def test_returns_error_on_operation_error(self) -> None:

@@ -50,7 +50,12 @@ a = Analysis(
     [str(project_root / "controldesk_mcp" / "main.py")],
     pathex=[str(project_root)],
     binaries=[],
-    datas=[],
+    datas=[
+        (
+            str(project_root / "controldesk_mcp" / "prompts" / "templates" / "v1" / "*.md"),
+            "controldesk_mcp/prompts/templates/v1",
+        ),
+    ],
     hiddenimports=[
         # pywin32 is lazy-imported by the COM bridge after MCP initialization.
         "win32com",

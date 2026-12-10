@@ -292,6 +292,12 @@ class ProjectRootListResult(DictModelMixin, BaseModel):
     timestamp_utc: str
 
 
+class ActiveProjectRootResult(BaseModel):
+    """Snapshot of the active ControlDesk project root."""
+
+    active_root_path: str | None = Field(description="Active project root folder, or null if none is active.")
+
+
 class ProjectRootRemoveResult(DictModelMixin, BaseModel):
     """Successful response from project_root_remove."""
 
@@ -528,10 +534,7 @@ class ProjectListRecentInput(ToolInput):
         default=10,
         ge=1,
         le=100,
-        description=(
-            "Maximum number of projects to return, ordered by most recently used first. "
-            "Mirrors the count shown in ControlDesk's Recent section."
-        ),
+        description="Maximum projects per page, most recently modified first.",
         examples=[10, 5, 20],
     )
     offset: int = Field(
@@ -548,7 +551,10 @@ class ProjectListRecentResult(DictModelMixin, BaseModel):
 
     status: Literal["ok"] = "ok"
     projects: list[dict]
-    count: int
+    count: int = Field(description="Number of projects returned in this page.")
+    total_count: int = Field(description="Number of projects across all project roots.")
+    has_more: bool = Field(description="Whether another page is available.")
+    next_offset: int | None = Field(description="Offset for the next page; null when there are no more projects.")
     timestamp_utc: str
 
 
