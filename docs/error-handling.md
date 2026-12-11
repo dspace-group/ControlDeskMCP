@@ -375,9 +375,7 @@ is the authoritative catalogue of produced codes, categories, retryability
 and concise summaries. The AST-based
 [`scripts/audit_error_codes.py`](../scripts/audit_error_codes.py) audit checks
 that it covers every producer, including dynamic code expressions and
-pass-through sites. `tests/unit/test_docs_error_codes.py` checks that every
-code in this table exists in the code and that every HRESULT-mapped code is
-listed.
+pass-through sites.
 
 Two codes have multiple observed categories because they are produced through
 different paths: `BRIDGE_INVALID_ARGUMENT` is `OPERATION` for HRESULT
@@ -386,7 +384,191 @@ classification and `PRECONDITION` for domain-state checks;
 boundary and `PRECONDITION` in the COM bridge. The catalogue records both
 categories; this phase does not change either producer.
 
-### Server
+### Complete error-code catalogue (generated)
+
+The complete catalogue below is generated from
+[`controldesk_mcp/models/error_catalogue.py`](../controldesk_mcp/models/error_catalogue.py).
+Run `python scripts/generate_error_code_docs.py` to update it;
+`python scripts/generate_error_code_docs.py --check` verifies it.
+
+<!-- BEGIN GENERATED ERROR CODE CATALOGUE -->
+| `error_code` | Category | Retryable | Summary |
+|---|---|:---:|---|
+| `APP_ATTACH_ONLY_SWITCH_UNSUPPORTED` | PRECONDITION | No | APP attach only switch unsupported. |
+| `APP_ATTACH_ONLY_VERSION_CONFLICT` | PRECONDITION | No | APP attach only version conflict. |
+| `APP_FIXED_TARGET_CONFLICT` | PRECONDITION | No | APP fixed target conflict. |
+| `BRIDGE_ACCESS_DENIED` | SYSTEM | No | Bridge access denied. |
+| `BRIDGE_BAD_INPUT` | INPUT_VALIDATION | No | Bridge bad input. |
+| `BRIDGE_BUS_ACCESS_NOT_FOUND` | PRECONDITION | No | Bridge bus access not found. |
+| `BRIDGE_BUS_PLATFORM_NOT_FOUND` | PRECONDITION | No | Bridge bus platform not found. |
+| `BRIDGE_BUS_SYSTEM_NOT_FOUND` | PRECONDITION | No | Bridge bus system not found. |
+| `BRIDGE_CALIBRATION_NOT_STARTED` | PRECONDITION | No | Bridge calibration not started. |
+| `BRIDGE_DIAG_INTERFACE_NOT_FOUND` | PRECONDITION | No | Bridge DIAG interface not found. |
+| `BRIDGE_DIAG_INVALID_PHYSICAL_CONNECTION` | PRECONDITION | No | Bridge DIAG invalid physical connection. |
+| `BRIDGE_DIAG_INVALID_PROTOCOL` | PRECONDITION | No | Bridge DIAG invalid protocol. |
+| `BRIDGE_DIAG_LINK_NOT_FOUND` | PRECONDITION | No | Bridge DIAG link not found. |
+| `BRIDGE_DIAG_NO_DATABASE` | PRECONDITION | No | Bridge DIAG no database. |
+| `BRIDGE_DIAG_PLATFORM_CONNECTED` | PRECONDITION | No | Bridge DIAG platform connected. |
+| `BRIDGE_DIAG_PLATFORM_NOT_FOUND` | PRECONDITION | No | Bridge DIAG platform not found. |
+| `BRIDGE_DIAG_STATUS_SETTING_UNKNOWN` | PRECONDITION | No | Bridge DIAG status setting unknown. |
+| `BRIDGE_DIAG_VEHICLE_NOT_FOUND` | PRECONDITION | No | Bridge DIAG vehicle not found. |
+| `BRIDGE_DIAG_WRONG_TYPE` | PRECONDITION | No | Bridge DIAG wrong type. |
+| `BRIDGE_ERROR` | UNKNOWN | No | A ControlDesk bridge error occurred. |
+| `BRIDGE_EXPERIMENT_NOT_FOUND` | PRECONDITION | No | Bridge experiment not found. |
+| `BRIDGE_GROUP_NOT_FOUND` | PRECONDITION | No | Bridge group not found. |
+| `BRIDGE_INSTRUMENT_NOT_FOUND` | PRECONDITION | No | Bridge instrument not found. |
+| `BRIDGE_INTERNAL_ERROR` | PRECONDITION | No | Bridge internal error. |
+| `BRIDGE_INVALID_ARGUMENT` | OPERATION, PRECONDITION | No | ControlDesk rejected an argument as invalid. |
+| `BRIDGE_INVALID_BUS_TYPE` | PRECONDITION | No | Bridge invalid bus type. |
+| `BRIDGE_INVALID_TIME_AXIS` | PRECONDITION | No | Bridge invalid time axis. |
+| `BRIDGE_LAYOUT_NOT_FOUND` | PRECONDITION | No | Bridge layout not found. |
+| `BRIDGE_LOGGER_ALREADY_RUNNING` | PRECONDITION | No | Bridge logger already running. |
+| `BRIDGE_LOGGER_NOT_FOUND` | PRECONDITION | No | Bridge logger not found. |
+| `BRIDGE_LOGGER_STATE_UNKNOWN` | PRECONDITION | No | Bridge logger state unknown. |
+| `BRIDGE_MEASUREMENT_ACTIVE` | PRECONDITION | No | Bridge measurement active. |
+| `BRIDGE_MONITOR_ALREADY_RUNNING` | PRECONDITION | No | Bridge monitor already running. |
+| `BRIDGE_MONITOR_NOT_FOUND` | PRECONDITION | No | Bridge monitor not found. |
+| `BRIDGE_MONITOR_STATE_UNKNOWN` | PRECONDITION | No | Bridge monitor state unknown. |
+| `BRIDGE_NOT_INSTALLED` | UNKNOWN | No | No ControlDesk installation was found. |
+| `BRIDGE_NOT_LICENSED` | SYSTEM | No | Bridge not licensed. |
+| `BRIDGE_NO_ACTIVE_LAYOUT` | PRECONDITION | No | Bridge no active layout. |
+| `BRIDGE_NO_BUS_NAVIGATOR` | PRECONDITION | No | Bridge no bus navigator. |
+| `BRIDGE_NO_DATA_SETS` | PRECONDITION | No | Bridge no data sets. |
+| `BRIDGE_NO_EXPERIMENT` | PRECONDITION | No | No experiment is currently open. |
+| `BRIDGE_NO_PROJECT` | PRECONDITION | No | No project is currently open. |
+| `BRIDGE_NO_ROOT` | PRECONDITION | No | Bridge no root. |
+| `BRIDGE_NO_VARIABLE_DESCRIPTION` | PRECONDITION | No | Bridge no variable description. |
+| `BRIDGE_OPERATION_ERROR` | OPERATION | No | Bridge operation error. |
+| `BRIDGE_OPERATION_FAILED` | OPERATION | No | Bridge operation failed. |
+| `BRIDGE_OUT_OF_MEMORY` | SYSTEM | Yes | Bridge out of memory. |
+| `BRIDGE_PLATFORM_DISCONNECTED` | PRECONDITION | No | Bridge platform disconnected. |
+| `BRIDGE_PLATFORM_NOT_FOUND` | PRECONDITION | No | Bridge platform not found. |
+| `BRIDGE_PRECONDITION` | PRECONDITION | No | Bridge precondition. |
+| `BRIDGE_PROJECT_NOT_FOUND` | PRECONDITION | No | Bridge project not found. |
+| `BRIDGE_REPLAY_NOT_FOUND` | PRECONDITION | No | Bridge replay not found. |
+| `BRIDGE_ROOT_NOT_FOUND` | PRECONDITION | No | Bridge root not found. |
+| `BRIDGE_SYSTEM_NOT_FOUND` | PRECONDITION | No | Bridge system not found. |
+| `BRIDGE_UNKNOWN` | UNKNOWN | No | The bridge could not determine the cause of the failure. |
+| `BRIDGE_VARIABLE_AMBIGUOUS` | PRECONDITION | No | Bridge variable ambiguous. |
+| `BRIDGE_VARIABLE_DESCRIPTION_NOT_FOUND` | PRECONDITION | No | Bridge variable description not found. |
+| `BRIDGE_VARIABLE_NOT_FOUND` | PRECONDITION | No | Bridge variable not found. |
+| `BRIDGE_VARIABLE_NOT_STRING` | PRECONDITION | No | Bridge variable not string. |
+| `BRIDGE_WINDOW_NOT_FOUND` | PRECONDITION | No | Bridge window not found. |
+| `BRIDGE_WINDOW_NOT_NORMAL` | PRECONDITION | No | Bridge window not normal. |
+| `BRIDGE_WRONG_BITNESS` | PRECONDITION | No | Bridge wrong bitness. |
+| `BUS_LOGGER_START_OUTCOME_UNKNOWN` | OPERATION | No | Bus logger start outcome unknown. |
+| `BUS_LOGGER_STOP_OUTCOME_UNKNOWN` | OPERATION | No | Bus logger stop outcome unknown. |
+| `BUS_MONITOR_START_OUTCOME_UNKNOWN` | OPERATION | No | Bus monitor start outcome unknown. |
+| `BUS_MONITOR_STOP_OUTCOME_UNKNOWN` | OPERATION | No | Bus monitor stop outcome unknown. |
+| `BUS_REPLAY_ACTIVATE_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay activate outcome unknown. |
+| `BUS_REPLAY_ALREADY_RUNNING` | PRECONDITION | No | Bus replay already running. |
+| `BUS_REPLAY_CLEAR_ALL_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay clear all outcome unknown. |
+| `BUS_REPLAY_CONFIGURE_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay configure outcome unknown. |
+| `BUS_REPLAY_CREATE_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay create outcome unknown. |
+| `BUS_REPLAY_REMOVE_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay remove outcome unknown. |
+| `BUS_REPLAY_RENAME_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay rename outcome unknown. |
+| `BUS_REPLAY_START_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay start outcome unknown. |
+| `BUS_REPLAY_STATE_UNKNOWN` | PRECONDITION | No | Bus replay state unknown. |
+| `BUS_REPLAY_STOP_OUTCOME_UNKNOWN` | OPERATION | No | Bus replay stop outcome unknown. |
+| `CALIBRATION_NOT_RUNNING` | PRECONDITION | No | Calibration not running. |
+| `CALIBRATION_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Calibration operation outcome unknown. |
+| `CALIBRATION_STATE_UNKNOWN` | OPERATION | No | Calibration state unknown. |
+| `COM_ACTIVE_OBJECT_UNAVAILABLE` | CONNECTION | No | COM active object unavailable. |
+| `COM_DISCONNECTED` | CONNECTION | No | COM disconnected. |
+| `COM_DISPATCH_ERROR` | OPERATION | No | COM dispatch error. |
+| `COM_FIXED_TARGET_MISMATCH` | CONNECTION | No | COM fixed target mismatch. |
+| `COM_FIXED_TARGET_UNAVAILABLE` | CONNECTION | No | COM fixed target unavailable. |
+| `COM_MEMBER_NOT_FOUND` | OPERATION | No | COM member not found. |
+| `COM_SERVER_FAULT` | CONNECTION | Yes | COM server fault. |
+| `COM_SERVER_STOPPING` | CONNECTION | No | COM server stopping. |
+| `COM_SERVER_UNAVAILABLE` | CONNECTION | No | COM server unavailable. |
+| `COM_TIMEOUT` | TIMEOUT | No | COM timeout. |
+| `COM_TYPE_LIBRARY_UNAVAILABLE` | SYSTEM | No | COM type library unavailable. |
+| `COM_UI_BLOCKING` | UI_BLOCKING | No | COM UI blocking. |
+| `COM_UNKNOWN_NAME` | OPERATION | No | COM unknown name. |
+| `COM_VERSION_MISMATCH` | VERSION_MISMATCH | No | COM version mismatch. |
+| `COM_WRONG_THREAD` | OPERATION | No | COM wrong thread. |
+| `DATA_LOGGER_ALREADY_EXISTS` | PRECONDITION | No | Data logger already exists. |
+| `DATA_LOGGER_NOT_FOUND` | PRECONDITION | No | Data logger not found. |
+| `DATA_LOGGER_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Data logger operation outcome unknown. |
+| `DATA_LOGGER_PLATFORM_NOT_FOUND` | PRECONDITION | No | Data logger platform not found. |
+| `DATA_SET_ACTIVATION_PARTIAL` | OPERATION | No | Data set activation partial. |
+| `DEVICE_NOT_ONLINE` | PRECONDITION | No | Device not online. |
+| `DIAG_DATABASE_FILE_SOURCE_PATH_INVALID` | OPERATION | No | DIAG database file source path invalid. |
+| `DIAG_INTERFACE_SELECTION_OUTCOME_UNKNOWN` | OPERATION | No | DIAG interface selection outcome unknown. |
+| `DIAG_LINK_CONFIGURATION_OUTCOME_UNKNOWN` | OPERATION | No | DIAG link configuration outcome unknown. |
+| `DIAG_LINK_SELECTION_OUTCOME_UNKNOWN` | OPERATION | No | DIAG link selection outcome unknown. |
+| `DIAG_ODX_FILE_OUTCOME_UNKNOWN` | OPERATION | No | DIAG ODX file outcome unknown. |
+| `DIAG_SELECTION_STATE_UNKNOWN` | OPERATION | No | DIAG selection state unknown. |
+| `DIAG_VEHICLE_SELECTION_OUTCOME_UNKNOWN` | OPERATION | No | DIAG vehicle selection outcome unknown. |
+| `ECU_DIAG_SETUP_RESULT_MISSING` | UNKNOWN | No | ECU DIAG setup result missing. |
+| `EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED` | INPUT_VALIDATION, PRECONDITION | No | ControlDesk cannot create a new experiment without activating it. |
+| `EXPERIMENT_STATE_UNKNOWN` | PRECONDITION | No | Experiment state unknown. |
+| `INSTRUMENT_ADD_OUTCOME_UNKNOWN` | OPERATION | No | Instrument add outcome unknown. |
+| `INSTRUMENT_ARRANGE_OUTCOME_UNKNOWN` | OPERATION | No | Instrument arrange outcome unknown. |
+| `INSTRUMENT_CONFIGURE_OUTCOME_UNKNOWN` | OPERATION | No | Instrument configure outcome unknown. |
+| `INSTRUMENT_CONNECT_OUTCOME_UNKNOWN` | OPERATION | No | Instrument connect outcome unknown. |
+| `INSTRUMENT_DISCONNECT_OUTCOME_UNKNOWN` | OPERATION | No | Instrument disconnect outcome unknown. |
+| `INSTRUMENT_MOVE_OUTCOME_UNKNOWN` | OPERATION | No | Instrument move outcome unknown. |
+| `INSTRUMENT_REMOVE_OUTCOME_UNKNOWN` | OPERATION | No | Instrument remove outcome unknown. |
+| `INSTRUMENT_SIGNAL_STATE_UNKNOWN` | OPERATION | No | Instrument signal state unknown. |
+| `INSTRUMENT_XY_PLOTTER_UNSUPPORTED` | PRECONDITION | No | Instrument xy plotter unsupported. |
+| `INVALID_ACTION` | INPUT_VALIDATION | No | Invalid action. |
+| `INVALID_ARGUMENT` | INPUT_VALIDATION | No | Invalid argument. |
+| `INVALID_PARAM` | INPUT_VALIDATION | No | Invalid param. |
+| `LOG_ENUMERATION_FAILED` | OPERATION | No | Log enumeration failed. |
+| `MEASUREMENT_ALREADY_RUNNING` | PRECONDITION | No | Measurement already running. |
+| `MEASUREMENT_CONFIGURATION_UNKNOWN` | PRECONDITION | No | Measurement configuration unknown. |
+| `MEASUREMENT_NOT_RUNNING` | PRECONDITION | No | Measurement not running. |
+| `MEASUREMENT_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Measurement operation outcome unknown. |
+| `MEASUREMENT_PLATFORM_NOT_CONNECTED` | PRECONDITION | No | Measurement platform not connected. |
+| `MEASUREMENT_PLATFORM_STATE_UNKNOWN` | PRECONDITION | No | Measurement platform state unknown. |
+| `MEASUREMENT_RASTER_ADD_OUTCOME_UNKNOWN` | OPERATION | No | Measurement raster add outcome unknown. |
+| `MEASUREMENT_RASTER_NAME_EXISTS` | PRECONDITION | No | Measurement raster name exists. |
+| `MEASUREMENT_RASTER_NOT_FOUND` | PRECONDITION | No | Measurement raster not found. |
+| `MEASUREMENT_RASTER_NOT_REMOVABLE` | PRECONDITION | No | Measurement raster not removable. |
+| `MEASUREMENT_SIGNAL_LIST_EMPTY` | PRECONDITION | No | Measurement signal list empty. |
+| `MEASUREMENT_STATE_UNKNOWN` | OPERATION | No | Measurement state unknown. |
+| `MISSING_PARAM` | INPUT_VALIDATION | No | Missing param. |
+| `PLATFORM_CALIBRATION_ACTIVE` | PRECONDITION | No | Platform calibration active. |
+| `PLATFORM_MEASUREMENT_ACTIVE` | PRECONDITION | No | Platform measurement active. |
+| `PLATFORM_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Platform operation outcome unknown. |
+| `PLATFORM_STATE_UNKNOWN` | PRECONDITION | No | Platform state unknown. |
+| `PROJECT_OVERWRITE_UNSUPPORTED` | PRECONDITION | No | Project overwrite unsupported. |
+| `PROJECT_SETTINGS_UNSUPPORTED` | PRECONDITION | No | Project settings unsupported. |
+| `PROPOSED_CALIBRATION_NOT_ACTIVE` | PRECONDITION | No | Proposed calibration not active. |
+| `PROPOSED_CALIBRATION_OUTCOME_UNKNOWN` | OPERATION | No | Proposed calibration outcome unknown. |
+| `PROPOSED_CALIBRATION_STATE_UNKNOWN` | OPERATION | No | Proposed calibration state unknown. |
+| `READ_ONLY_MODE` | PRECONDITION | No | Read only mode. |
+| `RECORDER_ALREADY_STARTED` | PRECONDITION | No | Recorder already started. |
+| `RECORDER_CONFIGURE_OUTCOME_UNKNOWN` | OPERATION | No | Recorder configure outcome unknown. |
+| `RECORDER_NOT_STARTED` | PRECONDITION | No | Recorder not started. |
+| `RECORDER_NOT_WAITING_FOR_TRIGGER` | PRECONDITION | No | Recorder not waiting for trigger. |
+| `RECORDER_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Recorder operation outcome unknown. |
+| `RECORDER_START_REFUSED` | OPERATION | No | Recorder start refused. |
+| `RECORDER_STATE_UNKNOWN` | OPERATION | No | Recorder state unknown. |
+| `RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN` | OPERATION | No | Recorder stop condition outcome unknown. |
+| `TOOLSET_DISABLED` | PRECONDITION | No | Toolset disabled. |
+| `TOOLSET_ENABLE_UNAVAILABLE` | PRECONDITION | No | Toolset enable unavailable. |
+| `TOOL_OUTCOME_UNKNOWN` | SYSTEM | No | The tool may have changed ControlDesk state, but its final outcome could not be confirmed. |
+| `VARIABLE_APPLICATION_STATE_UNKNOWN` | PRECONDITION | No | Variable application state unknown. |
+| `VARIABLE_INIT_ONLY_LOCKED` | PRECONDITION | No | Variable init only locked. |
+| `VARIABLE_NOT_FOUND` | INPUT_VALIDATION | No | Variable not found. |
+| `VARIABLE_NOT_WRITABLE` | PRECONDITION | No | Variable not writable. |
+| `VARIABLE_PARENT_UNVERIFIED` | PRECONDITION | No | Variable parent unverified. |
+| `VARIABLE_RESOLUTION_AMBIGUOUS` | INPUT_VALIDATION | No | Variable resolution ambiguous. |
+| `VARIABLE_RESOLUTION_FAILED` | INPUT_VALIDATION | No | Variable resolution failed. |
+| `VARIABLE_TYPE_MISMATCH` | PRECONDITION | No | Variable type mismatch. |
+| `VARIABLE_WRITE_OUTCOME_UNKNOWN` | OPERATION | No | Variable write outcome unknown. |
+| `VARIABLE_WRITE_SAFETY_UNKNOWN` | PRECONDITION | No | Variable write safety unknown. |
+| `WINDOW_VISIBILITY_UNKNOWN` | OPERATION | No | Window visibility unknown. |
+<!-- END GENERATED ERROR CODE CATALOGUE -->
+
+### Selected server recovery guidance
+
+The following hand-maintained tables preserve detailed recovery guidance for
+common server, COM, and domain failures. Their category and retryability
+columns are informative; the generated catalogue above is authoritative.
 
 | `error_code` | Category | Retryable | Recovery Hint |
 |---|---|:---:|---|
@@ -398,7 +580,7 @@ categories; this phase does not change either producer.
 | `TOOLSET_ENABLE_UNAVAILABLE` | `PRECONDITION` | No | Add the toolset to `CONTROLDESK_TOOLSETS` and restart the server |
 | `TOOL_OUTCOME_UNKNOWN` | `SYSTEM` | No | Inspect ControlDesk state before deciding whether to retry |
 
-### COM bridge
+### Selected COM bridge recovery guidance
 
 | `error_code` | Category | HRESULT(s) | Retryable | Recovery Hint |
 |---|---|---|:---:|---|
