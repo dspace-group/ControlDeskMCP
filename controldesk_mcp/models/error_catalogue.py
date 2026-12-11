@@ -7,6 +7,8 @@ from typing import Final
 
 from controldesk_mcp.models.errors import ErrorCategory
 
+ERROR_CODE_CATALOGUE_URI: Final[str] = "controldesk://server/error-catalogue"
+
 
 @dataclass(frozen=True)
 class ErrorCodeDefinition:
