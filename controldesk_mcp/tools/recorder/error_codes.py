@@ -169,3 +169,31 @@ def error_code_declaration_metadata(tool_name: str) -> dict[str, object]:
             for action, definition in declaration.actions.items()
         },
     }
+
+
+def inline_error_code_declaration_metadata(tool_name: str) -> dict[str, object]:
+    """Return a self-contained alternative to the resource-reference metadata."""
+    declaration = RECORDER_ERROR_DECLARATIONS[tool_name]
+    actions = {
+        action: {"groups": list(definition.groups), "codes": list(definition.codes)}
+        for action, definition in declaration.actions.items()
+    }
+    group_names = set(declaration.groups)
+    codes = {code for action in declaration.actions.values() for code in action.codes}
+    for action in declaration.actions.values():
+        group_names.update(action.groups)
+    for group in group_names:
+        codes.update(ERROR_CODE_GROUPS[group])
+
+    return {
+        "groups": {group: list(ERROR_CODE_GROUPS[group]) for group in sorted(group_names)},
+        "codes": {
+            code: {
+                "categories": list(ERROR_CODE_CATALOGUE[code].categories),
+                "retryable": ERROR_CODE_CATALOGUE[code].retryable,
+                "summary": ERROR_CODE_CATALOGUE[code].summary,
+            }
+            for code in sorted(codes)
+        },
+        "actions": actions,
+    }
