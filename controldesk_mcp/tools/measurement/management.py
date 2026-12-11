@@ -383,11 +383,12 @@ async def measurement_raster_manage(
         "calling: online calibration is running (controldesk_calibration_start) and the signals in "
         "signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings "
         "(requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires "
-        "rule_name; detach it from conditions first); 'condition_time_limit' — stop recording after a "
-        "time limit (requires enabled, time_limit_seconds; returns the previous settings); "
+        "rule_name; detach it from conditions first); 'condition_time_limit' — set the time limit and enable or "
+        "disable the time-limit stop condition (requires enabled, time_limit_seconds; returns settings read back "
+        "and the previous settings); "
         "'condition_trigger_based' — attach a rule to the recorder start or stop condition (requires "
-        "enabled, condition_type, rule_name). ControlDesk evaluates start and stop conditions only when "
-        "the recorder is started with with_trigger=true. RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means "
+        "enabled, condition_type, rule_name). Conditions apply only with with_trigger=true. "
+        "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means "
         "the condition may be partially changed; inspect it before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),

@@ -249,11 +249,14 @@ class TriggerConditionTimeLimitInput(ToolInput):
     """Input for trigger_condition_time_limit."""
 
     enabled: bool = Field(
-        description="Set to True to enable time-limit stop condition; False to disable.",
+        description="Set to True to enable the time-limit stop condition; False to disable it.",
         examples=[True, False],
     )
     time_limit_seconds: float = Field(
-        description=("Duration in seconds after which to stop recording (e.g., 10.0). Ignored if enabled is False."),
+        description=(
+            "Duration in seconds after which to stop recording (e.g., 10.0). "
+            "The duration is also updated when enabled is False."
+        ),
         examples=[10.0, 30.0],
     )
 
