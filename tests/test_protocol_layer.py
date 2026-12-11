@@ -1535,9 +1535,15 @@ async def test_time_limit_condition_reports_previous_settings_and_partial_writes
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         description = tools["controldesk_measurement_trigger_manage"].description
         assert "with_trigger=true" in description
+        assert "enabled=false disables the current stop condition without changing its type" in description
         assert "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN" in description
 
         success = await client.call_tool("controldesk_measurement_trigger_manage", arguments)
+        disabled = await client.call_tool(
+            "controldesk_measurement_trigger_manage",
+            {"params": {"action": "condition_time_limit", "enabled": False, "time_limit_seconds": 9.9}},
+        )
+        disabled_state = (condition.Type, condition.TimeLimit, condition.Enabled)
         StopCondition.fail = True
         try:
             failure = await client.call_tool("controldesk_measurement_trigger_manage", arguments)
@@ -1547,7 +1553,28 @@ async def test_time_limit_condition_reports_previous_settings_and_partial_writes
     assert success.is_error is False
     result = json.loads(success.content[0].text)
     assert result["previous"] == {"enabled": False, "condition_type": "TimeLimit", "time_limit_seconds": 3600.0}
-    assert (condition.Type, condition.TimeLimit, condition.Enabled) == (0, 6.6, True)
+    assert {
+        "condition_type": result["condition_type"],
+        "enabled": result["enabled"],
+        "time_limit_seconds": result["time_limit_seconds"],
+    } == {
+        "condition_type": "TimeLimit",
+        "enabled": True,
+        "time_limit_seconds": 6.6,
+    }
+    assert disabled.is_error is False
+    disabled_result = json.loads(disabled.content[0].text)
+    assert disabled_result["previous"] == {"enabled": True, "condition_type": "TimeLimit", "time_limit_seconds": 6.6}
+    assert {
+        "condition_type": disabled_result["condition_type"],
+        "enabled": disabled_result["enabled"],
+        "time_limit_seconds": disabled_result["time_limit_seconds"],
+    } == {
+        "condition_type": "TimeLimit",
+        "enabled": False,
+        "time_limit_seconds": 9.9,
+    }
+    assert disabled_state == (0, 9.9, False)
     assert failure.is_error
     payload = json.loads(failure.content[0].text)
     assert payload["error_code"] == "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN"

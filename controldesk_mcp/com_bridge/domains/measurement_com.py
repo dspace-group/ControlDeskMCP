@@ -727,10 +727,11 @@ def configure_time_limit_condition(
     """Configure the time-limit stop condition on the main recorder.
 
     ControlDesk evaluates the condition only when the recorder is started with
-    ``WithTrigger=True``. The type and limit are written before ``Enabled`` so a
-    partially applied request never enables a stale limit.
+    ``WithTrigger=True``. The time limit is written whether the condition is
+    enabled or disabled; the type is changed only when enabling, so disabling
+    preserves an existing trigger-based condition.
 
-    Returns: dict with configured=True, the requested settings and the previous settings
+    Returns: dict with the settings read back after writing and the previous settings
     Raises: BridgeOperationError on COM error; non-retryable when a write may have taken effect
     """
     try:
@@ -746,12 +747,13 @@ def configure_time_limit_condition(
     try:
         if enabled:
             stop_condition.Type = _STOP_CONDITION_TYPE_TIME_LIMIT
-            stop_condition.TimeLimit = time_limit_seconds
+        stop_condition.TimeLimit = time_limit_seconds
         stop_condition.Enabled = enabled
+        configured = _read_stop_condition(stop_condition)
     except Exception as exc:
         mapped = map_com_error(exc, interface="IXaStopCondition", method="")
         raise BridgeOperationError(
-            f"Time-limit stop condition was only partially configured: {mapped}",
+            f"Time-limit stop condition may have been partially configured or could not be verified: {mapped}",
             error_code="RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN",
             recovery_hint=(
                 "The stop condition may have changed. Ensure the recorder is idle, inspect the "
@@ -763,9 +765,7 @@ def configure_time_limit_condition(
 
     return {
         "configured": True,
-        "condition_type": "TimeLimit",
-        "enabled": enabled,
-        "time_limit_seconds": time_limit_seconds,
+        **configured,
         "previous": previous,
         "timestamp_utc": _timestamp_utc(),
     }

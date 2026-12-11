@@ -750,6 +750,9 @@ def test_time_limit_writes_numeric_type_and_limit_before_enabling() -> None:
     result = configure_time_limit_condition(_stop_condition_app(condition), True, 6.6)
 
     assert condition.writes == [("Type", 0), ("TimeLimit", 6.6), ("Enabled", True)]
+    assert result["condition_type"] == "TimeLimit"
+    assert result["enabled"] is True
+    assert result["time_limit_seconds"] == 6.6
     assert result["previous"] == {"enabled": False, "condition_type": "TimeLimit", "time_limit_seconds": 3600.0}
 
 
@@ -821,14 +824,35 @@ def test_get_stop_condition_reports_when_main_recorder_is_unavailable() -> None:
         get_stop_condition(app)
 
 
-def test_disabling_time_limit_keeps_type_and_limit() -> None:
+def test_disabling_time_limit_updates_limit_and_preserves_trigger_type() -> None:
     condition = _RecordingStopCondition()
-    object.__setattr__(condition, "Enabled", True)
+    object.__setattr__(condition, "Type", 1)
 
-    configure_time_limit_condition(_stop_condition_app(condition), False, 6.6)
+    result = configure_time_limit_condition(_stop_condition_app(condition), False, 6.6)
 
-    assert condition.writes == [("Enabled", False)]
-    assert condition.TimeLimit == 3600.0
+    assert condition.writes == [("TimeLimit", 6.6), ("Enabled", False)]
+    assert condition.Type == 1
+    assert condition.TimeLimit == 6.6
+    assert result["condition_type"] == "Trigger"
+    assert result["enabled"] is False
+    assert result["time_limit_seconds"] == 6.6
+
+
+def test_time_limit_readback_failure_is_non_retryable_unknown_outcome() -> None:
+    class ReadbackFailureCondition(_RecordingStopCondition):
+        def __getattribute__(self, name: str) -> object:
+            if name == "TimeLimit" and object.__getattribute__(self, "writes"):
+                raise RuntimeError("Read-back failed")
+            return object.__getattribute__(self, name)
+
+    condition = ReadbackFailureCondition()
+
+    with pytest.raises(BridgeError) as caught:
+        configure_time_limit_condition(_stop_condition_app(condition), False, 6.6)
+
+    assert caught.value.error_code == "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN"
+    assert caught.value.retryable is False
+    assert "inspect the stop condition" in caught.value.recovery_hint
 
 
 def test_time_limit_partial_write_is_non_retryable_unknown_outcome() -> None:
