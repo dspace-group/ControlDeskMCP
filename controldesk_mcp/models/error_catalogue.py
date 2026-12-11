@@ -241,3 +241,37 @@ ERROR_CODE_CATALOGUE: Final[dict[str, ErrorCodeDefinition]] = {
     )
     for error_code in sorted(_ALL_CODES)
 }
+
+ERROR_CODE_GROUPS: Final[dict[str, tuple[str, ...]]] = {
+    "request": ("INVALID_ARGUMENT",),
+    "tool_access": ("TOOLSET_DISABLED",),
+    "connection": (
+        "COM_ACTIVE_OBJECT_UNAVAILABLE",
+        "COM_DISCONNECTED",
+        "COM_FIXED_TARGET_MISMATCH",
+        "COM_FIXED_TARGET_UNAVAILABLE",
+        "COM_SERVER_FAULT",
+        "COM_SERVER_STOPPING",
+        "COM_SERVER_UNAVAILABLE",
+        "COM_TIMEOUT",
+        "COM_UI_BLOCKING",
+        "COM_VERSION_MISMATCH",
+    ),
+    "bridge": (
+        "BRIDGE_INVALID_ARGUMENT",
+        "BRIDGE_OPERATION_ERROR",
+        "BRIDGE_OPERATION_FAILED",
+        "BRIDGE_UNKNOWN",
+        "COM_DISPATCH_ERROR",
+        "COM_MEMBER_NOT_FOUND",
+        "COM_UNKNOWN_NAME",
+        "COM_WRONG_THREAD",
+    ),
+    "system": (
+        "BRIDGE_ACCESS_DENIED",
+        "BRIDGE_NOT_LICENSED",
+        "BRIDGE_OUT_OF_MEMORY",
+        "COM_TYPE_LIBRARY_UNAVAILABLE",
+    ),
+    "mutation": ("READ_ONLY_MODE", "TOOL_OUTCOME_UNKNOWN"),
+}
