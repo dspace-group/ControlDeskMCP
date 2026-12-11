@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Recorder error-catalogue pilot (representation pending review):** added
+  per-action error declarations for the six recorder tools and a read-only
+  resource exposing the 168-code catalogue. An inline alternative was measured
+  but is not wired into the tool metadata.
+
 ## [1.0.0] - 2026-12-10
 
 ### Upgrade notes
