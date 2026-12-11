@@ -1535,6 +1535,7 @@ async def test_time_limit_condition_reports_previous_settings_and_partial_writes
         tools = {tool.name: tool for tool in (await client.list_tools()).tools}
         description = tools["controldesk_measurement_trigger_manage"].description
         assert "with_trigger=true" in description
+        assert "enabled=false disables the current stop condition without changing its type" in description
         assert "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN" in description
 
         success = await client.call_tool("controldesk_measurement_trigger_manage", arguments)

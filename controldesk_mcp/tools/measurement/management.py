@@ -379,17 +379,15 @@ async def measurement_raster_manage(
     tool_category=MCPToolCategory.ADD_ON,
     lazy_loading=True,
     description=(
-        "Creates or removes trigger rules and sets the main recorder's start and stop conditions. Before "
-        "calling: online calibration is running (controldesk_calibration_start) and the signals in "
-        "signal_mappings exist. Actions: 'rule_create' — rule from an expression and signal mappings "
-        "(requires rule_name, expression, signal_mappings); 'rule_remove' — remove a rule (requires "
-        "rule_name; detach it from conditions first); 'condition_time_limit' — set the time limit and enable or "
-        "disable the time-limit stop condition (requires enabled, time_limit_seconds; returns settings read back "
-        "and the previous settings); "
-        "'condition_trigger_based' — attach a rule to the recorder start or stop condition (requires "
-        "enabled, condition_type, rule_name). Conditions apply only with with_trigger=true. "
-        "RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means "
-        "the condition may be partially changed; inspect it before retrying."
+        "Creates/removes trigger rules and sets main-recorder start/stop conditions. Requires online calibration "
+        "(controldesk_calibration_start) and existing signals in signal_mappings. Actions: 'rule_create' — create "
+        "from expression and signal mappings (rule_name, expression, signal_mappings); 'rule_remove' — remove a "
+        "detached rule (rule_name); 'condition_time_limit' — set duration; enabled=true selects and enables "
+        "TimeLimit, while enabled=false disables the current stop condition without changing its type (requires "
+        "enabled, time_limit_seconds; returns observed and previous settings); 'condition_trigger_based' — attach a "
+        "rule to the start/stop condition (enabled, condition_type, rule_name). Conditions require "
+        "with_trigger=true. RECORDER_STOP_CONDITION_OUTCOME_UNKNOWN means a condition may be partially changed; "
+        "inspect it before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.TRIGGERS),
