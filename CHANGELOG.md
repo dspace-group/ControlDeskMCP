@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Confirmation fields reject non-boolean values instead of coercing them.
   `refresh_interface_connections` remains compatible with omitted
   confirmation and is not included in this schema requirement.
+- **Recorder error-catalogue pilot (representation pending review):** added
+  per-action error declarations for the six recorder tools and a read-only
+  resource exposing the 168-code catalogue. An inline alternative was measured
+  but is not wired into the tool metadata.
 
 ## [1.0.0] - 2026-12-10
 
