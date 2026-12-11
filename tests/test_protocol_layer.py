@@ -38,6 +38,35 @@ async def test_server_identity_and_capabilities_are_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_recorder_error_declarations_are_visible_in_tool_metadata(mode):
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.tools.recorder.error_codes import (
+        RECORDER_TOOL_ACTIONS,
+        error_code_declaration_metadata,
+    )
+
+    async with Client(mcp, mode=mode) as client:
+        tools = await client.list_tools()
+
+    recorder_tools = {tool.name: tool for tool in tools.tools if tool.name in RECORDER_TOOL_ACTIONS}
+    assert set(recorder_tools) == set(RECORDER_TOOL_ACTIONS)
+    for name in RECORDER_TOOL_ACTIONS:
+        assert recorder_tools[name].meta["error_code_declaration"] == error_code_declaration_metadata(name)
+
+    tool = recorder_tools["controldesk_recorder_main_manage"]
+    declaration = tool.meta["error_code_declaration"]
+    assert declaration["groups"] == ["request", "tool_access", "connection", "bridge", "system", "mutation"]
+    assert set(declaration["actions"]) == {"configure", "invoke_trigger"}
+    assert declaration["actions"]["configure"]["codes"] == [
+        "BRIDGE_NO_EXPERIMENT",
+        "BRIDGE_NO_PROJECT",
+        "MISSING_PARAM",
+        "RECORDER_CONFIGURE_OUTCOME_UNKNOWN",
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(("operation", "initial", "final"), [("connect", 1, 0), ("disconnect", 0, 1)])
 async def test_platform_repeat_is_no_op_after_an_unconfirmed_change_on_same_target(
     mode, operation, initial, final, monkeypatch

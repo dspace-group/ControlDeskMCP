@@ -58,6 +58,7 @@ from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaIn
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.server.server import MCPToolCategory
 from controldesk_mcp.services import recorder_service
+from controldesk_mcp.tools.recorder.error_codes import error_code_declaration_metadata
 from controldesk_mcp.utils.pagination import paginate
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -84,7 +85,11 @@ from controldesk_mcp.utils.pagination import paginate
         "checks state only."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_start"),
+    ),
 )
 async def recorder_main_start(
     params: RecorderMainStartInput,
@@ -111,7 +116,11 @@ async def recorder_main_start(
         "stopping it."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_stop"),
+    ),
 )
 async def recorder_main_stop(
     params: RecorderMainStopInput,
@@ -139,7 +148,11 @@ async def recorder_main_stop(
         "(recorder must be in WaitingForTrigger)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_manage"),
+    ),
 )
 async def recorder_main_manage(
     params: RecorderMainManageInput,
@@ -192,7 +205,11 @@ async def recorder_main_manage(
         "controldesk_recorder_main_start or controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_query"),
+    ),
 )
 async def recorder_query(
     params: RecorderQueryInput,
@@ -219,7 +236,11 @@ async def recorder_query(
         " configure output, use controldesk_recorder_main_manage with action='configure'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_signal_manage"),
+    ),
 )
 async def recorder_signal_manage(
     params: RecorderSignalManageInput,
@@ -274,7 +295,11 @@ async def recorder_signal_manage(
         "set output options, use controldesk_recorder_main_manage with action='configure'."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_config_manage"),
+    ),
 )
 async def recorder_config_manage(
     params: RecorderConfigManageInput,
