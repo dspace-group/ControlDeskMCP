@@ -122,6 +122,23 @@ class TestGetToolCatalog:
         assert result["tools"][0]["description"] == ""
 
 
+# ── get_error_code_catalogue ─────────────────────────────────────────────────
+
+
+class TestGetErrorCodeCatalogue:
+    def test_includes_catalogue_entries_and_group_references(self) -> None:
+        from controldesk_mcp.resources.server_resources import get_error_code_catalogue
+
+        result = json.loads(get_error_code_catalogue())
+        assert result["count"] == 168
+        assert result["codes"]["COM_TIMEOUT"] == {
+            "categories": ["TIMEOUT"],
+            "retryable": False,
+            "summary": "COM timeout.",
+        }
+        assert "COM_TIMEOUT" in result["groups"]["connection"]
+
+
 # ── get_connection_status ─────────────────────────────────────────────────────
 
 

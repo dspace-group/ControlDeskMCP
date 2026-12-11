@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, Mapping
 
-from controldesk_mcp.models.error_catalogue import ERROR_CODE_CATALOGUE, ERROR_CODE_GROUPS
+from controldesk_mcp.models.error_catalogue import ERROR_CODE_CATALOGUE, ERROR_CODE_CATALOGUE_URI, ERROR_CODE_GROUPS
 
 
 @dataclass(frozen=True)
@@ -162,6 +162,7 @@ def error_code_declaration_metadata(tool_name: str) -> dict[str, object]:
     """Return the compact group-reference declaration for a recorder tool."""
     declaration = RECORDER_ERROR_DECLARATIONS[tool_name]
     return {
+        "catalogue_resource_uri": ERROR_CODE_CATALOGUE_URI,
         "groups": list(declaration.groups),
         "actions": {
             action: {"groups": list(definition.groups), "codes": list(definition.codes)}

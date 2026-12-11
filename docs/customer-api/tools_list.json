@@ -14567,6 +14567,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",
@@ -14896,6 +14897,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",
@@ -15092,6 +15094,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",
@@ -15276,6 +15279,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",
@@ -15525,6 +15529,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",
@@ -15726,6 +15731,7 @@
         "domain": "recorder",
         "group": "recorder_management",
         "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
           "groups": [
             "request",
             "tool_access",

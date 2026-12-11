@@ -55,6 +55,7 @@ async def test_recorder_error_declarations_are_visible_in_tool_metadata(mode):
 
     tool = recorder_tools["controldesk_recorder_main_manage"]
     declaration = tool.meta["error_code_declaration"]
+    assert declaration["catalogue_resource_uri"] == "controldesk://server/error-catalogue"
     assert declaration["groups"] == ["request", "tool_access", "connection", "bridge", "system", "mutation"]
     assert set(declaration["actions"]) == {"configure", "invoke_trigger"}
     assert declaration["actions"]["configure"]["codes"] == [
@@ -63,6 +64,23 @@ async def test_recorder_error_declarations_are_visible_in_tool_metadata(mode):
         "MISSING_PARAM",
         "RECORDER_CONFIGURE_OUTCOME_UNKNOWN",
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_error_code_catalogue_resource_is_discoverable(mode):
+    from controldesk_mcp.server.app import mcp
+
+    uri = "controldesk://server/error-catalogue"
+    async with Client(mcp, mode=mode) as client:
+        resources = {str(resource.uri) for resource in (await client.list_resources()).resources}
+        (content,) = (await client.read_resource(uri)).contents
+
+    catalogue = json.loads(content.text)
+    assert uri in resources
+    assert catalogue["count"] == 168
+    assert catalogue["codes"]["COM_TIMEOUT"]["retryable"] is False
+    assert "COM_TIMEOUT" in catalogue["groups"]["connection"]
 
 
 @pytest.mark.asyncio

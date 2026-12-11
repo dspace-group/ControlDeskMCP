@@ -23,6 +23,11 @@ from mcp.types import Annotations
 import controldesk_mcp.com_bridge as com_bridge
 from controldesk_mcp.config.settings import get_settings
 from controldesk_mcp.config.toolsets import TOOLSET_DOMAINS
+from controldesk_mcp.models.error_catalogue import (
+    ERROR_CODE_CATALOGUE,
+    ERROR_CODE_CATALOGUE_URI,
+    ERROR_CODE_GROUPS,
+)
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.services import project_service
 
@@ -92,7 +97,41 @@ def get_tool_catalog() -> str:
     return json.dumps({"count": len(tools), "tools": tools})
 
 
-# ── Resource 3 — Connection Status ───────────────────────────────────────────
+# ── Resource 3 — Error Code Catalogue ────────────────────────────────────────
+
+
+@mcp.resource(
+    uri=ERROR_CODE_CATALOGUE_URI,
+    name="ErrorCodeCatalogue",
+    title="Error Code Catalogue",
+    description=(
+        "Authoritative error-code definitions with categories, retryability, summaries, and reusable groups. "
+        "Recorder tool metadata references this resource for shared error groups. "
+        "Always available — no ControlDesk connection required."
+    ),
+    mime_type="application/json",
+    annotations=Annotations(audience=["assistant"], priority=0.6),
+)
+def get_error_code_catalogue() -> str:
+    """Return all error-code definitions and reusable group memberships as JSON."""
+    codes = {
+        code: {
+            "categories": list(definition.categories),
+            "retryable": definition.retryable,
+            "summary": definition.summary,
+        }
+        for code, definition in ERROR_CODE_CATALOGUE.items()
+    }
+    return json.dumps(
+        {
+            "count": len(codes),
+            "groups": {group: list(group_codes) for group, group_codes in ERROR_CODE_GROUPS.items()},
+            "codes": codes,
+        }
+    )
+
+
+# ── Resource 4 — Connection Status ───────────────────────────────────────────
 
 
 @mcp.resource(
