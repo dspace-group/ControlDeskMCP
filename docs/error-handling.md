@@ -370,8 +370,21 @@ Codes the server and the COM bridge produce for every tool. Domain services
 add their own precondition and outcome codes (see
 [Layer 2](#layer-2--precondition-guard)); each comes with a message, a
 recovery hint and, where one applies, `next_tool`.
-`tests/unit/test_docs_error_codes.py` checks that every code in this table
-exists in the code and that every HRESULT-mapped code is listed.
+[`controldesk_mcp/models/error_catalogue.py`](../controldesk_mcp/models/error_catalogue.py)
+is the authoritative catalogue of produced codes, categories, retryability
+and concise summaries. The AST-based
+[`scripts/audit_error_codes.py`](../scripts/audit_error_codes.py) audit checks
+that it covers every producer, including dynamic code expressions and
+pass-through sites. `tests/unit/test_docs_error_codes.py` checks that every
+code in this table exists in the code and that every HRESULT-mapped code is
+listed.
+
+Two codes have multiple observed categories because they are produced through
+different paths: `BRIDGE_INVALID_ARGUMENT` is `OPERATION` for HRESULT
+classification and `PRECONDITION` for domain-state checks;
+`EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED` is `INPUT_VALIDATION` at the tool
+boundary and `PRECONDITION` in the COM bridge. The catalogue records both
+categories; this phase does not change either producer.
 
 ### Server
 
