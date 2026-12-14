@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final, Mapping
 
 from controldesk_mcp.models.errors import ErrorCategory
 
@@ -277,3 +277,36 @@ ERROR_CODE_GROUPS: Final[dict[str, tuple[str, ...]]] = {
     ),
     "mutation": ("READ_ONLY_MODE", "TOOL_OUTCOME_UNKNOWN"),
 }
+
+
+def tool_error_codes_uri(tool_name: str) -> str:
+    """Return the resource URI that lists the error codes declared for one tool."""
+    return f"{ERROR_CODE_CATALOGUE_URI}/{tool_name}"
+
+
+def expand_error_code_declaration(declaration: Mapping[str, Any]) -> dict[str, list[dict[str, object]]]:
+    """Resolve a tool's ``error_code_declaration`` metadata into full definitions per action.
+
+    Action-specific codes come first with source ``"action"``; group codes follow
+    with their group name as source. A code is listed once, under its first source.
+    """
+    tool_groups = list(declaration.get("groups", []))
+    expanded: dict[str, list[dict[str, object]]] = {}
+    for action, action_declaration in declaration.get("actions", {}).items():
+        sources = [(code, "action") for code in action_declaration.get("codes", [])]
+        for group in [*action_declaration.get("groups", []), *tool_groups]:
+            sources.extend((code, group) for code in ERROR_CODE_GROUPS[group])
+        entries: dict[str, dict[str, object]] = {}
+        for code, source in sources:
+            if code in entries:
+                continue
+            definition = ERROR_CODE_CATALOGUE[code]
+            entries[code] = {
+                "code": code,
+                "source": source,
+                "categories": list(definition.categories),
+                "retryable": definition.retryable,
+                "summary": definition.summary,
+            }
+        expanded[action] = list(entries.values())
+    return expanded

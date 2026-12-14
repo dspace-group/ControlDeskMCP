@@ -85,6 +85,50 @@ async def test_error_code_catalogue_resource_is_discoverable(mode):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_tool_error_codes_are_discoverable_from_the_description(mode):
+    """Hosts that hide _meta still reach each tool's declared codes through its description."""
+    from controldesk_mcp.server.app import mcp
+    from controldesk_mcp.tools.recorder.error_codes import RECORDER_TOOL_ACTIONS
+
+    async with Client(mcp, mode=mode) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        templates = {t.uri_template for t in (await client.list_resource_templates()).resource_templates}
+        pages = {
+            name: json.loads(
+                (await client.read_resource(f"controldesk://server/error-catalogue/{name}")).contents[0].text
+            )
+            for name in RECORDER_TOOL_ACTIONS
+        }
+        (unknown,) = (await client.read_resource("controldesk://server/error-catalogue/no_such_tool")).contents
+
+    assert "controldesk://server/error-catalogue/{tool_name}" in templates
+    for name, actions in RECORDER_TOOL_ACTIONS.items():
+        assert f"controldesk://server/error-catalogue/{name}." in tools[name].description
+        assert set(pages[name]["actions"]) == actions
+
+    start = pages["controldesk_recorder_main_start"]["actions"]["default"]
+    sources = [entry["source"] for entry in start]
+    assert sources.index("connection") > max(i for i, source in enumerate(sources) if source == "action")
+    by_code = {entry["code"]: entry for entry in start}
+    assert len(by_code) == len(start) == 32
+    assert by_code["RECORDER_START_REFUSED"] == {
+        "code": "RECORDER_START_REFUSED",
+        "source": "action",
+        "categories": ["OPERATION"],
+        "retryable": False,
+        "summary": "Recorder start refused.",
+    }
+    assert by_code["COM_TIMEOUT"]["source"] == "connection"
+    assert by_code["READ_ONLY_MODE"]["source"] == "mutation"
+    assert "READ_ONLY_MODE" not in {
+        entry["code"] for entry in pages["controldesk_recorder_query"]["actions"]["get_state"]
+    }
+    assert json.loads(unknown.text)["actions"] == {}
+    assert "controldesk_recorder_main_start" in json.loads(unknown.text)["hint"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(("operation", "initial", "final"), [("connect", 1, 0), ("disconnect", 0, 1)])
 async def test_platform_repeat_is_no_op_after_an_unconfirmed_change_on_same_target(
     mode, operation, initial, final, monkeypatch
