@@ -130,8 +130,12 @@ def main() -> int:
         violations = validate_file(py_file)
         all_violations.extend(violations)
 
+    from controldesk_mcp.tools.recorder.error_codes import validate_error_code_declarations
+
+    all_violations.extend(validate_error_code_declarations())
+
     if all_violations:
-        print("MCP TOOL DECORATOR VIOLATIONS:", file=sys.stderr)
+        print("MCP TOOL VALIDATION VIOLATIONS:", file=sys.stderr)
         for violation in all_violations:
             print(f"  {violation}", file=sys.stderr)
         print("", file=sys.stderr)
@@ -141,7 +145,7 @@ def main() -> int:
         print("  - annotations={...} (all 4 hints required)", file=sys.stderr)
         return 1
 
-    print("MCP tool decorators OK (all have name, description, annotations)")
+    print("MCP tool decorators and recorder error declarations OK")
     return 0
 
 

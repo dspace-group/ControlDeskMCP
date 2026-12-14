@@ -1,11 +1,12 @@
-"""docs/error-handling.md lists only error codes the code produces.
+"""Error-code documentation remains complete and its generated catalogue current.
 
 The error-code tables had drifted into codes that never existed (``CD_*``)
 and retryable flags the code had changed. These tests keep the tables honest:
 
-1. every code in a table's error-code column appears in the package source;
-2. every HRESULT-mapped code and every server-level code is documented;
-3. the Retryable column agrees with the HRESULT table in ``hresult.py``.
+1. the generated table exactly matches the authoritative catalogue;
+2. every code in a table's error-code column appears in the registry;
+3. every HRESULT-mapped code and every server-level code is documented;
+4. the Retryable column agrees with the HRESULT table in ``hresult.py``.
 """
 
 from __future__ import annotations
@@ -16,10 +17,15 @@ from pathlib import Path
 import pytest
 
 from controldesk_mcp.com_bridge.error_handling.hresult import _HRESULT_MAP
+from controldesk_mcp.models.error_catalogue import ERROR_CODE_CATALOGUE
+from scripts.generate_error_code_docs import (
+    BEGIN_MARKER,
+    END_MARKER,
+    render_catalogue_table,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "error-handling.md"
-PACKAGE = ROOT / "controldesk_mcp"
 
 SERVER_CODES = {
     "INVALID_ARGUMENT",
@@ -55,18 +61,19 @@ def _table_rows() -> list[tuple[str, dict[str, str]]]:
     return rows
 
 
-def _source_literals() -> set[str]:
-    literals: set[str] = set()
-    for path in PACKAGE.rglob("*.py"):
-        literals.update(re.findall(r"[\"']([A-Z][A-Z0-9_]+)[\"']", path.read_text(encoding="utf-8")))
-    return literals
+def test_generated_catalogue_matches_registry() -> None:
+    text = DOC.read_text(encoding="utf-8")
+    start = text.index(BEGIN_MARKER) + len(BEGIN_MARKER)
+    end = text.index(END_MARKER)
+    assert text[start:end].strip() == render_catalogue_table()
+    assert {code for code, _ in _table_rows()} >= set(ERROR_CODE_CATALOGUE)
 
 
-def test_documented_codes_exist_in_the_code() -> None:
+def test_documented_codes_are_registered() -> None:
     documented = {code for code, _ in _table_rows()}
     assert documented, "no error-code tables found in docs/error-handling.md"
-    missing = sorted(documented - _source_literals())
-    assert not missing, f"docs/error-handling.md lists codes the code never produces: {missing}"
+    missing = sorted(documented - set(ERROR_CODE_CATALOGUE))
+    assert not missing, f"docs/error-handling.md lists unregistered error codes: {missing}"
 
 
 @pytest.mark.parametrize(

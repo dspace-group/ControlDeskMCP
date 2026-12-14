@@ -14432,7 +14432,7 @@
     },
     {
       "name": "controldesk_recorder_config_manage",
-      "description": "Exports the recorder configuration to a file, or imports signals from such a file. Actions: 'export' — signal list and settings (requires full_path); 'import_signals' — replace the current signal list with the one in the file (requires full_path). Both need the recorder stopped. To set output options, use controldesk_recorder_main_manage with action='configure'.",
+      "description": "Exports the recorder configuration to a file, or imports signals from such a file. Actions: 'export' — signal list and settings (requires full_path); 'import_signals' — replace the current signal list with the one in the file (requires full_path). Both need the recorder stopped. To set output options, use controldesk_recorder_main_manage with action='configure'. Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_config_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14565,12 +14565,41 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system",
+            "mutation"
+          ],
+          "actions": {
+            "export": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "MISSING_PARAM"
+              ]
+            },
+            "import_signals": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "MISSING_PARAM"
+              ]
+            }
+          }
+        }
       }
     },
     {
       "name": "controldesk_recorder_main_manage",
-      "description": "Configures the main recorder's output, or fires its start trigger by hand. Use controldesk_recorder_query for state and settings, controldesk_recorder_signal_manage for signals and controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' — output file name, sequential naming and integration settings (requires base_filename; before starting). Every setting is written, omitted fields at their defaults; the result's 'previous' holds the replaced settings for restoring. A failed write returns RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder must be in WaitingForTrigger).",
+      "description": "Configures the main recorder's output, or fires its start trigger by hand. Use controldesk_recorder_query for state and settings, controldesk_recorder_signal_manage for signals and controldesk_recorder_config_manage to export or import its configuration. Actions: 'configure' — output file name, sequential naming and integration settings (requires base_filename; before starting). Every setting is written, omitted fields at their defaults; the result's 'previous' holds the replaced settings for restoring. A failed write returns RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger (recorder must be in WaitingForTrigger). Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_main_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -14866,12 +14895,44 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system",
+            "mutation"
+          ],
+          "actions": {
+            "configure": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "MISSING_PARAM",
+                "RECORDER_CONFIGURE_OUTCOME_UNKNOWN"
+              ]
+            },
+            "invoke_trigger": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "RECORDER_NOT_WAITING_FOR_TRIGGER",
+                "RECORDER_OPERATION_OUTCOME_UNKNOWN",
+                "RECORDER_STATE_UNKNOWN"
+              ]
+            }
+          }
+        }
       }
     },
     {
       "name": "controldesk_recorder_main_start",
-      "description": "Starts the main recorder, which records the signals in its signal list. Before calling: configure it (controldesk_recorder_main_manage with action='configure') and add signals (controldesk_recorder_signal_manage). with_trigger=true evaluates the configured start and stop conditions, including trigger rules and the time limit. overwrite_existing=false (default) refuses an existing file with RECORDER_START_REFUSED; it never appends. ControlDesk may start measurement and online calibration as well; call controldesk_measurement_start first when you need control over measurement timing, and check measurement, calibration and recorder state afterwards. Not idempotent: do not call while recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true checks state only.",
+      "description": "Starts the main recorder, which records the signals in its signal list. Before calling: configure it (controldesk_recorder_main_manage with action='configure') and add signals (controldesk_recorder_signal_manage). with_trigger=true applies the configured start and stop conditions, trigger rules and time limit. overwrite_existing=false (default) refuses an existing file with RECORDER_START_REFUSED; it never appends. ControlDesk may also start measurement and online calibration; to control their timing, call controldesk_measurement_start first, then check each state. Not idempotent: do not call while recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' before retrying. Unreadable metadata keeps started=true with warnings. dry_run=true checks state only. Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_main_start.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15031,12 +15092,36 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system",
+            "mutation"
+          ],
+          "actions": {
+            "default": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "RECORDER_ALREADY_STARTED",
+                "RECORDER_OPERATION_OUTCOME_UNKNOWN",
+                "RECORDER_START_REFUSED",
+                "RECORDER_STATE_UNKNOWN"
+              ]
+            }
+          }
+        }
       }
     },
     {
       "name": "controldesk_recorder_main_stop",
-      "description": "Stops the main recorder and returns the files it wrote. Call it before controldesk_measurement_stop so buffered data is written. output_files lists the files of this recording only when the recorder was running before the stop; it is null while the recorder was still waiting for a trigger or when the files cannot be read. elapsed_time_s reports the recording duration. If metadata cannot be read, stopped stays true with warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without stopping it.",
+      "description": "Stops the main recorder and returns the files it wrote. Call it before controldesk_measurement_stop so buffered data is written. output_files lists the files of this recording only when the recorder was running before the stop; it is null while the recorder was still waiting for a trigger or when the files cannot be read. elapsed_time_s reports the recording duration. If metadata cannot be read, stopped stays true with warnings. Not idempotent: check controldesk_recorder_query with action='get_state' before retrying. dry_run=true reports whether the recorder is running or waiting for a trigger, without stopping it. Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_main_stop.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15192,12 +15277,35 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system",
+            "mutation"
+          ],
+          "actions": {
+            "default": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "RECORDER_NOT_STARTED",
+                "RECORDER_OPERATION_OUTCOME_UNKNOWN",
+                "RECORDER_STATE_UNKNOWN"
+              ]
+            }
+          }
+        }
       }
     },
     {
       "name": "controldesk_recorder_query",
-      "description": "Reads the main recorder state, settings or start/stop conditions; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled state, trigger rule, delay and recording cycles. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop.",
+      "description": "Reads the main recorder state, settings or start/stop conditions; changes nothing. 'get_state' returns Idling, WaitingForTrigger or Running, and the files of the most recent recording (not the configured output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled state, trigger rule, delay and recording cycles. To start or stop, use controldesk_recorder_main_start or controldesk_recorder_main_stop. Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_query.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15419,12 +15527,46 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system"
+          ],
+          "actions": {
+            "get_state": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "RECORDER_STATE_UNKNOWN"
+              ]
+            },
+            "get_config": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT"
+              ]
+            },
+            "get_condition": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT"
+              ]
+            }
+          }
+        }
       }
     },
     {
       "name": "controldesk_recorder_signal_manage",
-      "description": "Adds, removes or lists the signals the main recorder records. Actions: 'add_signal' (requires connection_path); 'remove_signal' (requires connection_path); 'list_signals' — paginated. Adding and removing need the recorder stopped (controldesk_recorder_query with action='get_state'). To configure output, use controldesk_recorder_main_manage with action='configure'.",
+      "description": "Adds, removes or lists the signals the main recorder records. Actions: 'add_signal' (requires connection_path); 'remove_signal' (requires connection_path); 'list_signals' — paginated. Adding and removing need the recorder stopped (controldesk_recorder_query with action='get_state'). To configure output, use controldesk_recorder_main_manage with action='configure'. Error codes: resource controldesk://server/error-catalogue/controldesk_recorder_signal_manage.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -15587,7 +15729,43 @@
       },
       "_meta": {
         "domain": "recorder",
-        "group": "recorder_management"
+        "group": "recorder_management",
+        "error_code_declaration": {
+          "catalogue_resource_uri": "controldesk://server/error-catalogue",
+          "groups": [
+            "request",
+            "tool_access",
+            "connection",
+            "bridge",
+            "system",
+            "mutation"
+          ],
+          "actions": {
+            "add_signal": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "MISSING_PARAM"
+              ]
+            },
+            "remove_signal": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT",
+                "MISSING_PARAM"
+              ]
+            },
+            "list_signals": {
+              "groups": [],
+              "codes": [
+                "BRIDGE_NO_EXPERIMENT",
+                "BRIDGE_NO_PROJECT"
+              ]
+            }
+          }
+        }
       }
     },
     {
