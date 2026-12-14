@@ -120,6 +120,7 @@ EXPECTED_RESOURCE_TEMPLATES: frozenset[str] = frozenset(
     {
         "controldesk://tools/{domain}",
         "controldesk://tools/{domain}/{group}",
+        "controldesk://server/error-catalogue/{tool_name}",
     }
 )
 

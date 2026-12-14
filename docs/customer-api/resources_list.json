@@ -57,7 +57,7 @@
       "name": "ErrorCodeCatalogue",
       "title": "Error Code Catalogue",
       "uri": "controldesk://server/error-catalogue",
-      "description": "Authoritative error-code definitions with categories, retryability, summaries, and reusable groups. Recorder tool metadata references this resource for shared error groups. Always available — no ControlDesk connection required.",
+      "description": "Authoritative error-code definitions with categories, retryability, summaries, and reusable groups. For the codes one tool declares per action, read controldesk://server/error-catalogue/{tool_name}. Always available — no ControlDesk connection required.",
       "mimeType": "application/json",
       "annotations": {
         "audience": [

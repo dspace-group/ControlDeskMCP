@@ -37,6 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-action error declarations for the six recorder tools and a read-only
   resource exposing the 168-code catalogue. The resource-reference approach
   was selected after measurement; inline exceeded both existing context budgets.
+  Because some hosts, such as native Copilot, hide tool `_meta`, each recorder
+  tool description now names its
+  `controldesk://server/error-catalogue/{tool_name}` resource. That resource
+  lists every declared code per action, with category, retryability, and
+  source (`action` or the shared group); action-specific codes come first.
 
 ## [1.0.0] - 2026-12-10
 
