@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import concurrent.futures
 from unittest.mock import MagicMock, patch
 
@@ -145,6 +146,22 @@ class TestStartupShutdown:
                 await shutdown()
 
         assert bridge._connection is None
+
+    @pytest.mark.asyncio
+    async def test_shutdown_does_not_wait_forever_for_a_stuck_com_thread(self) -> None:
+        bridge._connection = MagicMock()
+        never_done: concurrent.futures.Future[None] = concurrent.futures.Future()
+
+        with (
+            patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread") as mock_get_sta,
+            patch.object(bridge, "_SHUTDOWN_CLOSE_TIMEOUT_S", 0.05),
+            patch("controldesk_mcp.com_bridge.sta_thread.shutdown") as mock_sta_shutdown,
+        ):
+            mock_get_sta.return_value.submit.return_value = never_done
+            await asyncio.wait_for(shutdown(), timeout=2)
+
+        assert bridge._connection is None
+        mock_sta_shutdown.assert_called_once_with(timeout=0.0)
 
     @pytest.mark.asyncio
     async def test_shutdown_is_safe_when_not_started(self) -> None:

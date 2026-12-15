@@ -144,17 +144,31 @@ async def disconnect_for_switch() -> None:
             _log.warning("COM disconnect during version switch (continuing; exception_type=%s)", type(exc).__name__)
 
 
+_SHUTDOWN_CLOSE_TIMEOUT_S = 5.0
+
+
 async def shutdown() -> None:
-    """Disconnect from ControlDesk and stop the STA thread."""
+    """Disconnect from ControlDesk and stop the STA thread.
+
+    Bounded: if the COM thread is stuck, the server exits without closing the
+    connection rather than hanging.
+    """
     global _connection  # noqa: PLW0603
+    stop_timeout_s = 5.0
     if _connection is not None:
         try:
             future = _sta.get_sta_thread().submit(_connection.close)
-            await asyncio.wrap_future(future)
+            await asyncio.wait_for(asyncio.wrap_future(future), timeout=_SHUTDOWN_CLOSE_TIMEOUT_S)
+        except TimeoutError:
+            _log.warning(
+                "COM thread did not close the connection within %.1f s; exiting without closing",
+                _SHUTDOWN_CLOSE_TIMEOUT_S,
+            )
+            stop_timeout_s = 0.0
         except Exception as exc:  # noqa: BLE001
             _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)
         _connection = None
-    _sta.shutdown()
+    _sta.shutdown(timeout=stop_timeout_s)
 
 
 async def _run_on_sta(fn: Callable[..., Any], *args: Any) -> Any:

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import subprocess
+import sys
 import threading
 import time
 from contextvars import ContextVar
@@ -104,6 +106,23 @@ class TestSTAThread:
         finally:
             release.set()
             sta.stop()
+
+    def test_process_exits_while_a_com_call_never_returns(self) -> None:
+        script = (
+            "import threading\n"
+            "from controldesk_mcp.com_bridge.sta_thread import STAThread\n"
+            "sta = STAThread()\n"
+            "sta._co_initialize = lambda: None\n"
+            "sta._co_uninitialize = lambda _: None\n"
+            "sta._pump = lambda _: None\n"
+            "sta.start()\n"
+            "started = threading.Event()\n"
+            "sta.submit(lambda: (started.set(), threading.Event().wait()))\n"
+            "assert started.wait(timeout=5)\n"
+            "sta.stop(timeout=0.1)\n"
+        )
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30, check=False)
+        assert result.returncode == 0, result.stderr
 
 
 # ── Module-level singleton (startup / shutdown / get_sta_thread) ───────────────

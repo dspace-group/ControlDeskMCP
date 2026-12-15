@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   timed-out call: they return `COM_BUSY` at once, naming the blocking
   operation, until it finishes. The `controldesk://server/connection-status`
   resource gains a `com_thread` field showing the call in progress.
+- A COM call that never returns, for example behind a ControlDesk dialog, no
+  longer keeps the server process from exiting: shutdown waits at most 5 s to
+  close the connection, and the COM thread no longer blocks process exit.
 
 ## [1.0.0] - 2026-12-10
 
