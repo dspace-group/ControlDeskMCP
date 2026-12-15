@@ -17,6 +17,7 @@ from contextvars import Context, copy_context
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from controldesk_mcp.com_bridge.errors import BridgeBusyError
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -24,13 +25,21 @@ _log = get_logger(__name__)
 # Seconds between queue polls — keeps the message pump responsive without busy-waiting.
 _QUEUE_POLL_INTERVAL: float = 0.05
 
+_ABANDONED_HINT = (
+    "This call did not run. An earlier call timed out and is still running in ControlDesk, which may be "
+    "waiting for a dialog that a person must close. Read controldesk://server/connection-status; retry "
+    "once com_thread.busy is false."
+)
+
 
 class StaCall(concurrent.futures.Future[Any]):
     """Future of one STA call that records when the call started running."""
 
-    def __init__(self) -> None:
+    def __init__(self, operation: str = "") -> None:
         super().__init__()
+        self.operation = operation
         self.started_at: float | None = None
+        self.abandoned = False
 
     def mark_started(self) -> bool:
         """Move to RUNNING and record the start time; False if cancelled while queued."""
@@ -42,6 +51,11 @@ class StaCall(concurrent.futures.Future[Any]):
     def running_for_s(self) -> float:
         """Seconds since the call started running; 0 if it has not started."""
         return 0.0 if self.started_at is None else time.monotonic() - self.started_at
+
+
+def _operation_name(fn: Callable[..., Any]) -> str:
+    target = getattr(fn, "func", fn)  # unwrap functools.partial
+    return getattr(target, "__qualname__", None) or type(target).__name__
 
 
 @dataclass
@@ -63,6 +77,8 @@ class STAThread:
     def __init__(self) -> None:
         self._queue: queue.Queue[_Task | None] = queue.Queue()
         self._thread = threading.Thread(target=self._run, name="sta-com", daemon=False)
+        self._lock = threading.Lock()
+        self._current: StaCall | None = None
 
     def start(self) -> None:
         """Start the STA thread. Call once at server startup."""
@@ -79,10 +95,54 @@ class STAThread:
             _log.info("STA thread stopped")
 
     def submit(self, fn: Callable[..., Any], *args: Any) -> StaCall:
-        """Schedule ``fn(*args)`` on the STA thread and return its :class:`StaCall`."""
-        task = _Task(fn=fn, args=args)
-        self._queue.put(task)
+        """Schedule ``fn(*args)`` on the STA thread and return its :class:`StaCall`.
+
+        Raises:
+            BridgeBusyError: A call whose caller timed out still occupies the
+                thread, so this call would only wait behind it. It is not queued.
+        """
+        with self._lock:
+            current = self._current
+            if current is not None and current.abandoned:
+                raise BridgeBusyError(
+                    f"COM call was not started: an earlier call ({current.operation}) timed out and has "
+                    f"occupied the COM thread for {current.running_for_s() * 1000:.0f} ms",
+                    recovery_hint=_ABANDONED_HINT,
+                )
+            task = _Task(fn=fn, args=args, future=StaCall(_operation_name(fn)))
+            self._queue.put(task)
         return task.future
+
+    def abandon(self, call: StaCall) -> None:
+        """Record that *call*'s caller stopped waiting; later submits fail fast until it finishes."""
+        with self._lock:
+            if call is self._current and not call.done():
+                call.abandoned = True
+                _log.warning("COM call %s abandoned after timeout; it still occupies the COM thread", call.operation)
+
+    def status(self) -> dict[str, object]:
+        """Return what the thread is running, from in-memory state only."""
+        with self._lock:
+            current = self._current
+        if current is None:
+            return {"busy": False}
+        return {
+            "busy": True,
+            "operation": current.operation,
+            "running_ms": round(current.running_for_s() * 1000),
+            "abandoned": current.abandoned,
+        }
+
+    def _set_current(self, call: StaCall | None) -> None:
+        with self._lock:
+            finished = self._current
+            self._current = call
+        if finished is not None and finished.abandoned:
+            _log.warning(
+                "Abandoned COM call %s finished after %.0f ms; the COM thread is free",
+                finished.operation,
+                finished.running_for_s() * 1000,
+            )
 
     # ── Thread body ────────────────────────────────────────────────────────────
 
@@ -101,7 +161,11 @@ class STAThread:
                 if task is None:  # shutdown sentinel
                     break
 
-                if not task.future.mark_started():
+                with self._lock:
+                    started = task.future.mark_started()
+                    if started:
+                        self._current = task.future
+                if not started:
                     task.context.run(_log.debug, "STA: skipping cancelled queued call")
                     continue
 
@@ -118,6 +182,8 @@ class STAThread:
                     except concurrent.futures.InvalidStateError:
                         # Future was cancelled by the asyncio timeout — discard exception.
                         task.context.run(_log.debug, "STA: discarding exception for cancelled future")
+                finally:
+                    self._set_current(None)
         finally:
             self._co_uninitialize(pythoncom)
 

@@ -672,7 +672,11 @@ List the calibration objects available on the main platform.
   already have changed state. Wait for ControlDesk to respond and check the
   relevant state before retrying.
 - `COM_BUSY`: the call never started, because an earlier call still occupied
-  the COM thread for the whole timeout. Read-only tools report it as
+  the COM thread. After a `COM_TIMEOUT`, the timed-out call keeps the COM
+  thread busy, and new calls return `COM_BUSY` at once until it finishes.
+  Read `controldesk://server/connection-status`: `com_thread` shows the
+  blocking operation and how long it has run. Look for a ControlDesk dialog,
+  then retry once `com_thread.busy` is false. Read-only tools report it as
   retryable; state-changing tools do not, because an earlier step of the same
   tool may have run. The timeout counts only a call's own execution, not the
   time it waits behind other calls.

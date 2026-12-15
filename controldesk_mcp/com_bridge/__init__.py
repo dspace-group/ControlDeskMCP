@@ -24,6 +24,7 @@ __all__ = [
     "shutdown",
     "dispatch",
     "get_connection",
+    "com_thread_status",
     "ensure_connected",
     "get_connected_version",
     "disconnect_for_switch",
@@ -100,6 +101,18 @@ async def ensure_connected(controldesk_version: str = "", *, attach_only: bool =
     future = _sta.get_sta_thread().submit(_connection.connect, controldesk_version, attach_only)
     launched: bool = await asyncio.wrap_future(future)
     return launched
+
+
+def com_thread_status() -> dict[str, object]:
+    """Return the COM call the STA thread is running, without making a COM call.
+
+    ``abandoned`` is true when the call's caller timed out; until it finishes,
+    new calls fail fast with ``COM_BUSY``.
+    """
+    try:
+        return _sta.get_sta_thread().status()
+    except RuntimeError:
+        return {"busy": False}
 
 
 def get_connected_version() -> str:
@@ -182,7 +195,8 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = 
     """
     if timeout_ms is None:
         timeout_ms = _default_timeout_ms
-    call = _sta.get_sta_thread().submit(fn, *args)
+    sta = _sta.get_sta_thread()
+    call = sta.submit(fn, *args)
     timeout_s = timeout_ms / 1000.0
     try:
         try:
@@ -190,8 +204,11 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = 
         except TimeoutError:
             pass
         if call.cancel():
+            blocker = sta.status()
+            running = f" ({blocker['operation']}, running for {blocker['running_ms']} ms)" if blocker["busy"] else ""
             raise BridgeBusyError(
-                f"COM call was not started: the COM thread stayed busy with an earlier call for {timeout_ms} ms"
+                f"COM call was not started: the COM thread stayed busy with an earlier call{running} "
+                f"for the whole {timeout_ms} ms timeout"
             ) from None
         # The call started while waiting; give it the rest of its own execution budget.
         remaining_s = timeout_s - call.running_for_s()
@@ -202,6 +219,7 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = 
                 pass
         elif call.done():
             return call.result()
+        sta.abandon(call)
         raise BridgeTimeoutError(f"COM call timed out after {timeout_ms} ms") from None
     except (BridgeTimeoutError, BridgeBusyError):
         raise

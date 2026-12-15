@@ -210,8 +210,13 @@ calls. A call that has not started within its timeout is cancelled and never
 runs: it raises `BridgeBusyError` (`COM_BUSY`), which is retryable because
 nothing was executed. A call that started and did not finish raises
 `BridgeTimeoutError` (`COM_TIMEOUT`). The bridge cannot stop a COM call that
-has started: it keeps the STA thread busy, and later calls wait behind it. The
-timeout is non-retryable: wait for ControlDesk and inspect the relevant state
+has started: it keeps the STA thread busy. The bridge marks it abandoned, and
+until it finishes, every new call fails at once with `COM_BUSY` naming the
+blocking operation instead of queueing behind it. The
+`controldesk://server/connection-status` resource reports that call under
+`com_thread` (`operation`, `running_ms`, `abandoned`) without making a COM
+call; retry once `com_thread.busy` is false. The `COM_TIMEOUT` itself is
+non-retryable: wait for ControlDesk and inspect the relevant state
 before considering another call. Do not globally change dialog settings as a
 timeout workaround; any such state change needs explicit approval.
 
