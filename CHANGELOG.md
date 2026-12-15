@@ -52,6 +52,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new `COM_BUSY` code (category `TIMEOUT`). Nothing was executed, so it is
   retryable for read-only and idempotent tools; state-changing tools report
   it as non-retryable like other retryable codes.
+- After a `COM_TIMEOUT`, new calls no longer queue silently behind the
+  timed-out call: they return `COM_BUSY` at once, naming the blocking
+  operation, until it finishes. The `controldesk://server/connection-status`
+  resource gains a `com_thread` field showing the call in progress.
 
 ## [1.0.0] - 2026-12-10
 

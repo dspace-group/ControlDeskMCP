@@ -268,3 +268,43 @@ class TestSTAThreadResilienceOnCancelledFuture:
         finally:
             release.set()
             sta.stop()
+
+
+class TestAbandonedCall:
+    @pytest.mark.asyncio
+    async def test_timed_out_call_makes_later_calls_fail_fast_until_it_finishes(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+
+            def stuck_call() -> None:
+                started.set()
+                release.wait(timeout=5)
+
+            with patch.object(_module, "get_sta_thread", return_value=sta):
+                with pytest.raises(BridgeTimeoutError):
+                    await dispatch(stuck_call, timeout_ms=100)
+                status = sta.status()
+                assert status["busy"] is True
+                assert status["abandoned"] is True
+                assert str(status["operation"]).endswith("stuck_call")
+
+                begin = time.monotonic()
+                with pytest.raises(BridgeBusyError) as exc_info:
+                    await dispatch(lambda: None, timeout_ms=5000)
+                assert time.monotonic() - begin < 1
+                assert "stuck_call" in str(exc_info.value)
+                assert exc_info.value.retryable is True
+
+                release.set()
+                for _ in range(100):
+                    if not sta.status()["busy"]:
+                        break
+                    await asyncio.sleep(0.02)
+                assert sta.status() == {"busy": False}
+                assert await dispatch(lambda: "free", timeout_ms=2000) == "free"
+        finally:
+            release.set()
+            sta.stop()

@@ -191,6 +191,8 @@ def get_tool_error_codes(tool_name: str) -> str:
         "Current COM bridge connection state: whether a ControlDesk instance is attached, "
         "its version, and the connection health. "
         "Includes fixed_version and fixed_process_id when a process is configured. "
+        "com_thread reports the COM call in progress, if any: its operation, running_ms, and abandoned "
+        "(its caller timed out; new calls return COM_BUSY until it finishes). "
         "Reads in-memory bridge state only — makes no COM calls. "
         "Refresh after calling controldesk_app_start_or_attach or controldesk_app_stop."
     ),
@@ -201,7 +203,7 @@ def get_connection_status() -> str:
     """Return the current COM bridge state as JSON."""
     try:
         conn = com_bridge.get_connection()
-        return json.dumps(conn.health())
+        return json.dumps({**conn.health(), "com_thread": com_bridge.com_thread_status()})
     except RuntimeError:
         return json.dumps(
             {

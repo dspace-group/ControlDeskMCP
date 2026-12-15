@@ -83,8 +83,8 @@ class BridgeBusyError(BridgeError):
         error_code: str = "COM_BUSY",
         retryable: bool = True,
         recovery_hint: str = (
-            "This call did not run. An earlier ControlDesk call is still in progress; "
-            "wait for it to finish, then retry."
+            "This call did not run. An earlier ControlDesk call is still in progress; read "
+            "controldesk://server/connection-status and retry once com_thread.busy is false."
         ),
         hresult: int | None = None,
     ) -> None:
