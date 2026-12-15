@@ -11,6 +11,7 @@ import controldesk_mcp.com_bridge as bridge
 from controldesk_mcp.com_bridge import dispatch, ensure_connected, get_connection, shutdown, startup
 from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeOperationError, BridgeTimeoutError
+from controldesk_mcp.com_bridge.sta_thread import StaCall
 
 
 class _InlineSta:
@@ -168,12 +169,12 @@ class TestDispatch:
 
     @pytest.mark.asyncio
     async def test_dispatch_raises_timeout(self) -> None:
-        future: concurrent.futures.Future[None] = concurrent.futures.Future()
-        # Never set a result → will time out
+        call = StaCall()
+        call.mark_started()  # running, never finishes
 
         with patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread") as mock_get_sta:
             mock_sta = MagicMock()
-            mock_sta.submit.return_value = future
+            mock_sta.submit.return_value = call
             mock_get_sta.return_value = mock_sta
 
             with pytest.raises(BridgeTimeoutError):
@@ -214,14 +215,15 @@ class TestDispatch:
 
     @pytest.mark.asyncio
     async def test_dispatch_uses_default_set_by_startup(self) -> None:
-        future: concurrent.futures.Future[None] = concurrent.futures.Future()
+        call = StaCall()
+        call.mark_started()
 
         with (
             patch("controldesk_mcp.com_bridge.sta_thread.startup"),
             patch("controldesk_mcp.com_bridge.sta_thread.get_sta_thread") as mock_get_sta,
         ):
             await startup(default_timeout_ms=1)
-            mock_get_sta.return_value.submit.return_value = future
+            mock_get_sta.return_value.submit.return_value = call
 
             with pytest.raises(BridgeTimeoutError, match="after 1 ms"):
                 await dispatch(lambda: None)
