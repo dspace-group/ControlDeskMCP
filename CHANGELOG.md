@@ -43,6 +43,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists every declared code per action, with category, retryability, and
   source (`action` or the shared group); action-specific codes come first.
 
+### Fixed
+
+- A COM call's timeout now counts only its own execution, not the time it
+  waits behind other calls, so a call that ran briefly after waiting is no
+  longer reported as an unknown-outcome `COM_TIMEOUT`.
+- A call that cannot start within its timeout is cancelled and returns the
+  new `COM_BUSY` code (category `TIMEOUT`). Nothing was executed, so it is
+  retryable for read-only and idempotent tools; state-changing tools report
+  it as non-retryable like other retryable codes.
+
 ## [1.0.0] - 2026-12-10
 
 ### Upgrade notes

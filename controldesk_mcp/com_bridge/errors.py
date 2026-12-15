@@ -73,6 +73,30 @@ class BridgeTimeoutError(BridgeError):
         )
 
 
+class BridgeBusyError(BridgeError):
+    """The COM call was not started because the STA thread stayed busy with another call."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str = "COM_BUSY",
+        retryable: bool = True,
+        recovery_hint: str = (
+            "This call did not run. An earlier ControlDesk call is still in progress; "
+            "wait for it to finish, then retry."
+        ),
+        hresult: int | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            retryable=retryable,
+            recovery_hint=recovery_hint,
+            hresult=hresult,
+        )
+
+
 class BridgeNotInstalledError(BridgeError):
     """No ControlDesk installation was found in the Windows Registry."""
 

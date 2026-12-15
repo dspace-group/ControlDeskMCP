@@ -12,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import queue
 import threading
+import time
 from contextvars import Context, copy_context
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -24,13 +25,32 @@ _log = get_logger(__name__)
 _QUEUE_POLL_INTERVAL: float = 0.05
 
 
+class StaCall(concurrent.futures.Future[Any]):
+    """Future of one STA call that records when the call started running."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.started_at: float | None = None
+
+    def mark_started(self) -> bool:
+        """Move to RUNNING and record the start time; False if cancelled while queued."""
+        if not self.set_running_or_notify_cancel():
+            return False
+        self.started_at = time.monotonic()
+        return True
+
+    def running_for_s(self) -> float:
+        """Seconds since the call started running; 0 if it has not started."""
+        return 0.0 if self.started_at is None else time.monotonic() - self.started_at
+
+
 @dataclass
 class _Task:
     """Work item submitted to the STA thread."""
 
     fn: Callable[..., Any]
     args: tuple[Any, ...]
-    future: concurrent.futures.Future[Any] = field(default_factory=concurrent.futures.Future)
+    future: StaCall = field(default_factory=StaCall)
     context: Context = field(default_factory=copy_context)
 
 
@@ -58,8 +78,8 @@ class STAThread:
         else:
             _log.info("STA thread stopped")
 
-    def submit(self, fn: Callable[..., Any], *args: Any) -> concurrent.futures.Future[Any]:
-        """Schedule ``fn(*args)`` on the STA thread and return a Future."""
+    def submit(self, fn: Callable[..., Any], *args: Any) -> StaCall:
+        """Schedule ``fn(*args)`` on the STA thread and return its :class:`StaCall`."""
         task = _Task(fn=fn, args=args)
         self._queue.put(task)
         return task.future
@@ -81,7 +101,7 @@ class STAThread:
                 if task is None:  # shutdown sentinel
                     break
 
-                if not task.future.set_running_or_notify_cancel():
+                if not task.future.mark_started():
                     task.context.run(_log.debug, "STA: skipping cancelled queued call")
                     continue
 
