@@ -76,7 +76,9 @@ class STAThread:
 
     def __init__(self) -> None:
         self._queue: queue.Queue[_Task | None] = queue.Queue()
-        self._thread = threading.Thread(target=self._run, name="sta-com", daemon=False)
+        # Daemon: a COM call that never returns (e.g. behind a modal dialog) must not keep
+        # the process alive after shutdown; stop() still ends the thread cleanly otherwise.
+        self._thread = threading.Thread(target=self._run, name="sta-com", daemon=True)
         self._lock = threading.Lock()
         self._current: StaCall | None = None
 
@@ -238,9 +240,9 @@ def startup() -> None:
         _sta_thread.start()
 
 
-def shutdown() -> None:
-    """Stop and discard the global STA thread. Idempotent."""
+def shutdown(timeout: float = 5.0) -> None:
+    """Stop and discard the global STA thread, waiting up to *timeout* seconds. Idempotent."""
     global _sta_thread  # noqa: PLW0603
     if _sta_thread is not None:
-        _sta_thread.stop()
+        _sta_thread.stop(timeout=timeout)
         _sta_thread = None
