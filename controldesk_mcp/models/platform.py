@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from controldesk_mcp.models.base import (
     DictModelMixin,
@@ -18,6 +18,7 @@ from controldesk_mcp.models.base import (
     action_field,
     preview_dry_run_field,
     preview_token_field,
+    require_confirmation_schema,
 )
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
@@ -1013,6 +1014,8 @@ class PlatformManageInput(ToolInput):
 class PlatformHardwareManageInput(ToolInput):
     """Consolidated input for platform_hardware_manage."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_registered"))
+
     action: PlatformHardwareManageAction = Field(
         description=(
             "Operation to perform: 'register_hardware', 'clear_registered', 'list_registered_hardware', "
@@ -1026,6 +1029,7 @@ class PlatformHardwareManageInput(ToolInput):
     ip_address: Optional[str] = action_field(PlatformRegisterHardwareInput, "ip_address", "action='register_hardware'")
     confirm: Optional[bool] = Field(
         default=None,
+        strict=True,
         description=(
             "For action='clear_registered' (required) and 'refresh_interface_connections'. Must be true to "
             "proceed; false returns without making any changes. If omitted for 'refresh_interface_connections', "

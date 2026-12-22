@@ -1508,6 +1508,44 @@
           },
           "BusLoggerAdminManageInput": {
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "clear_all"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "dry_run": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "dry_run"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "confirm": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "confirm"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
             "description": "Input for bus_logger_admin_manage.",
             "properties": {
               "action": {
@@ -3332,6 +3370,44 @@
           },
           "BusMonitorManageInput": {
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "clear_all"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "dry_run": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "dry_run"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "confirm": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "confirm"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
             "description": "Input for bus_monitor_manage (mutating actions only).",
             "properties": {
               "action": {
@@ -4114,6 +4190,44 @@
           },
           "BusReplayAdminManageInput": {
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "clear_all"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "dry_run": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "dry_run"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "confirm": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "confirm"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
             "description": "Input for bus_replay_admin_manage.",
             "properties": {
               "action": {
@@ -11778,6 +11892,44 @@
           },
           "PlatformHardwareManageInput": {
             "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "clear_registered"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "dry_run": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "dry_run"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "confirm": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "confirm"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
             "description": "Consolidated input for platform_hardware_manage.",
             "properties": {
               "action": {

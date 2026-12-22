@@ -10,9 +10,15 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, preview_dry_run_field, preview_token_field
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    preview_dry_run_field,
+    preview_token_field,
+    require_confirmation_schema,
+)
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -449,6 +455,8 @@ class BusMonitorQueryInput(ToolInput):
 class BusMonitorManageInput(ToolInput):
     """Input for bus_monitor_manage (mutating actions only)."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_all"))
+
     action: BusMonitorManageAction = Field(
         description=(
             "Mutating action to perform on a bus monitor. "
@@ -489,6 +497,7 @@ class BusMonitorManageInput(ToolInput):
     )
     confirm: bool = Field(
         default=False,
+        strict=True,
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )

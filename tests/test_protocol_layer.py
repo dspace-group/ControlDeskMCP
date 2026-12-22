@@ -2313,6 +2313,59 @@ def _patch_platform_management(monkeypatch, names):
     return management
 
 
+_CONFIRM_SCHEMA_TOOLS = [
+    ("controldesk_bus_logger_admin_manage", "clear_all", "bus", "Loggers"),
+    ("controldesk_bus_monitor_manage", "clear_all", "bus", "Monitors"),
+    ("controldesk_bus_replay_admin_manage", "clear_all", "bus", "Replays"),
+    ("controldesk_platform_hardware_manage", "clear_registered", "platform", ""),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("tool", "action", "kind", "collection"), _CONFIRM_SCHEMA_TOOLS)
+async def test_destructive_confirm_contract_in_schema_and_wire(mode, tool, action, kind, collection, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    if kind == "platform":
+        management = _patch_platform_management(monkeypatch, ["SCALEXIO_1"])
+        mutation = management.ClearSystem
+        base = {"action": action}
+    else:
+        bus_collection = _patch_bus_collection(monkeypatch, collection, ["item-a"])
+        mutation = bus_collection.Clear
+        base = {"action": action, "system_index": 0, "bus_type": "CAN"}
+
+    async with Client(mcp, mode=mode) as client:
+        listed = next(item for item in (await client.list_tools()).tools if item.name == tool)
+        params_ref = listed.input_schema["properties"]["params"]["$ref"]
+        params_schema = listed.input_schema["$defs"][params_ref.rsplit("/", 1)[-1]]
+        conditional = params_schema["allOf"][0]
+        assert conditional["if"]["properties"]["action"]["const"] == action
+        alternatives = conditional["then"]["anyOf"]
+        assert alternatives == [
+            {"properties": {"dry_run": {"const": True}}, "required": ["dry_run"]},
+            {"properties": {"confirm": {"const": True}}, "required": ["confirm"]},
+        ]
+
+        missing = await client.call_tool(tool, {"params": base})
+        false = await client.call_tool(tool, {"params": {**base, "confirm": False}})
+        wrong_type = await client.call_tool(tool, {"params": {**base, "confirm": "true"}})
+        mutation.assert_not_called()
+        confirmed = await client.call_tool(tool, {"params": {**base, "confirm": True}})
+
+    assert wrong_type.is_error is True
+    assert mutation.call_count == 1
+    if kind == "bus":
+        assert json.loads(missing.content[0].text)["cleared"] is False
+        assert json.loads(false.content[0].text)["cleared"] is False
+    else:
+        assert json.loads(missing.content[0].text)["error_code"] == "MISSING_PARAM"
+        assert json.loads(false.content[0].text)["cleared"] is False
+    assert confirmed.is_error is False
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(

@@ -8,9 +8,15 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, preview_dry_run_field, preview_token_field
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    preview_dry_run_field,
+    preview_token_field,
+    require_confirmation_schema,
+)
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -504,6 +510,8 @@ class BusReplayManageInput(ToolInput):
 class BusReplayAdminManageInput(ToolInput):
     """Input for bus_replay_admin_manage."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_all"))
+
     action: BusReplayAdminManageAction = Field(
         description=(
             "Admin action to perform on a bus replay. "
@@ -542,6 +550,7 @@ class BusReplayAdminManageInput(ToolInput):
     )
     confirm: bool = Field(
         default=False,
+        strict=True,
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )

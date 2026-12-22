@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also accepts `confirm`: `false` aborts without changes, and an omitted
   `confirm` still runs but returns a `warning`; a future major version will
   require `confirm=true`.
+- The published input schemas for bus `clear_all` and hardware
+  `clear_registered` now require either `dry_run=true` or `confirm=true`.
+  Confirmation fields reject non-boolean values instead of coercing them.
+  `refresh_interface_connections` remains compatible with omitted
+  confirmation and is not included in this schema requirement.
 
 ## [1.0.0] - 2026-12-10
 

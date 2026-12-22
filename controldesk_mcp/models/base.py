@@ -185,3 +185,20 @@ def preview_token_field(*actions: str) -> Any:
             "fails with PREVIEW_STALE and changes nothing."
         ),
     )
+
+
+def require_confirmation_schema(action: str) -> dict[str, Any]:
+    """Require literal confirmation for execution while allowing read-only previews."""
+    return {
+        "allOf": [
+            {
+                "if": {"properties": {"action": {"const": action}}, "required": ["action"]},
+                "then": {
+                    "anyOf": [
+                        {"properties": {"dry_run": {"const": True}}, "required": ["dry_run"]},
+                        {"properties": {"confirm": {"const": True}}, "required": ["confirm"]},
+                    ]
+                },
+            }
+        ]
+    }
