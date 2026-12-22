@@ -130,7 +130,7 @@ class TestGetErrorCodeCatalogue:
         from controldesk_mcp.resources.server_resources import get_error_code_catalogue
 
         result = json.loads(get_error_code_catalogue())
-        assert result["count"] == 170
+        assert result["count"] == 171
         assert result["codes"]["COM_TIMEOUT"] == {
             "categories": ["TIMEOUT"],
             "retryable": False,

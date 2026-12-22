@@ -184,16 +184,20 @@ returned error messages may contain ControlDesk details and should be handled
 accordingly.
 
 The start/attach tool's `force_version_switch` can quit a different ControlDesk
-instance only when this MCP server is connected to it. When disconnected, the
-tool may attempt to launch another version without explicitly quitting an
-already-running instance. Use its dry run and check unsaved work before
-switching; the preview cannot determine every effect of launching another version.
-To attach without launching or quitting ControlDesk, specify the intended
-`controldesk_version` and set `attach_only=True` and `force_version_switch=False`.
+instance only when this MCP server is connected to it. With no explicit version,
+it first attaches to an already-running instance (configured version first,
+otherwise the newest running version), and launches the configured or
+auto-detected version only if none is running. An explicit version targets that
+version and may launch it even if another version is already running. Use its
+dry run and check unsaved work before switching; the preview cannot determine
+every effect of launching another version. To prohibit launch or quit, set
+`attach_only=True` and `force_version_switch=False`.
 If the running COM object is unavailable, the tool returns
-`COM_ACTIVE_OBJECT_UNAVAILABLE` instead of launching. After ControlDesk has
-been closed, an attach-only call connects only to a running instance and never
-launches one. After a server reload,
+`COM_ACTIVE_OBJECT_UNAVAILABLE` in attach-only mode instead of launching. If
+COM activation fails with `0x80080005`, the tool returns `COM_SERVER_EXEC_FAILED`
+with guidance about ControlDesk startup and Windows sessions. After ControlDesk
+has been closed, an attach-only call connects only to a running instance and
+never launches one. After a server reload,
 first run an attach-only dry run and confirm `current_state.attach_only` is
 `true`; older server processes may ignore the new option.
 Setting `make_visible=False` leaves the window's visibility unchanged. A

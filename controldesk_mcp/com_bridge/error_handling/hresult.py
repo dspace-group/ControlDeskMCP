@@ -65,6 +65,14 @@ _HRESULT_MAP: dict[int, tuple[str, type[BridgeError], bool, str]] = {
         False,
         "ControlDesk is not running or was closed. Call controldesk_app_start_or_attach, then retry.",
     ),
+    0x80080005: (
+        "COM_SERVER_EXEC_FAILED",
+        BridgeConnectionError,
+        False,
+        "ControlDesk could not start or accept COM activation. If it is already starting or running, wait and "
+        "retry with attach_only=True; otherwise check that ControlDesk and the MCP server run in the same "
+        "Windows session and with compatible privileges.",
+    ),
     # ── COM server lifecycle ───────────────────────────────────────────────────
     0x80004007: (
         "COM_SERVER_STOPPING",
