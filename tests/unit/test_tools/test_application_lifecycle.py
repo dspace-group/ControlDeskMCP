@@ -97,6 +97,7 @@ class TestAppStartOrAttach:
 
         with (
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
@@ -204,10 +205,13 @@ class TestAppStartOrAttach:
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_cd_error(self) -> None:
-        with patch(
-            "controldesk_mcp.com_bridge.ensure_connected",
-            new_callable=AsyncMock,
-            side_effect=BridgeConnectionError("not running"),
+        with (
+            patch(
+                "controldesk_mcp.com_bridge.ensure_connected",
+                new_callable=AsyncMock,
+                side_effect=BridgeConnectionError("not running"),
+            ),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
         ):
             from controldesk_mcp.tools.application.lifecycle import start_controldesk
 
@@ -448,6 +452,7 @@ async def test_attach_window_metadata_failure_survives_mcp_serialization(visibil
 
     with (
         patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+        patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
         patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
         patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
         patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
