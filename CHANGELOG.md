@@ -14,14 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepts `dry_run=true`: it lists the items that would be removed and returns
   a `preview_token`, without changing anything. Passing that token with
   `confirm=true` makes the call fail with `PREVIEW_STALE` (not retryable,
-  nothing changed) if the items changed since the preview. The token is
+  nothing changed) if the target or items changed since the preview. The token is
   optional; calls without it behave as before. `dry_run` or `preview_token`
   on any other action is rejected with `INVALID_ARGUMENT`.
 - `clear_registered` and `refresh_interface_connections` in
   `controldesk_platform_hardware_manage` accept `dry_run=true`: it lists the
   registered platforms that would be deleted and returns a `preview_token`
-  for that action, without changing anything. A stale token, or one from the
-  other action, fails with `PREVIEW_STALE`. `refresh_interface_connections`
+  bound to the target and `force_driver_reset` setting, without changing
+  anything. A stale token, or one from the other action or reset setting,
+  fails with `PREVIEW_STALE`. `refresh_interface_connections`
   also accepts `confirm`: `false` aborts without changes, and an omitted
   `confirm` still runs but returns a `warning`; a future major version will
   require `confirm=true`.

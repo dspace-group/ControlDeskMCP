@@ -520,7 +520,7 @@ async def platform_hardware_manage(
     action = params.action
     if action in _PREVIEW_ACTIONS:
         if params.dry_run:
-            return await platform_service.preview_registered_platforms(action.value)
+            return await platform_service.preview_registered_platforms(action.value, params.force_driver_reset)
     elif params.dry_run or params.preview_token is not None:
         return preview_args_rejected(action.value, *(preview.value for preview in _PREVIEW_ACTIONS))
 

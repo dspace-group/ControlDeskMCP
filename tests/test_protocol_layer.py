@@ -2124,10 +2124,19 @@ def _patch_bus_collection(monkeypatch, attribute, names):
     from controldesk_mcp import com_bridge
 
     collection = _BusCollection(names)
-    pba = SimpleNamespace(**{attribute: collection})
-    platform = SimpleNamespace(CANBusSystem=SimpleNamespace(PhysicalBusAccesses=SimpleNamespace(Item=lambda _i: pba)))
+    pba = SimpleNamespace(Name="PhysicalBusAccess-A", **{attribute: collection})
+    access_targets = [pba]
+    accesses = SimpleNamespace(Item=lambda _i: access_targets[0])
+    platform = SimpleNamespace(CANBusSystem=SimpleNamespace(PhysicalBusAccesses=accesses))
     system = SimpleNamespace(BusPlatforms=SimpleNamespace(Item=lambda _i: platform))
-    app = SimpleNamespace(BusNavigator=SimpleNamespace(Systems=SimpleNamespace(Item=lambda _i: system)))
+    app = SimpleNamespace(
+        BusNavigator=SimpleNamespace(Systems=SimpleNamespace(Item=lambda _i: system)),
+        ActiveProject=SimpleNamespace(Name="PreviewFixture", DirectoryName=r"C:\PreviewFixture"),
+        ActiveExperiment=SimpleNamespace(Name="Default"),
+    )
+    collection.preview_app = app
+    collection.preview_target = pba
+    collection.preview_access_targets = access_targets
     monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
 
     async def dispatch_fake(fn, *args):
@@ -2169,6 +2178,43 @@ async def test_bus_clear_all_preview_token_guards_execution(mode, tool, attribut
     assert stale_payload["retryable"] is False
     assert executed.is_error is False
     collection.Clear.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("tool", "attribute", "_name_field"), _BUS_CLEAR_TOOLS)
+@pytest.mark.parametrize("identity", ["project_context", "experiment_context", "bus_access"])
+async def test_bus_preview_token_rejects_same_names_on_different_target(
+    mode, tool, attribute, _name_field, identity, monkeypatch
+):
+    from types import SimpleNamespace
+
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    collection = _patch_bus_collection(monkeypatch, attribute, ["A", "B"])
+    base = {"action": "clear_all", "system_index": 0, "bus_type": "CAN"}
+
+    async with Client(mcp, mode=mode) as client:
+        preview = await client.call_tool(tool, {"params": {**base, "dry_run": True}})
+        token = json.loads(preview.content[0].text)["preview_token"]
+        if identity == "project_context":
+            collection.preview_app.ActiveProject.DirectoryName = r"C:\DifferentProject"
+        elif identity == "experiment_context":
+            collection.preview_app.ActiveExperiment.Name = "DifferentExperiment"
+        else:
+            replacement = _BusCollection(["A", "B"])
+            replacement_target = SimpleNamespace(Name="PhysicalBusAccess-B", **{attribute: replacement})
+            collection.preview_access_targets[0] = replacement_target
+        rejected = await client.call_tool(tool, {"params": {**base, "confirm": True, "preview_token": token}})
+
+    assert rejected.is_error is True
+    payload = json.loads(rejected.content[0].text)
+    assert payload["error_code"] == "PREVIEW_STALE"
+    assert payload["retryable"] is False
+    collection.Clear.assert_not_called()
+    if identity == "bus_access":
+        replacement.Clear.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -2413,6 +2459,62 @@ async def test_hardware_preview_token_guards_execution(mode, action, other_actio
         assert payload["retryable"] is False
     assert executed.is_error is False
     mutation.assert_called_once_with(False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("action", "method"),
+    [("clear_registered", "ClearSystem"), ("refresh_interface_connections", "RefreshInterfaceConnections")],
+)
+async def test_hardware_preview_token_guards_force_driver_reset(mode, action, method, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    management = _patch_platform_management(monkeypatch, ["SCALEXIO_1"])
+    mutation = getattr(management, method)
+    tool = "controldesk_platform_hardware_manage"
+    base = {"action": action}
+
+    async with Client(mcp, mode=mode) as client:
+        preview = await client.call_tool(tool, {"params": {**base, "dry_run": True, "force_driver_reset": False}})
+        payload = json.loads(preview.content[0].text)
+        assert "force_driver_reset=false" in payload["target"]
+        assert "fail if other applications are connected" in payload["message"]
+        rejected = await client.call_tool(
+            tool,
+            {
+                "params": {
+                    **base,
+                    "confirm": True,
+                    "force_driver_reset": True,
+                    "preview_token": payload["preview_token"],
+                }
+            },
+        )
+        mutation.assert_not_called()
+        forced_preview = await client.call_tool(tool, {"params": {**base, "dry_run": True, "force_driver_reset": True}})
+        forced = json.loads(forced_preview.content[0].text)
+        assert "force_driver_reset=true" in forced["target"]
+        assert "force-reset the device driver" in forced["message"]
+        executed = await client.call_tool(
+            tool,
+            {
+                "params": {
+                    **base,
+                    "confirm": True,
+                    "force_driver_reset": True,
+                    "preview_token": forced["preview_token"],
+                }
+            },
+        )
+
+    assert rejected.is_error is True
+    rejected_payload = json.loads(rejected.content[0].text)
+    assert rejected_payload["error_code"] == "PREVIEW_STALE"
+    assert rejected_payload["retryable"] is False
+    assert executed.is_error is False
+    mutation.assert_called_once_with(True)
 
 
 @pytest.mark.asyncio

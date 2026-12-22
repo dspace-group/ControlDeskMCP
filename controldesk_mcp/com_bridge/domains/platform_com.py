@@ -651,15 +651,19 @@ def _registered_unique_names(app: Any) -> list[str]:
         raise map_com_error(exc, interface="IPmPlatformManagement", method="RecentPlatformConfiguration") from exc
 
 
-def _hardware_scope(action: str) -> str:
-    return f"hardware {action} on all registered platforms"
+def _hardware_scope(action: str, force_driver_reset: bool) -> str:
+    return f"hardware {action} on all registered platforms (force_driver_reset={str(force_driver_reset).lower()})"
 
 
-def preview_registered_platforms(app: Any, action: str) -> dict[str, Any]:
+def preview_registered_platforms(app: Any, action: str, force_driver_reset: bool = False) -> dict[str, Any]:
     """Read-only: list the registered platforms that *action* would delete."""
-    scope = _hardware_scope(action)
+    scope = _hardware_scope(action, force_driver_reset)
     names = _registered_unique_names(app)
-    return {"scope": scope, "items": names, "preview_token": preview_token(scope, names)}
+    return {
+        "scope": scope,
+        "items": names,
+        "preview_token": preview_token(scope, names),
+    }
 
 
 def clear_registered_platforms(app: Any, force_driver_reset: bool = False, expected_token: str | None = None) -> None:
@@ -674,7 +678,11 @@ def clear_registered_platforms(app: Any, force_driver_reset: bool = False, expec
             ClearSystem if the registered platforms changed since the preview.
     """
     if expected_token is not None:
-        require_unchanged(expected_token, _hardware_scope("clear_registered"), _registered_unique_names(app))
+        require_unchanged(
+            expected_token,
+            _hardware_scope("clear_registered", force_driver_reset),
+            _registered_unique_names(app),
+        )
     try:
         app.PlatformManagement.ClearSystem(force_driver_reset)
     except Exception as exc:
@@ -723,7 +731,9 @@ def refresh_interface_connections(
     """
     if expected_token is not None:
         require_unchanged(
-            expected_token, _hardware_scope("refresh_interface_connections"), _registered_unique_names(app)
+            expected_token,
+            _hardware_scope("refresh_interface_connections", force_driver_reset),
+            _registered_unique_names(app),
         )
     try:
         app.PlatformManagement.RefreshInterfaceConnections(force_driver_reset)

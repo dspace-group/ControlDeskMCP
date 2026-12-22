@@ -1667,7 +1667,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same action. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same target and options. If the target, action options, or affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               }
             },
             "required": [
@@ -1818,7 +1818,7 @@
           },
           "ImpactPreviewResult": {
             "additionalProperties": true,
-            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the target,\naction options, or affected items changed in the meantime.",
             "properties": {
               "dry_run": {
                 "default": true,
@@ -3497,7 +3497,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same action. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same target and options. If the target, action options, or affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               },
               "new_name": {
                 "anyOf": [
@@ -3689,7 +3689,7 @@
           },
           "ImpactPreviewResult": {
             "additionalProperties": true,
-            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the target,\naction options, or affected items changed in the meantime.",
             "properties": {
               "dry_run": {
                 "default": true,
@@ -4318,7 +4318,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same action. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview of the same target and options. If the target, action options, or affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               },
               "activated": {
                 "anyOf": [
@@ -4492,7 +4492,7 @@
           },
           "ImpactPreviewResult": {
             "additionalProperties": true,
-            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the target,\naction options, or affected items changed in the meantime.",
             "properties": {
               "dry_run": {
                 "default": true,
@@ -12012,7 +12012,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Optional for action='clear_registered' and 'refresh_interface_connections' with confirm=true: the preview_token from a dry_run preview of the same action. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
+                "description": "Optional for action='clear_registered' and 'refresh_interface_connections' with confirm=true: the preview_token from a dry_run preview of the same target and options. If the target, action options, or affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               },
               "force_driver_reset": {
                 "default": false,
@@ -12104,7 +12104,7 @@
         "$defs": {
           "ImpactPreviewResult": {
             "additionalProperties": true,
-            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the target,\naction options, or affected items changed in the meantime.",
             "properties": {
               "dry_run": {
                 "default": true,

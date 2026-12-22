@@ -24,16 +24,63 @@ def preview_token(scope: str, items: Iterable[str]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
+def active_project_identity(app: Any) -> str:
+    """Return a stable fingerprint for the active project and experiment context."""
+    try:
+        project = app.ActiveProject
+    except Exception as exc:
+        raise map_com_error(exc, interface="IXaApplication", method="ActiveProject") from exc
+
+    if project is None:
+        context = ["no-active-project"]
+    else:
+        try:
+            project_name = str(project.Name)
+            project_path = str(project.DirectoryName)
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaActiveProject", method="DirectoryName") from exc
+        try:
+            experiment = app.ActiveExperiment
+        except Exception as exc:
+            raise map_com_error(exc, interface="IXaApplication", method="ActiveExperiment") from exc
+        if experiment is None:
+            experiment_name = None
+        else:
+            try:
+                experiment_name = str(experiment.Name)
+            except Exception as exc:
+                raise map_com_error(exc, interface="IXaActiveExperiment", method="Name") from exc
+        context = [project_path, project_name, experiment_name]
+
+    payload = "\x1f".join("" if value is None else value for value in context)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def com_object_identity(obj: Any) -> str:
+    """Read an optional stable identity from a COM object when it exposes one."""
+    for property_name in ("UniqueName", "Name"):
+        try:
+            value = getattr(obj, property_name)
+        except Exception:  # COM interfaces may not expose every optional identity property.
+            continue
+        if isinstance(value, (str, int)) and str(value).strip():
+            return f"{property_name}={value}"
+    return "identity-unavailable"
+
+
 def require_unchanged(expected_token: str | None, scope: str, items: Iterable[str]) -> None:
     """Raise ``PREVIEW_STALE`` if *expected_token* no longer matches the current *items*."""
     if expected_token is None:
         return
     if preview_token(scope, items) != expected_token:
         raise BridgePreconditionError(
-            f"The preview_token does not match the items currently affected by {scope}: they changed since "
-            "the preview, or the token is from a preview of a different action. Nothing was changed.",
+            f"The preview_token does not match the current action scope or affected items for {scope}; "
+            "the target, options, or items changed since the preview. Nothing was changed.",
             error_code=PREVIEW_STALE,
-            recovery_hint="Run the same action with dry_run=true, review the new list, then pass its preview_token.",
+            recovery_hint=(
+                "Run the action again with the same target and options and dry_run=true, review the new list, "
+                "then pass its preview_token."
+            ),
         )
 
 

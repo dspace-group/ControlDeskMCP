@@ -120,8 +120,8 @@ class ImpactPreviewResult(DryRunPreviewResult):
     """Preview of a high-impact action: the items it would affect, read without changing anything.
 
     The preview is a snapshot, not a lock: pass ``preview_token`` back on
-    execution to make the action fail with ``PREVIEW_STALE`` if the items
-    changed in the meantime.
+    execution to make the action fail with ``PREVIEW_STALE`` if the target,
+    action options, or affected items changed in the meantime.
     """
 
     affected_items: list[str] = Field(description="Names of the items the action would affect.")
@@ -181,8 +181,8 @@ def preview_token_field(*actions: str) -> Any:
         max_length=64,
         description=(
             f"Optional for {_actions_phrase(actions)} with confirm=true: the preview_token from a dry_run "
-            "preview of the same action. If the affected items have changed since that preview, the action "
-            "fails with PREVIEW_STALE and changes nothing."
+            "preview of the same target and options. If the target, action options, or affected items have "
+            "changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
         ),
     )
 

@@ -15,7 +15,13 @@ from typing import Any
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.error_handling.preconditions import missing_bus_system_error
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
-from controldesk_mcp.com_bridge.preview import collection_names, preview_token, require_unchanged
+from controldesk_mcp.com_bridge.preview import (
+    active_project_identity,
+    collection_names,
+    com_object_identity,
+    preview_token,
+    require_unchanged,
+)
 from controldesk_mcp.utils.logger import get_logger
 
 _log = get_logger(__name__)
@@ -504,10 +510,13 @@ def remove_replay(
 # ── Tool 8: clear_all_replays ───────────────────────────────────────────────────
 
 
-def _replay_scope(system_index: int, bus_type: str, bus_platform_index: int, physical_bus_access_index: int) -> str:
+def _replay_scope(
+    app: Any, pba: Any, system_index: int, bus_type: str, bus_platform_index: int, physical_bus_access_index: int
+) -> str:
     return (
         f"bus replay clear_all on system {system_index} {bus_type} "
-        f"(platform {bus_platform_index}, access {physical_bus_access_index})"
+        f"(platform {bus_platform_index}, access {physical_bus_access_index}, "
+        f"project_context {active_project_identity(app)}, access_identity {com_object_identity(pba)})"
     )
 
 
@@ -520,7 +529,7 @@ def preview_clear_all_replays(
 ) -> dict[str, Any]:
     """Read-only: list the replays clear_all would remove."""
     pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
-    scope = _replay_scope(system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    scope = _replay_scope(app, pba, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     names = collection_names(pba.Replays, interface="IBnReplays")
     return {"scope": scope, "items": names, "preview_token": preview_token(scope, names)}
 
@@ -540,7 +549,7 @@ def clear_all_replays(
     """
     pba = _get_physical_bus_access(app, system_index, bus_type, bus_platform_index, physical_bus_access_index)
     if expected_token is not None:
-        scope = _replay_scope(system_index, bus_type, bus_platform_index, physical_bus_access_index)
+        scope = _replay_scope(app, pba, system_index, bus_type, bus_platform_index, physical_bus_access_index)
         require_unchanged(expected_token, scope, collection_names(pba.Replays, interface="IBnReplays"))
     try:
         replays = pba.Replays
