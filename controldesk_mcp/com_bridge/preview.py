@@ -57,7 +57,7 @@ def active_project_identity(app: Any) -> str:
 
 
 def com_object_identity(obj: Any) -> str:
-    """Read an optional stable identity from a COM object when it exposes one."""
+    """Read a stable identity from a COM object or refuse unsafe target binding."""
     for property_name in ("UniqueName", "Name"):
         try:
             value = getattr(obj, property_name)
@@ -65,7 +65,14 @@ def com_object_identity(obj: Any) -> str:
             continue
         if isinstance(value, (str, int)) and str(value).strip():
             return f"{property_name}={value}"
-    return "identity-unavailable"
+    raise BridgePreconditionError(
+        "Cannot create or verify a bus preview_token because the resolved physical bus access "
+        "does not expose a stable identity.",
+        recovery_hint=(
+            "Use a ControlDesk bus access that exposes UniqueName or Name to use preview_token. "
+            "Otherwise, verify the target independently before confirming the action."
+        ),
+    )
 
 
 def require_unchanged(expected_token: str | None, scope: str, items: Iterable[str]) -> None:

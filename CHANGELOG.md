@@ -16,7 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `confirm=true` makes the call fail with `PREVIEW_STALE` (not retryable,
   nothing changed) if the target or items changed since the preview. The token is
   optional; calls without it behave as before. `dry_run` or `preview_token`
-  on any other action is rejected with `INVALID_ARGUMENT`.
+  on any other action is rejected with `INVALID_ARGUMENT`. A preview requires
+  the resolved physical bus access to expose `UniqueName` or `Name`; otherwise
+  it returns `BRIDGE_PRECONDITION` without issuing a token.
 - `clear_registered` and `refresh_interface_connections` in
   `controldesk_platform_hardware_manage` accept `dry_run=true`: it lists the
   registered platforms that would be deleted and returns a `preview_token`

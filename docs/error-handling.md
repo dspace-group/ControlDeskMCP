@@ -156,6 +156,7 @@ snapshots, not locks, and coverage is not yet complete.
 | Calibration not started | `BRIDGE_CALIBRATION_NOT_STARTED` |
 | 32-bit Python process | `BRIDGE_WRONG_BITNESS` |
 | Attach-only request for a different version than the connected one | `APP_ATTACH_ONLY_VERSION_CONFLICT` |
+| A bus `clear_all` preview cannot bind to the resolved physical access because it exposes neither `UniqueName` nor `Name` | `BRIDGE_PRECONDITION` |
 | Target, options or affected items for a bus `clear_all` or hardware `clear_registered` / `refresh_interface_connections` differ from the `dry_run` preview whose `preview_token` was passed | `PREVIEW_STALE` |
 
 Codes ending in `_STATE_UNKNOWN` mean a required state could not be read, so

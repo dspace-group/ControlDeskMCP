@@ -2219,6 +2219,27 @@ async def test_bus_preview_token_rejects_same_names_on_different_target(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("tool", "attribute", "_name_field"), _BUS_CLEAR_TOOLS)
+async def test_bus_preview_requires_stable_access_identity(mode, tool, attribute, _name_field, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    collection = _patch_bus_collection(monkeypatch, attribute, ["A", "B"])
+    del collection.preview_target.Name
+    base = {"action": "clear_all", "system_index": 0, "bus_type": "CAN", "dry_run": True}
+
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": base})
+
+    assert response.is_error is True
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "BRIDGE_PRECONDITION"
+    assert "does not expose a stable identity" in payload["message"]
+    collection.Clear.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 @pytest.mark.parametrize(("tool", "attribute", "name_field"), _BUS_CLEAR_TOOLS)
 @pytest.mark.parametrize("preview_args", [{"dry_run": True}, {"preview_token": "0123456789abcdef"}])
 async def test_bus_preview_args_on_other_actions_change_nothing(
