@@ -512,6 +512,7 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
         assert payload["com_method"] == "GetActiveObject"
         assert payload["retryable"] is False
         assert "No instance was launched" in payload["recovery_hint"]
+        assert "attach_only=False" in payload["recovery_hint"]
 
 
 def _fake_win32com(running: dict[str, object]) -> tuple[ModuleType, ModuleType, MagicMock, MagicMock]:
@@ -661,7 +662,7 @@ async def test_attach_only_without_version_attaches_to_running_instance(mode: st
     ("arguments", "running", "expected_hint"),
     [
         ({"controldesk_version": "2026-A"}, [_PROG_IDS[0]], "controldesk_version='2026-B'"),
-        ({}, [], "Start ControlDesk"),
+        ({}, [], "controldesk_app_start_or_attach with attach_only=False"),
     ],
 )
 async def test_attach_only_failure_names_running_versions(

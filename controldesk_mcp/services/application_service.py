@@ -174,7 +174,11 @@ def _no_running_instance_error(requested: str, running: list[str]) -> BridgeConn
         )
     else:
         message = "No running ControlDesk instance was found among the registered versions."
-        hint = "Start ControlDesk, then retry with attach_only=True. No instance was launched."
+        hint = (
+            "ControlDesk is not running. To launch it, ask the user, then call controldesk_app_start_or_attach "
+            "with attach_only=False; or start ControlDesk manually and retry with attach_only=True. "
+            "No instance was launched."
+        )
     error = BridgeConnectionError(
         message, error_code="COM_ACTIVE_OBJECT_UNAVAILABLE", retryable=False, recovery_hint=hint
     )

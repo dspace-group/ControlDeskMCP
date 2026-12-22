@@ -302,8 +302,9 @@ class ComConnection:
                             error_code="COM_ACTIVE_OBJECT_UNAVAILABLE",
                             retryable=False,
                             recovery_hint=(
-                                "Ensure the requested ControlDesk version is running and registered, "
-                                "then retry with attach_only=True. No instance was launched."
+                                "The requested ControlDesk version is not running. To launch it, ask the user, "
+                                "then call controldesk_app_start_or_attach with attach_only=False; or start it "
+                                "manually and retry with attach_only=True. No instance was launched."
                             ),
                             hresult=hresult,
                         )
