@@ -78,7 +78,7 @@ async def test_error_code_catalogue_resource_is_discoverable(mode):
 
     catalogue = json.loads(content.text)
     assert uri in resources
-    assert catalogue["count"] == 169
+    assert catalogue["count"] == 170
     assert catalogue["codes"]["COM_TIMEOUT"]["retryable"] is False
     assert "COM_TIMEOUT" in catalogue["groups"]["connection"]
 
@@ -110,7 +110,7 @@ async def test_tool_error_codes_are_discoverable_from_the_description(mode):
     sources = [entry["source"] for entry in start]
     assert sources.index("connection") > max(i for i, source in enumerate(sources) if source == "action")
     by_code = {entry["code"]: entry for entry in start}
-    assert len(by_code) == len(start) == 32
+    assert len(by_code) == len(start) == 33
     assert by_code["RECORDER_START_REFUSED"] == {
         "code": "RECORDER_START_REFUSED",
         "source": "action",

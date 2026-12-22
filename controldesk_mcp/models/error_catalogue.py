@@ -184,7 +184,7 @@ _CATEGORY_CODES: Final[dict[ErrorCategory, frozenset[str]]] = {
         """.split()
     ),
     "VERSION_MISMATCH": frozenset({"COM_VERSION_MISMATCH"}),
-    "TIMEOUT": frozenset({"COM_TIMEOUT"}),
+    "TIMEOUT": frozenset({"COM_BUSY", "COM_TIMEOUT"}),
     "INPUT_VALIDATION": frozenset(
         """
         BRIDGE_BAD_INPUT
@@ -210,7 +210,7 @@ _CATEGORY_CODES: Final[dict[ErrorCategory, frozenset[str]]] = {
     "UNKNOWN": frozenset({"BRIDGE_ERROR", "BRIDGE_NOT_INSTALLED", "BRIDGE_UNKNOWN", "ECU_DIAG_SETUP_RESULT_MISSING"}),
 }
 
-_RETRYABLE_CODES: Final[frozenset[str]] = frozenset({"BRIDGE_OUT_OF_MEMORY", "COM_SERVER_FAULT"})
+_RETRYABLE_CODES: Final[frozenset[str]] = frozenset({"BRIDGE_OUT_OF_MEMORY", "COM_BUSY", "COM_SERVER_FAULT"})
 
 _ACRONYMS: Final[frozenset[str]] = frozenset({"APP", "COM", "DIAG", "ECU", "MCP", "ODX", "UI"})
 _SUMMARY_OVERRIDES: Final[dict[str, str]] = {
@@ -220,6 +220,7 @@ _SUMMARY_OVERRIDES: Final[dict[str, str]] = {
     "BRIDGE_NO_EXPERIMENT": "No experiment is currently open.",
     "BRIDGE_NO_PROJECT": "No project is currently open.",
     "BRIDGE_UNKNOWN": "The bridge could not determine the cause of the failure.",
+    "COM_BUSY": "The call did not start because an earlier ControlDesk call is still running; nothing was executed.",
     "EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED": ("ControlDesk cannot create a new experiment without activating it."),
     "PREVIEW_STALE": ("The preview token no longer matches the current target, options or items; nothing was changed."),
     "TOOL_OUTCOME_UNKNOWN": (
@@ -251,6 +252,7 @@ ERROR_CODE_GROUPS: Final[dict[str, tuple[str, ...]]] = {
     "tool_access": ("TOOLSET_DISABLED",),
     "connection": (
         "COM_ACTIVE_OBJECT_UNAVAILABLE",
+        "COM_BUSY",
         "COM_DISCONNECTED",
         "COM_FIXED_TARGET_MISMATCH",
         "COM_FIXED_TARGET_UNAVAILABLE",
