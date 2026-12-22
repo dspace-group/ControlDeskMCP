@@ -88,7 +88,7 @@ class TestStartOrAttach:
         with (
             _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
-            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=False) as installed,
             patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
             patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
@@ -96,6 +96,7 @@ class TestStartOrAttach:
             mock_cfg.return_value.controldesk_version = "2026-A"
             result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
 
+        installed.assert_not_called()
         connect.assert_awaited_once_with("2026-B", attach_only=False)
         assert result["status"] == "ok"
         assert result["action"] == "attached"
