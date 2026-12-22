@@ -10,7 +10,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, preview_dry_run_field, preview_token_field
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -294,6 +294,7 @@ class BusLoggerClearAllInput(ToolInput):
         description=("Must be True to proceed; safety guard against accidental invocation (e.g. True)."),
         examples=[True, False],
     )
+    preview_token: Optional[str] = None
 
 
 class BusLoggerSetActivatedInput(ToolInput):
@@ -660,6 +661,8 @@ class BusLoggerAdminManageInput(ToolInput):
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )
+    dry_run: bool = preview_dry_run_field("clear_all")
+    preview_token: Optional[str] = preview_token_field("clear_all")
 
 
 class BusFilterManageAction(str, Enum):

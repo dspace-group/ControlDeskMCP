@@ -12,7 +12,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import DictModelMixin, ToolInput, preview_dry_run_field, preview_token_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -271,6 +271,7 @@ class BusMonitorClearAllInput(ToolInput):
         description=("Must be true to proceed. Acts as a safety guard against accidental invocation."),
         examples=[True, False],
     )
+    preview_token: Optional[str] = None
 
 
 class BusMonitorSaveDataInput(ToolInput):
@@ -491,6 +492,8 @@ class BusMonitorManageInput(ToolInput):
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )
+    dry_run: bool = preview_dry_run_field("clear_all")
+    preview_token: Optional[str] = preview_token_field("clear_all")
     new_name: Optional[str] = Field(
         default=None,
         description="Required for action='rename'. New unique name for the monitor.",

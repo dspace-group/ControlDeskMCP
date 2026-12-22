@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `clear_all` in `controldesk_bus_logger_admin_manage`,
+  `controldesk_bus_monitor_manage` and `controldesk_bus_replay_admin_manage`
+  accepts `dry_run=true`: it lists the items that would be removed and returns
+  a `preview_token`, without changing anything. Passing that token with
+  `confirm=true` makes the call fail with `PREVIEW_STALE` (not retryable,
+  nothing changed) if the items changed since the preview. The token is
+  optional; calls without it behave as before. `dry_run` or `preview_token`
+  on any other action is rejected with `INVALID_ARGUMENT`.
+
 ## [1.0.0] - 2026-12-10
 
 ### Upgrade notes

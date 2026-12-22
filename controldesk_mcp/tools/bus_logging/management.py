@@ -22,7 +22,7 @@ All orchestration is delegated to controldesk_mcp.services.bus_logging_service.
 
 from __future__ import annotations
 
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, ImpactPreviewResult
 from controldesk_mcp.models.bus_logging import (
     BusFilterConfigureInput,
     BusFilterConfigureResult,
@@ -66,7 +66,7 @@ from controldesk_mcp.models.bus_logging import (
     BusLoggerStopInput,
     BusLoggerStopResult,
 )
-from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.errors import ErrorEnvelope, preview_args_rejected
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.server.server import MCPToolCategory
@@ -247,8 +247,9 @@ async def bus_logger_query(
         "Removes, renames or changes the activation of bus loggers. To start or stop one, use "
         "controldesk_bus_logger_manage. Actions: 'remove' (requires logger_name; stop it first to keep "
         "its data); 'clear_all' — remove every logger on a physical bus access (requires confirm=true; "
-        "destructive); 'set_activated' — set or clear the Activated flag (requires logger_name, "
-        "activated); 'rename' (requires logger_name, new_name)."
+        "destructive; dry_run=true lists the loggers and returns a preview_token instead); "
+        "'set_activated' — set or clear the Activated flag (requires logger_name, activated); 'rename' "
+        "(requires logger_name, new_name)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.BUS_LOGGING, ToolGroup.LOGGER_MANAGEMENT),
@@ -259,10 +260,13 @@ async def bus_logger_admin_manage(
     BusLoggerRemoveResult
     | BusLoggerClearAllResult
     | BusLoggerClearAllAborted
+    | ImpactPreviewResult
     | BusLoggerSetActivatedResult
     | BusLoggerRenameResult
     | ErrorEnvelope
 ):
+    if params.action != BusLoggerAdminManageAction.clear_all and (params.dry_run or params.preview_token is not None):
+        return preview_args_rejected(params.action.value, "clear_all")
     if params.action == BusLoggerAdminManageAction.remove:
         if params.logger_name is None:
             return ErrorEnvelope(
@@ -279,15 +283,17 @@ async def bus_logger_admin_manage(
             )
         )
     if params.action == BusLoggerAdminManageAction.clear_all:
-        return await bus_logging_service.clear_all_loggers(
-            BusLoggerClearAllInput(
-                system_index=params.system_index,
-                bus_type=params.bus_type,
-                bus_platform_index=params.bus_platform_index,
-                physical_bus_access_index=params.physical_bus_access_index,
-                confirm=params.confirm,
-            )
+        clear_input = BusLoggerClearAllInput(
+            system_index=params.system_index,
+            bus_type=params.bus_type,
+            bus_platform_index=params.bus_platform_index,
+            physical_bus_access_index=params.physical_bus_access_index,
+            confirm=params.confirm,
+            preview_token=params.preview_token,
         )
+        if params.dry_run:
+            return await bus_logging_service.preview_clear_all_loggers(clear_input)
+        return await bus_logging_service.clear_all_loggers(clear_input)
     if params.action == BusLoggerAdminManageAction.set_activated:
         if params.logger_name is None:
             return ErrorEnvelope(

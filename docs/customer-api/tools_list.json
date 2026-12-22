@@ -1492,7 +1492,7 @@
     },
     {
       "name": "controldesk_bus_logger_admin_manage",
-      "description": "Removes, renames or changes the activation of bus loggers. To start or stop one, use controldesk_bus_logger_manage. Actions: 'remove' (requires logger_name; stop it first to keep its data); 'clear_all' — remove every logger on a physical bus access (requires confirm=true; destructive); 'set_activated' — set or clear the Activated flag (requires logger_name, activated); 'rename' (requires logger_name, new_name).",
+      "description": "Removes, renames or changes the activation of bus loggers. To start or stop one, use controldesk_bus_logger_manage. Actions: 'remove' (requires logger_name; stop it first to keep its data); 'clear_all' — remove every logger on a physical bus access (requires confirm=true; destructive; dry_run=true lists the loggers and returns a preview_token instead); 'set_activated' — set or clear the Activated flag (requires logger_name, activated); 'rename' (requires logger_name, new_name).",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -1607,6 +1607,29 @@
                   false
                 ],
                 "type": "boolean"
+              },
+              "dry_run": {
+                "default": false,
+                "description": "For action='clear_all' only. When true, returns the items the action would affect and a preview_token, and changes nothing. confirm is not needed for the preview.",
+                "examples": [
+                  true,
+                  false
+                ],
+                "type": "boolean"
+              },
+              "preview_token": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               }
             },
             "required": [
@@ -1754,6 +1777,63 @@
               "timestamp_utc"
             ],
             "type": "object"
+          },
+          "ImpactPreviewResult": {
+            "additionalProperties": true,
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "properties": {
+              "dry_run": {
+                "default": true,
+                "type": "boolean"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "would_execute": {
+                "type": "boolean"
+              },
+              "current_state": {
+                "additionalProperties": true,
+                "default": {},
+                "type": "object"
+              },
+              "message": {
+                "type": "string"
+              },
+              "affected_items": {
+                "description": "Names of the items the action would affect.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "affected_count": {
+                "description": "Number of affected items.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preview_token": {
+                "description": "Fingerprint of the affected items; pass it back with confirm=true to execute exactly this set.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "action",
+              "target",
+              "would_execute",
+              "message",
+              "affected_items",
+              "affected_count",
+              "preview_token"
+            ],
+            "type": "object"
           }
         },
         "properties": {
@@ -1767,6 +1847,9 @@
               },
               {
                 "$ref": "#/$defs/BusLoggerClearAllAborted"
+              },
+              {
+                "$ref": "#/$defs/ImpactPreviewResult"
               },
               {
                 "$ref": "#/$defs/BusLoggerSetActivatedResult"
@@ -3232,7 +3315,7 @@
     },
     {
       "name": "controldesk_bus_monitor_manage",
-      "description": "Starts, stops, removes or renames bus monitors. Actions: 'start' (requires monitor_name); 'stop' — frames stay in the buffer (requires monitor_name); 'remove' (requires monitor_name; stop it first); 'clear_all' — remove every monitor and its buffered data (requires confirm=true; destructive); 'rename' (requires monitor_name, new_name). Not idempotent: do not start a running monitor; check controldesk_bus_monitor_query with action='get_state' before retrying.",
+      "description": "Starts, stops, removes or renames bus monitors. Actions: 'start' (requires monitor_name); 'stop' — frames stay in the buffer (requires monitor_name); 'remove' (requires monitor_name; stop it first); 'clear_all' — remove every monitor and its buffered data (requires confirm=true; destructive; dry_run=true lists the monitors and returns a preview_token instead); 'rename' (requires monitor_name, new_name). Not idempotent: do not start a running monitor; check controldesk_bus_monitor_query with action='get_state' before retrying.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -3316,6 +3399,29 @@
                   false
                 ],
                 "type": "boolean"
+              },
+              "dry_run": {
+                "default": false,
+                "description": "For action='clear_all' only. When true, returns the items the action would affect and a preview_token, and changes nothing. confirm is not needed for the preview.",
+                "examples": [
+                  true,
+                  false
+                ],
+                "type": "boolean"
+              },
+              "preview_token": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               },
               "new_name": {
                 "anyOf": [
@@ -3504,6 +3610,63 @@
               "timestamp_utc"
             ],
             "type": "object"
+          },
+          "ImpactPreviewResult": {
+            "additionalProperties": true,
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "properties": {
+              "dry_run": {
+                "default": true,
+                "type": "boolean"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "would_execute": {
+                "type": "boolean"
+              },
+              "current_state": {
+                "additionalProperties": true,
+                "default": {},
+                "type": "object"
+              },
+              "message": {
+                "type": "string"
+              },
+              "affected_items": {
+                "description": "Names of the items the action would affect.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "affected_count": {
+                "description": "Number of affected items.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preview_token": {
+                "description": "Fingerprint of the affected items; pass it back with confirm=true to execute exactly this set.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "action",
+              "target",
+              "would_execute",
+              "message",
+              "affected_items",
+              "affected_count",
+              "preview_token"
+            ],
+            "type": "object"
           }
         },
         "properties": {
@@ -3523,6 +3686,9 @@
               },
               {
                 "$ref": "#/$defs/BusMonitorClearAllAborted"
+              },
+              {
+                "$ref": "#/$defs/ImpactPreviewResult"
               },
               {
                 "$ref": "#/$defs/BusMonitorRenameResult"
@@ -3932,7 +4098,7 @@
     },
     {
       "name": "controldesk_bus_replay_admin_manage",
-      "description": "Removes, renames or changes the activation of bus replays. To start or stop one, use controldesk_bus_replay_manage. Actions: 'remove' (requires replay_name; stop it first); 'clear_all' — remove every replay on a physical bus access (requires confirm=true; destructive); 'set_activated' — set or clear the Activated flag (requires replay_name, activated); 'rename' (requires replay_name, new_name).",
+      "description": "Removes, renames or changes the activation of bus replays. To start or stop one, use controldesk_bus_replay_manage. Actions: 'remove' (requires replay_name; stop it first); 'clear_all' — remove every replay on a physical bus access (requires confirm=true; destructive; dry_run=true lists the replays and returns a preview_token instead); 'set_activated' — set or clear the Activated flag (requires replay_name, activated); 'rename' (requires replay_name, new_name).",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -4016,6 +4182,29 @@
                   false
                 ],
                 "type": "boolean"
+              },
+              "dry_run": {
+                "default": false,
+                "description": "For action='clear_all' only. When true, returns the items the action would affect and a preview_token, and changes nothing. confirm is not needed for the preview.",
+                "examples": [
+                  true,
+                  false
+                ],
+                "type": "boolean"
+              },
+              "preview_token": {
+                "anyOf": [
+                  {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Optional for action='clear_all' with confirm=true: the preview_token from a dry_run preview. If the affected items have changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
               },
               "activated": {
                 "anyOf": [
@@ -4186,6 +4375,63 @@
               "timestamp_utc"
             ],
             "type": "object"
+          },
+          "ImpactPreviewResult": {
+            "additionalProperties": true,
+            "description": "Preview of a high-impact action: the items it would affect, read without changing anything.\n\nThe preview is a snapshot, not a lock: pass ``preview_token`` back on\nexecution to make the action fail with ``PREVIEW_STALE`` if the items\nchanged in the meantime.",
+            "properties": {
+              "dry_run": {
+                "default": true,
+                "type": "boolean"
+              },
+              "tool": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "would_execute": {
+                "type": "boolean"
+              },
+              "current_state": {
+                "additionalProperties": true,
+                "default": {},
+                "type": "object"
+              },
+              "message": {
+                "type": "string"
+              },
+              "affected_items": {
+                "description": "Names of the items the action would affect.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "affected_count": {
+                "description": "Number of affected items.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "preview_token": {
+                "description": "Fingerprint of the affected items; pass it back with confirm=true to execute exactly this set.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "action",
+              "target",
+              "would_execute",
+              "message",
+              "affected_items",
+              "affected_count",
+              "preview_token"
+            ],
+            "type": "object"
           }
         },
         "properties": {
@@ -4199,6 +4445,9 @@
               },
               {
                 "$ref": "#/$defs/BusReplayClearAllAborted"
+              },
+              {
+                "$ref": "#/$defs/ImpactPreviewResult"
               },
               {
                 "$ref": "#/$defs/BusReplaySetActivatedResult"

@@ -17,6 +17,7 @@ from typing import Any
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.error_handling.preconditions import missing_bus_system_error
 from controldesk_mcp.com_bridge.errors import BridgeError, BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.preview import collection_names, preview_token, require_unchanged
 
 # Bus-type → COM property name on the bus platform object.
 _BUS_TYPE_PROPERTY: dict[str, str] = {
@@ -431,15 +432,40 @@ def remove_monitor(
 # ── clear_all_monitors ────────────────────────────────────────────────────────
 
 
-def clear_all_monitors(
+def _monitor_scope(system_index: int, bus_type: str, bus_platform_index: int, physical_bus_access_index: int) -> str:
+    return (
+        f"bus monitor clear_all on system {system_index} {bus_type} "
+        f"(platform {bus_platform_index}, access {physical_bus_access_index})"
+    )
+
+
+def preview_clear_all_monitors(
     app: Any,
     system_index: int,
     bus_type: str,
     bus_platform_index: int = 0,
     physical_bus_access_index: int = 0,
 ) -> dict[str, Any]:
+    """Read-only: list the monitors clear_all would remove."""
+    monitors = _get_monitors(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
+    scope = _monitor_scope(system_index, bus_type, bus_platform_index, physical_bus_access_index)
+    names = collection_names(monitors, interface="IBnMonitors")
+    return {"scope": scope, "items": names, "preview_token": preview_token(scope, names)}
+
+
+def clear_all_monitors(
+    app: Any,
+    system_index: int,
+    bus_type: str,
+    bus_platform_index: int = 0,
+    physical_bus_access_index: int = 0,
+    expected_token: str | None = None,
+) -> dict[str, Any]:
     """Remove all monitors from a physical bus access."""
     monitors = _get_monitors(app, system_index, bus_platform_index, bus_type, physical_bus_access_index)
+    if expected_token is not None:
+        scope = _monitor_scope(system_index, bus_type, bus_platform_index, physical_bus_access_index)
+        require_unchanged(expected_token, scope, collection_names(monitors, interface="IBnMonitors"))
     try:
         count = int(monitors.Count)
         monitors.Clear()

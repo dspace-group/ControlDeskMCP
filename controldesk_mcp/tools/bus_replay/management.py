@@ -17,7 +17,7 @@ All orchestration is delegated to controldesk_mcp.services.bus_replay_service.
 
 from __future__ import annotations
 
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, ImpactPreviewResult
 from controldesk_mcp.models.bus_replay import (
     BusReplayAdminManageAction,
     BusReplayAdminManageInput,
@@ -47,7 +47,7 @@ from controldesk_mcp.models.bus_replay import (
     BusReplayStopInput,
     BusReplayStopResult,
 )
-from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.errors import ErrorEnvelope, preview_args_rejected
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.server.server import MCPToolCategory
@@ -223,8 +223,9 @@ async def bus_replay_query(
     description=(
         "Removes, renames or changes the activation of bus replays. To start or stop one, use "
         "controldesk_bus_replay_manage. Actions: 'remove' (requires replay_name; stop it first); "
-        "'clear_all' — remove every replay on a physical bus access (requires confirm=true; destructive);"
-        " 'set_activated' — set or clear the Activated flag (requires replay_name, activated); 'rename' "
+        "'clear_all' — remove every replay on a physical bus access (requires confirm=true; destructive;"
+        " dry_run=true lists the replays and returns a preview_token instead); 'set_activated' — set or "
+        "clear the Activated flag (requires replay_name, activated); 'rename' "
         "(requires replay_name, new_name)."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -236,10 +237,13 @@ async def bus_replay_admin_manage(
     BusReplayRemoveResult
     | BusReplayClearAllResult
     | BusReplayClearAllAborted
+    | ImpactPreviewResult
     | BusReplaySetActivatedResult
     | BusReplayRenameResult
     | ErrorEnvelope
 ):
+    if params.action != BusReplayAdminManageAction.clear_all and (params.dry_run or params.preview_token is not None):
+        return preview_args_rejected(params.action.value, "clear_all")
     if params.action == BusReplayAdminManageAction.remove:
         if params.replay_name is None:
             return ErrorEnvelope(
@@ -258,15 +262,17 @@ async def bus_replay_admin_manage(
             )
         )
     if params.action == BusReplayAdminManageAction.clear_all:
-        return await bus_replay_service.clear_all_replays(
-            BusReplayClearAllInput(
-                system_index=params.system_index,
-                bus_type=params.bus_type,
-                bus_platform_index=params.bus_platform_index,
-                physical_bus_access_index=params.physical_bus_access_index,
-                confirm=params.confirm,
-            )
+        clear_input = BusReplayClearAllInput(
+            system_index=params.system_index,
+            bus_type=params.bus_type,
+            bus_platform_index=params.bus_platform_index,
+            physical_bus_access_index=params.physical_bus_access_index,
+            confirm=params.confirm,
+            preview_token=params.preview_token,
         )
+        if params.dry_run:
+            return await bus_replay_service.preview_clear_all_replays(clear_input)
+        return await bus_replay_service.clear_all_replays(clear_input)
     if params.action == BusReplayAdminManageAction.set_activated:
         if params.replay_name is None:
             return ErrorEnvelope(

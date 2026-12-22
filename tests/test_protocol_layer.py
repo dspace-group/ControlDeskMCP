@@ -2093,6 +2093,108 @@ async def test_measurement_dry_run_previews_without_changing_state(mode, tool, m
     assert "dry_run" in params_schema["properties"]
 
 
+_BUS_CLEAR_TOOLS = [
+    ("controldesk_bus_logger_admin_manage", "Loggers", "logger_name"),
+    ("controldesk_bus_monitor_manage", "Monitors", "monitor_name"),
+    ("controldesk_bus_replay_admin_manage", "Replays", "replay_name"),
+]
+
+
+class _BusCollection:
+    def __init__(self, names):
+        from unittest.mock import Mock
+
+        self.names = list(names)
+        self.Clear = Mock()
+        self.Remove = Mock()
+
+    @property
+    def Count(self):  # noqa: N802 - COM member name
+        return len(self.names)
+
+    def Item(self, index):  # noqa: N802 - COM member name
+        from types import SimpleNamespace
+
+        return SimpleNamespace(Name=self.names[index])
+
+
+def _patch_bus_collection(monkeypatch, attribute, names):
+    from types import SimpleNamespace
+
+    from controldesk_mcp import com_bridge
+
+    collection = _BusCollection(names)
+    pba = SimpleNamespace(**{attribute: collection})
+    platform = SimpleNamespace(CANBusSystem=SimpleNamespace(PhysicalBusAccesses=SimpleNamespace(Item=lambda _i: pba)))
+    system = SimpleNamespace(BusPlatforms=SimpleNamespace(Item=lambda _i: platform))
+    app = SimpleNamespace(BusNavigator=SimpleNamespace(Systems=SimpleNamespace(Item=lambda _i: system)))
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    return collection
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("tool", "attribute", "_name_field"), _BUS_CLEAR_TOOLS)
+async def test_bus_clear_all_preview_token_guards_execution(mode, tool, attribute, _name_field, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    collection = _patch_bus_collection(monkeypatch, attribute, ["A", "B"])
+    base = {"action": "clear_all", "system_index": 0, "bus_type": "CAN"}
+
+    async with Client(mcp, mode=mode) as client:
+        preview = await client.call_tool(tool, {"params": {**base, "dry_run": True}})
+        token = json.loads(preview.content[0].text)["preview_token"]
+        collection.names.append("C")
+        stale = await client.call_tool(tool, {"params": {**base, "confirm": True, "preview_token": token}})
+        collection.Clear.assert_not_called()
+        fresh = json.loads((await client.call_tool(tool, {"params": {**base, "dry_run": True}})).content[0].text)[
+            "preview_token"
+        ]
+        executed = await client.call_tool(tool, {"params": {**base, "confirm": True, "preview_token": fresh}})
+
+    assert preview.is_error is False
+    payload = json.loads(preview.content[0].text)
+    assert payload["affected_items"] == ["A", "B"]
+    assert payload["affected_count"] == 2
+    assert payload["dry_run"] is True
+    assert stale.is_error is True
+    stale_payload = json.loads(stale.content[0].text)
+    assert stale_payload["error_code"] == "PREVIEW_STALE"
+    assert stale_payload["retryable"] is False
+    assert executed.is_error is False
+    collection.Clear.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(("tool", "attribute", "name_field"), _BUS_CLEAR_TOOLS)
+@pytest.mark.parametrize("preview_args", [{"dry_run": True}, {"preview_token": "0123456789abcdef"}])
+async def test_bus_preview_args_on_other_actions_change_nothing(
+    mode, tool, attribute, name_field, preview_args, monkeypatch
+):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    collection = _patch_bus_collection(monkeypatch, attribute, ["A"])
+    params = {"action": "remove", "system_index": 0, "bus_type": "CAN", name_field: "A", **preview_args}
+
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool(tool, {"params": params})
+
+    assert response.is_error is True
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "Nothing was changed" in payload["message"]
+    collection.Remove.assert_not_called()
+    collection.Clear.assert_not_called()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_misspelled_dry_run_cannot_execute_destructive_tool(mode, monkeypatch):
