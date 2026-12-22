@@ -78,7 +78,7 @@ async def test_error_code_catalogue_resource_is_discoverable(mode):
 
     catalogue = json.loads(content.text)
     assert uri in resources
-    assert catalogue["count"] == 168
+    assert catalogue["count"] == 169
     assert catalogue["codes"]["COM_TIMEOUT"]["retryable"] is False
     assert "COM_TIMEOUT" in catalogue["groups"]["connection"]
 

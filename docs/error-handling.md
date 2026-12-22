@@ -536,6 +536,7 @@ Run `python scripts/generate_error_code_docs.py` to update it;
 | `PLATFORM_MEASUREMENT_ACTIVE` | PRECONDITION | No | Platform measurement active. |
 | `PLATFORM_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Platform operation outcome unknown. |
 | `PLATFORM_STATE_UNKNOWN` | PRECONDITION | No | Platform state unknown. |
+| `PREVIEW_STALE` | PRECONDITION | No | The preview token no longer matches the current target, options or items; nothing was changed. |
 | `PROJECT_OVERWRITE_UNSUPPORTED` | PRECONDITION | No | Project overwrite unsupported. |
 | `PROJECT_SETTINGS_UNSUPPORTED` | PRECONDITION | No | Project settings unsupported. |
 | `PROPOSED_CALIBRATION_NOT_ACTIVE` | PRECONDITION | No | Proposed calibration not active. |

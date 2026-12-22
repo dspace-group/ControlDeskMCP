@@ -109,6 +109,7 @@ _CATEGORY_CODES: Final[dict[ErrorCategory, frozenset[str]]] = {
         PLATFORM_CALIBRATION_ACTIVE
         PLATFORM_MEASUREMENT_ACTIVE
         PLATFORM_STATE_UNKNOWN
+        PREVIEW_STALE
         PROJECT_OVERWRITE_UNSUPPORTED
         PROJECT_SETTINGS_UNSUPPORTED
         PROPOSED_CALIBRATION_NOT_ACTIVE
@@ -220,6 +221,9 @@ _SUMMARY_OVERRIDES: Final[dict[str, str]] = {
     "BRIDGE_NO_PROJECT": "No project is currently open.",
     "BRIDGE_UNKNOWN": "The bridge could not determine the cause of the failure.",
     "EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED": ("ControlDesk cannot create a new experiment without activating it."),
+    "PREVIEW_STALE": (
+        "The preview token no longer matches the current target, options or items; nothing was changed."
+    ),
     "TOOL_OUTCOME_UNKNOWN": (
         "The tool may have changed ControlDesk state, but its final outcome could not be confirmed."
     ),

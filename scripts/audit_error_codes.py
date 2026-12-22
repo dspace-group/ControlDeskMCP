@@ -79,6 +79,23 @@ def _literal_codes(node: ast.AST) -> set[str]:
     return set()
 
 
+def _module_code_constants(tree: ast.Module) -> dict[str, str]:
+    """Map module-level names bound once to an error-code literal (``PREVIEW_STALE = "PREVIEW_STALE"``)."""
+    constants: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1:
+            target, value = node.targets[0], node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            target, value = node.target, node.value
+        else:
+            continue
+        if isinstance(target, ast.Name):
+            codes = _literal_codes(value)
+            if len(codes) == 1 and isinstance(value, ast.Constant):
+                constants[target.id] = codes.pop()
+    return constants
+
+
 def _argument_value(call: ast.Call, parameters: list[str], name: str) -> ast.AST | None:
     for keyword in call.keywords:
         if keyword.arg == name:
@@ -260,6 +277,7 @@ def audit_error_codes() -> AuditReport:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         parents = _parent_map(tree)
         helper_categories = _helper_categories(tree)
+        code_constants = _module_code_constants(tree)
 
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):
@@ -279,6 +297,8 @@ def audit_error_codes() -> AuditReport:
                 error_code = next((keyword.value for keyword in node.keywords if keyword.arg == "error_code"), None)
                 if error_code is None:
                     continue
+                if isinstance(error_code, ast.Name) and error_code.id in code_constants:
+                    error_code = ast.Constant(code_constants[error_code.id])
                 scope = _enclosing_function(node, parents)
                 if not isinstance(error_code, ast.Constant):
                     expression = ast.unparse(error_code)
