@@ -255,7 +255,7 @@ succeed. Errors that need something to change first are not retryable: a lost
 connection (call `controldesk_app_start_or_attach`), a modal dialog (a person
 must close it), or invalid input.
 
-**Retryable errors:** `COM_SERVER_FAULT`, `BRIDGE_OUT_OF_MEMORY`.
+**Retryable errors:** `COM_SERVER_FAULT`, `BRIDGE_OUT_OF_MEMORY`, `COM_BUSY`.
 
 **Everything else is non-retryable**, including every `BridgeConnectionError`
 except `COM_SERVER_FAULT`, `BridgeUiBlockedError`, `BridgeTimeoutError`,
@@ -486,6 +486,7 @@ Run `python scripts/generate_error_code_docs.py` to update it;
 | `CALIBRATION_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Calibration operation outcome unknown. |
 | `CALIBRATION_STATE_UNKNOWN` | OPERATION | No | Calibration state unknown. |
 | `COM_ACTIVE_OBJECT_UNAVAILABLE` | CONNECTION | No | COM active object unavailable. |
+| `COM_BUSY` | TIMEOUT | Yes | The call did not start because an earlier ControlDesk call is still running; nothing was executed. |
 | `COM_DISCONNECTED` | CONNECTION | No | COM disconnected. |
 | `COM_DISPATCH_ERROR` | OPERATION | No | COM dispatch error. |
 | `COM_FIXED_TARGET_MISMATCH` | CONNECTION | No | COM fixed target mismatch. |
