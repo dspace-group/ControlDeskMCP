@@ -98,6 +98,7 @@ class TestAppStartOrAttach:
         with (
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
             patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
@@ -107,7 +108,7 @@ class TestAppStartOrAttach:
         ):
             from controldesk_mcp.tools.application.lifecycle import start_controldesk
 
-            result = await start_controldesk(AppStartOrAttachInput())
+            result = await start_controldesk(AppStartOrAttachInput(controldesk_version="2026-B"))
 
         assert result["is_new_instance"] is True
         assert result["launched_at_utc"] is not None
@@ -210,7 +211,7 @@ class TestAppStartOrAttach:
         ):
             from controldesk_mcp.tools.application.lifecycle import start_controldesk
 
-            result = await start_controldesk(AppStartOrAttachInput())
+            result = await start_controldesk(AppStartOrAttachInput(controldesk_version="2026-B"))
 
         assert result["error_code"] == "COM_DISCONNECTED"
         assert result["retryable"] is False
@@ -452,7 +453,10 @@ async def test_attach_window_metadata_failure_survives_mcp_serialization(visibil
         patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
     ):
         async with Client(mcp, mode="legacy") as client:
-            result = await client.call_tool("controldesk_app_start_or_attach", {"params": {"make_visible": False}})
+            result = await client.call_tool(
+                "controldesk_app_start_or_attach",
+                {"params": {"controldesk_version": "2026-B", "make_visible": False}},
+            )
 
     connect.assert_awaited_once()
     assert not result.is_error

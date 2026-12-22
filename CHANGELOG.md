@@ -35,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmation and is not included in this schema requirement.
 - **Recorder error-catalogue pilot (resource-reference selected):** added
   per-action error declarations for the six recorder tools and a read-only
-  resource exposing the 170-code catalogue. The resource-reference approach
+  resource exposing the 171-code catalogue. The resource-reference approach
   was selected after measurement; inline exceeded both existing context budgets.
   Because some hosts, such as native Copilot, hide tool `_meta`, each recorder
   tool description now names its
@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A COM call that never returns, for example behind a ControlDesk dialog, no
   longer keeps the server process from exiting: shutdown waits at most 5 s to
   close the connection, and the COM thread no longer blocks process exit.
+- When no version is explicitly requested, start/attach now prefers an already
+  running ControlDesk instance and launches the configured or auto-detected
+  version only when none is running. HRESULT `0x80080005` now returns
+  `COM_SERVER_EXEC_FAILED` with guidance for startup and Windows-session issues.
 
 ## [1.0.0] - 2026-12-10
 
