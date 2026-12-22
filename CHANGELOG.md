@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   running ControlDesk instance and launches the configured or auto-detected
   version only when none is running. HRESULT `0x80080005` now returns
   `COM_SERVER_EXEC_FAILED` with guidance for startup and Windows-session issues.
+- When `attach_only=true` finds no running ControlDesk, the recovery hint now
+  explains that ControlDesk can be launched with `attach_only=false` after the
+  user approves, instead of only suggesting another attach-only retry.
 
 ## [1.0.0] - 2026-12-10
 
