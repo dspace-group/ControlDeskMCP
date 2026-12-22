@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import Enum
 
 
@@ -87,10 +88,18 @@ class MetaInfo(dict):
     domain: ToolDomain
     group: ToolGroup
 
-    def __init__(self, domain: ToolDomain, group: ToolGroup) -> None:
+    def __init__(
+        self,
+        domain: ToolDomain,
+        group: ToolGroup,
+        *,
+        error_code_declaration: Mapping[str, object] | None = None,
+    ) -> None:
         self.domain = domain
         self.group = group
         super().__init__(domain=domain.value, group=group.value)
+        if error_code_declaration is not None:
+            self["error_code_declaration"] = dict(error_code_declaration)
 
 
 class AnnotationInfo(dict):

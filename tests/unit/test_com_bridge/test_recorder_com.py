@@ -20,6 +20,24 @@ from controldesk_mcp.com_bridge.domains.recorder_com import (
 )
 from controldesk_mcp.com_bridge.errors import BridgeConnectionError, BridgeError
 
+_DECLARATION_TARGETS = {
+    "start": ("controldesk_recorder_main_start", "default"),
+    "stop": ("controldesk_recorder_main_stop", "default"),
+    "trigger": ("controldesk_recorder_main_manage", "invoke_trigger"),
+}
+
+
+def _assert_error_is_declared(tool_name: str, action: str, error_code: str) -> None:
+    from controldesk_mcp.models.error_catalogue import ERROR_CODE_GROUPS
+    from controldesk_mcp.tools.recorder.error_codes import RECORDER_ERROR_DECLARATIONS
+
+    declaration = RECORDER_ERROR_DECLARATIONS[tool_name]
+    action_declaration = declaration.actions[action]
+    declared_codes = set(action_declaration.codes)
+    for group in (*declaration.groups, *action_declaration.groups):
+        declared_codes.update(ERROR_CODE_GROUPS[group])
+    assert error_code in declared_codes, f"{error_code} is not declared for {tool_name} action {action}"
+
 
 def _app_with_signals(signals: list[object]) -> SimpleNamespace:
     collection = SimpleNamespace(Count=len(signals), Item=signals.__getitem__)
@@ -465,6 +483,8 @@ def test_recorder_operation_preserves_current_recorder_lookup_failure(operation:
             stop_recorder(app)
 
     assert caught.value.error_code == "COM_TYPE_LIBRARY_UNAVAILABLE"
+    tool_name, action = _DECLARATION_TARGETS[operation]
+    _assert_error_is_declared(tool_name, action, caught.value.error_code)
     assert caught.value.com_interface == "IXaMeasurementDataManagement"
     assert caught.value.com_method == "MainRecorder"
     previous.Start.assert_not_called()
@@ -496,6 +516,8 @@ def test_recorder_lifecycle_rejects_incompatible_state(operation: str, state: in
         action()
 
     assert caught.value.error_code == error_code
+    tool_name, action_name = _DECLARATION_TARGETS[operation]
+    _assert_error_is_declared(tool_name, action_name, caught.value.error_code)
     assert caught.value.retryable is False
     method.assert_not_called()
 
@@ -517,6 +539,8 @@ def test_recorder_lifecycle_rejects_unknown_state(operation: str, state: object)
         action()
 
     assert caught.value.error_code == "RECORDER_STATE_UNKNOWN"
+    tool_name, action_name = _DECLARATION_TARGETS[operation]
+    _assert_error_is_declared(tool_name, action_name, caught.value.error_code)
     method.assert_not_called()
 
 
@@ -564,6 +588,8 @@ def test_recorder_lifecycle_never_retries_a_failed_mutation(operation: str, stat
         action()
 
     assert caught.value.error_code == "RECORDER_OPERATION_OUTCOME_UNKNOWN"
+    tool_name, action_name = _DECLARATION_TARGETS[operation]
+    _assert_error_is_declared(tool_name, action_name, caught.value.error_code)
     assert caught.value.retryable is False
     assert "may have" in caught.value.recovery_hint
     method.assert_called_once()
@@ -590,6 +616,7 @@ def test_start_refusal_is_definite_when_recorder_stays_idling() -> None:
         start_recorder(_app_with_recorder(recorder), False, False)
 
     assert caught.value.error_code == "RECORDER_START_REFUSED"
+    _assert_error_is_declared(*_DECLARATION_TARGETS["start"], caught.value.error_code)
     assert caught.value.retryable is False
     assert "already exist" in str(caught.value)
     assert "overwrite_existing=True" in caught.value.recovery_hint
@@ -609,6 +636,7 @@ def test_start_failure_stays_unknown_when_state_cannot_be_read() -> None:
         start_recorder(_app_with_recorder(recorder), False, False)
 
     assert caught.value.error_code == "RECORDER_OPERATION_OUTCOME_UNKNOWN"
+    _assert_error_is_declared(*_DECLARATION_TARGETS["start"], caught.value.error_code)
     assert caught.value.retryable is False
 
 
@@ -708,6 +736,7 @@ def test_configure_write_failure_reports_unknown_outcome() -> None:
         _configure_recorder(app)
 
     assert caught.value.error_code == "RECORDER_CONFIGURE_OUTCOME_UNKNOWN"
+    _assert_error_is_declared("controldesk_recorder_main_manage", "configure", caught.value.error_code)
     assert caught.value.retryable is False
     assert caught.value.com_method == "WriteToFileEnabled"
     assert "get_config" in caught.value.recovery_hint

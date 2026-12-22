@@ -33,6 +33,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Confirmation fields reject non-boolean values instead of coercing them.
   `refresh_interface_connections` remains compatible with omitted
   confirmation and is not included in this schema requirement.
+- **Recorder error-catalogue pilot (resource-reference selected):** added
+  per-action error declarations for the six recorder tools and a read-only
+  resource exposing the 169-code catalogue. The resource-reference approach
+  was selected after measurement; inline exceeded both existing context budgets.
+  Because some hosts, such as native Copilot, hide tool `_meta`, each recorder
+  tool description now names its
+  `controldesk://server/error-catalogue/{tool_name}` resource. That resource
+  lists every declared code per action, with category, retryability, and
+  source (`action` or the shared group); action-specific codes come first.
 
 ## [1.0.0] - 2026-12-10
 
