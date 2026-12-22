@@ -97,7 +97,9 @@ class TestAppStartOrAttach:
 
         with (
             patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
             patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
@@ -107,7 +109,7 @@ class TestAppStartOrAttach:
         ):
             from controldesk_mcp.tools.application.lifecycle import start_controldesk
 
-            result = await start_controldesk(AppStartOrAttachInput())
+            result = await start_controldesk(AppStartOrAttachInput(controldesk_version="2026-B"))
 
         assert result["is_new_instance"] is True
         assert result["launched_at_utc"] is not None
@@ -203,14 +205,17 @@ class TestAppStartOrAttach:
 
     @pytest.mark.asyncio
     async def test_returns_error_envelope_on_cd_error(self) -> None:
-        with patch(
-            "controldesk_mcp.com_bridge.ensure_connected",
-            new_callable=AsyncMock,
-            side_effect=BridgeConnectionError("not running"),
+        with (
+            patch(
+                "controldesk_mcp.com_bridge.ensure_connected",
+                new_callable=AsyncMock,
+                side_effect=BridgeConnectionError("not running"),
+            ),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
         ):
             from controldesk_mcp.tools.application.lifecycle import start_controldesk
 
-            result = await start_controldesk(AppStartOrAttachInput())
+            result = await start_controldesk(AppStartOrAttachInput(controldesk_version="2026-B"))
 
         assert result["error_code"] == "COM_DISCONNECTED"
         assert result["retryable"] is False
@@ -447,12 +452,16 @@ async def test_attach_window_metadata_failure_survives_mcp_serialization(visibil
 
     with (
         patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+        patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
         patch("controldesk_mcp.com_bridge.get_connection", return_value=connection),
         patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
         patch("controldesk_mcp.services.application_service.get_settings", return_value=_default_cfg()),
     ):
         async with Client(mcp, mode="legacy") as client:
-            result = await client.call_tool("controldesk_app_start_or_attach", {"params": {"make_visible": False}})
+            result = await client.call_tool(
+                "controldesk_app_start_or_attach",
+                {"params": {"controldesk_version": "2026-B", "make_visible": False}},
+            )
 
     connect.assert_awaited_once()
     assert not result.is_error
@@ -508,6 +517,7 @@ async def test_attach_only_never_launches_through_mcp(running_object_available: 
         assert payload["com_method"] == "GetActiveObject"
         assert payload["retryable"] is False
         assert "No instance was launched" in payload["recovery_hint"]
+        assert "attach_only=False" in payload["recovery_hint"]
 
 
 def _fake_win32com(running: dict[str, object]) -> tuple[ModuleType, ModuleType, MagicMock, MagicMock]:
@@ -657,7 +667,7 @@ async def test_attach_only_without_version_attaches_to_running_instance(mode: st
     ("arguments", "running", "expected_hint"),
     [
         ({"controldesk_version": "2026-A"}, [_PROG_IDS[0]], "controldesk_version='2026-B'"),
-        ({}, [], "Start ControlDesk"),
+        ({}, [], "controldesk_app_start_or_attach with attach_only=False"),
     ],
 )
 async def test_attach_only_failure_names_running_versions(

@@ -492,6 +492,7 @@ Run `python scripts/generate_error_code_docs.py` to update it;
 | `COM_FIXED_TARGET_MISMATCH` | CONNECTION | No | COM fixed target mismatch. |
 | `COM_FIXED_TARGET_UNAVAILABLE` | CONNECTION | No | COM fixed target unavailable. |
 | `COM_MEMBER_NOT_FOUND` | OPERATION | No | COM member not found. |
+| `COM_SERVER_EXEC_FAILED` | CONNECTION | No | ControlDesk could not start or accept COM activation. |
 | `COM_SERVER_FAULT` | CONNECTION | Yes | COM server fault. |
 | `COM_SERVER_STOPPING` | CONNECTION | No | COM server stopping. |
 | `COM_SERVER_UNAVAILABLE` | CONNECTION | No | COM server unavailable. |

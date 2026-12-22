@@ -119,6 +119,14 @@ class TestKnownHresults:
         assert isinstance(result, BridgeConnectionError)
         assert result.retryable is False
 
+    def test_server_execution_failure_has_attach_recovery_hint(self) -> None:
+        result = map_com_error(_FakeComError(0x80080005), interface="IApplication", method="Dispatch")
+        assert isinstance(result, BridgeConnectionError)
+        assert result.error_code == "COM_SERVER_EXEC_FAILED"
+        assert result.retryable is False
+        assert "attach_only=True" in result.recovery_hint
+        assert "Windows session" in result.recovery_hint
+
 
 # ── Facility-based fallback ────────────────────────────────────────────────────
 

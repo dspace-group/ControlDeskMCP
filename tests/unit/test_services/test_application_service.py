@@ -66,6 +66,44 @@ def _legacy_settings():
 
 class TestStartOrAttach:
     @pytest.mark.asyncio
+    async def test_unspecified_version_attaches_to_running_instance_before_launch(self) -> None:
+        from controldesk_mcp.services.application_service import start_or_attach
+
+        conn = MagicMock()
+        app = conn.get_app.return_value
+
+        async def dispatch_fake(fn, *args, **kwargs):
+            if fn == application_com.get_running_versions:
+                return ["2026-B"]
+            if fn == conn.get_app:
+                return app
+            if fn == application_com.get_version:
+                return "26.2"
+            if fn == application_com.get_window_visible:
+                return True
+            if fn == application_com.get_window_state:
+                return "Normal"
+            raise AssertionError(f"Unexpected dispatch: {fn}")
+
+        with (
+            _legacy_settings() as mock_cfg,
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=False) as installed,
+            patch("controldesk_mcp.com_bridge.get_connection", return_value=conn),
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=False) as connect,
+            patch("controldesk_mcp.com_bridge.dispatch", side_effect=dispatch_fake),
+        ):
+            mock_cfg.return_value.controldesk_version = "2026-A"
+            result = await start_or_attach(AppStartOrAttachInput(make_visible=False))
+
+        installed.assert_not_called()
+        connect.assert_awaited_once_with("2026-B", attach_only=False)
+        assert result["status"] == "ok"
+        assert result["action"] == "attached"
+        assert result["is_new_instance"] is False
+        assert "2026-A is not running" in result["warnings"][0]
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("dry_run", [False, True])
     async def test_attach_only_rejects_forced_version_switch_before_any_action(self, dry_run: bool) -> None:
         from controldesk_mcp.services.application_service import dry_run_start_or_attach, start_or_attach
@@ -294,12 +332,12 @@ class TestStartOrAttach:
 
         with (
             _legacy_settings() as mock_cfg,
-            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True),
+            patch("controldesk_mcp.com_bridge.ensure_connected", new_callable=AsyncMock, return_value=True) as connect,
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=None),
             patch(
                 "controldesk_mcp.com_bridge.dispatch",
                 new_callable=AsyncMock,
-                side_effect=[app_mock, "2026-A", True, "Normal"],
+                side_effect=[[], app_mock, "2026-A", True, "Normal"],
             ),
         ):
             mock_cfg.return_value.controldesk_version = ""
@@ -310,6 +348,7 @@ class TestStartOrAttach:
 
         assert result["action"] == "launched"
         assert result["is_new_instance"] is True
+        connect.assert_awaited_once_with("", attach_only=False)
 
 
 class TestDryRunStartOrAttach:
@@ -507,11 +546,30 @@ class TestDryRunStartOrAttach:
         mock_dispatch.assert_awaited_once()
 
     @pytest.mark.asyncio
+    async def test_start_attach_preview_prefers_running_instance_when_version_is_omitted(self) -> None:
+        with (
+            _legacy_settings() as mock_cfg,
+            patch("controldesk_mcp.com_bridge.is_version_installed", return_value=True),
+            patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=["2026-B"]),
+        ):
+            mock_cfg.return_value.controldesk_version = "2026-A"
+            from controldesk_mcp.services.application_service import dry_run_start_or_attach
+
+            result = await dry_run_start_or_attach(AppStartOrAttachInput(dry_run=True))
+
+        assert result["would_execute"] is True
+        assert result["target"] == "2026-B"
+        assert result["current_state"]["requested_version"] == "2026-B"
+        assert result["current_state"]["running_version"] == "2026-B"
+        assert "connect to that instance" in result["message"]
+
+    @pytest.mark.asyncio
     async def test_auto_detect_preview_does_not_assume_detected_instance_is_target(self) -> None:
         with (
             _legacy_settings() as mock_cfg,
             patch("controldesk_mcp.com_bridge.get_connected_version", return_value=""),
-            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value="2026-B"),
+            patch("controldesk_mcp.com_bridge.dispatch", new_callable=AsyncMock, return_value=[]),
         ):
             mock_cfg.return_value.controldesk_version = ""
             from controldesk_mcp.services.application_service import dry_run_start_or_attach
@@ -519,8 +577,8 @@ class TestDryRunStartOrAttach:
             result = await dry_run_start_or_attach(AppStartOrAttachInput(dry_run=True))
 
         assert result["would_execute"] is True
-        assert "auto-detected installed version" in result["message"]
-        assert "cannot determine" in result["message"]
+        assert "No running ControlDesk instance was detected" in result["message"]
+        assert "cannot rule out other instances" in result["message"]
 
     @pytest.mark.asyncio
     async def test_reports_no_switch_when_nothing_running(self) -> None:

@@ -67,9 +67,10 @@ def _to_dict(data):
     name="controldesk_app_start_or_attach",
     tool_category=MCPToolCategory.MAIN,
     description=(
-        "Connects this server to ControlDesk: attaches to a running instance of the requested or "
-        "configured version, or launches it. Call before other ControlDesk tools. attach_only=true never "
-        "launches or quits and prefers the configured running version when controldesk_version is omitted. "
+        "Connects this server to ControlDesk by attaching to or launching an instance. An explicit version targets "
+        "that version; otherwise the tool first attaches to an already-running instance (configured version first, "
+        "otherwise the newest running version), launching the configured or auto-detected version only if none is "
+        "running. Call before other ControlDesk tools. attach_only=true never launches or quits. "
         "If CONTROLDESK_PROCESS_ID is set, only that verified process can be attached; launch and switch "
         "are refused. Otherwise force_version_switch=true can quit a connected instance of another version "
         "and discard unsaved work. Without it, starting another version may still affect existing instances. "

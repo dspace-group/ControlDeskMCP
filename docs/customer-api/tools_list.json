@@ -192,7 +192,7 @@
     },
     {
       "name": "controldesk_app_start_or_attach",
-      "description": "Connects this server to ControlDesk: attaches to a running instance of the requested or configured version, or launches it. Call before other ControlDesk tools. attach_only=true never launches or quits and prefers the configured running version when controldesk_version is omitted. If CONTROLDESK_PROCESS_ID is set, only that verified process can be attached; launch and switch are refused. Otherwise force_version_switch=true can quit a connected instance of another version and discard unsaved work. Without it, starting another version may still affect existing instances. make_visible=false leaves the window unchanged. Returns observed visibility and state, or null with warnings. dry_run=true previews without launching or quitting.",
+      "description": "Connects this server to ControlDesk by attaching to or launching an instance. An explicit version targets that version; otherwise the tool first attaches to an already-running instance (configured version first, otherwise the newest running version), launching the configured or auto-detected version only if none is running. Call before other ControlDesk tools. attach_only=true never launches or quits. If CONTROLDESK_PROCESS_ID is set, only that verified process can be attached; launch and switch are refused. Otherwise force_version_switch=true can quit a connected instance of another version and discard unsaved work. Without it, starting another version may still affect existing instances. make_visible=false leaves the window unchanged. Returns observed visibility and state, or null with warnings. dry_run=true previews without launching or quitting.",
       "inputSchema": {
         "type": "object",
         "$defs": {
@@ -202,7 +202,7 @@
             "properties": {
               "controldesk_version": {
                 "default": "",
-                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly.",
+                "description": "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). Leave empty to attach to a running instance (configured version first, otherwise the newest running version); if none is running, use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly.",
                 "examples": [
                   "2026-A",
                   "2025-B",

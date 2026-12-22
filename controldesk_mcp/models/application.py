@@ -52,7 +52,9 @@ class AppStartOrAttachInput(ToolInput):
         default="",
         description=(
             "ControlDesk version to connect to in YYYY-L format (e.g. '2026-A'). "
-            "Leave empty to use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed version. "
+            "Leave empty to attach to a running instance (configured version first, otherwise the newest running "
+            "version); if none is running, use CONTROLDESK_VERSION if configured, otherwise auto-detect the installed "
+            "version. "
             "With CONTROLDESK_PROCESS_ID set, omit this field or pass the configured version exactly."
         ),
         examples=["2026-A", "2025-B", ""],
