@@ -205,12 +205,20 @@ default 8000 ms. Platform connect/disconnect and measurement/calibration
 start/stop instead use `COM_STATE_CHANGE_TIMEOUT_MS`, default 60000 ms; launch
 and hardware registration have separate settings.
 
-A timeout raises `BridgeTimeoutError` (`COM_TIMEOUT`). It cancels the task if
-it is still queued, but cannot stop a COM call that has started: that call
-keeps the STA thread busy, and later calls wait behind it. The timeout is
-non-retryable: wait for ControlDesk and inspect the relevant state before
-considering another call. Do not globally change dialog settings as a timeout
-workaround; any such state change needs explicit approval.
+A timeout covers a call's own execution, not the time it waits behind other
+calls. A call that has not started within its timeout is cancelled and never
+runs: it raises `BridgeBusyError` (`COM_BUSY`), which is retryable because
+nothing was executed. A call that started and did not finish raises
+`BridgeTimeoutError` (`COM_TIMEOUT`). The bridge cannot stop a COM call that
+has started: it keeps the STA thread busy. The bridge marks it abandoned, and
+until it finishes, every new call fails at once with `COM_BUSY` naming the
+blocking operation instead of queueing behind it. The
+`controldesk://server/connection-status` resource reports that call under
+`com_thread` (`operation`, `running_ms`, `abandoned`) without making a COM
+call; retry once `com_thread.busy` is false. The `COM_TIMEOUT` itself is
+non-retryable: wait for ControlDesk and inspect the relevant state
+before considering another call. Do not globally change dialog settings as a
+timeout workaround; any such state change needs explicit approval.
 
 **Signals that UI blocking is happening:**
 - `RPC_E_CALL_REJECTED` (`0x80010001`) — STA message pump is busy (dialog open).
@@ -247,7 +255,7 @@ succeed. Errors that need something to change first are not retryable: a lost
 connection (call `controldesk_app_start_or_attach`), a modal dialog (a person
 must close it), or invalid input.
 
-**Retryable errors:** `COM_SERVER_FAULT`, `BRIDGE_OUT_OF_MEMORY`.
+**Retryable errors:** `COM_SERVER_FAULT`, `BRIDGE_OUT_OF_MEMORY`, `COM_BUSY`.
 
 **Everything else is non-retryable**, including every `BridgeConnectionError`
 except `COM_SERVER_FAULT`, `BridgeUiBlockedError`, `BridgeTimeoutError`,
@@ -331,6 +339,7 @@ BridgeError                      # BRIDGE_ERROR,           retryable=False
 +-- BridgeConnectionError        # COM_DISCONNECTED,       retryable=False -- reconnect first
 +-- BridgeUiBlockedError         # COM_UI_BLOCKING,        retryable=False -- close the dialog first
 +-- BridgeTimeoutError           # COM_TIMEOUT,            retryable=False
++-- BridgeBusyError              # COM_BUSY,               retryable=True  -- call never started
 +-- BridgePreconditionError      # BRIDGE_PRECONDITION,    retryable=False -- domain state not ready
 +-- BridgeOperationError         # BRIDGE_OPERATION_ERROR, retryable=False -- DISP_E_EXCEPTION / E_FAIL
 +-- BridgeVersionError           # COM_VERSION_MISMATCH,   retryable=False -- defined, not raised yet
@@ -341,8 +350,9 @@ BridgeError                      # BRIDGE_ERROR,           retryable=False
 category `UNKNOWN`.
 
 The HRESULT table sets `retryable=True` only for `COM_SERVER_FAULT` and
-`BRIDGE_OUT_OF_MEMORY`. State-changing tools report those as
-`retryable=false`; see the previous section.
+`BRIDGE_OUT_OF_MEMORY`; the bridge also raises retryable `COM_BUSY`.
+State-changing tools report those as `retryable=false`, because an earlier
+COM call of the same tool may already have run; see the previous section.
 
 ---
 
@@ -476,6 +486,7 @@ Run `python scripts/generate_error_code_docs.py` to update it;
 | `CALIBRATION_OPERATION_OUTCOME_UNKNOWN` | OPERATION | No | Calibration operation outcome unknown. |
 | `CALIBRATION_STATE_UNKNOWN` | OPERATION | No | Calibration state unknown. |
 | `COM_ACTIVE_OBJECT_UNAVAILABLE` | CONNECTION | No | COM active object unavailable. |
+| `COM_BUSY` | TIMEOUT | Yes | The call did not start because an earlier ControlDesk call is still running; nothing was executed. |
 | `COM_DISCONNECTED` | CONNECTION | No | COM disconnected. |
 | `COM_DISPATCH_ERROR` | OPERATION | No | COM dispatch error. |
 | `COM_FIXED_TARGET_MISMATCH` | CONNECTION | No | COM fixed target mismatch. |
@@ -588,6 +599,7 @@ columns are informative; the generated catalogue above is authoritative.
 | `error_code` | Category | HRESULT(s) | Retryable | Recovery Hint |
 |---|---|---|:---:|---|
 | `COM_TIMEOUT` | `TIMEOUT` | — | No | The operation may still be running or may have changed state; inspect state before retrying |
+| `COM_BUSY` | `TIMEOUT` | — | Yes | The call did not run because an earlier call still occupies the COM thread; wait, then retry |
 | `COM_UI_BLOCKING` | `UI_BLOCKING` | `0x80010001` | No | Dismiss the open ControlDesk dialog, verify the operation state, then retry only if safe to repeat |
 | `COM_DISCONNECTED` | `CONNECTION` | `0x80010108`, other `FACILITY_RPC` HRESULTs | No | Call `controldesk_app_start_or_attach` |
 | `COM_FIXED_TARGET_UNAVAILABLE` | `CONNECTION` | — | No | Check the pinned process and its window; if the process exited or could not be pinned, restart the MCP server with the intended running PID |

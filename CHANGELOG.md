@@ -35,13 +35,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmation and is not included in this schema requirement.
 - **Recorder error-catalogue pilot (resource-reference selected):** added
   per-action error declarations for the six recorder tools and a read-only
-  resource exposing the 169-code catalogue. The resource-reference approach
+  resource exposing the 170-code catalogue. The resource-reference approach
   was selected after measurement; inline exceeded both existing context budgets.
   Because some hosts, such as native Copilot, hide tool `_meta`, each recorder
   tool description now names its
   `controldesk://server/error-catalogue/{tool_name}` resource. That resource
   lists every declared code per action, with category, retryability, and
   source (`action` or the shared group); action-specific codes come first.
+
+### Fixed
+
+- A COM call's timeout now counts only its own execution, not the time it
+  waits behind other calls, so a call that ran briefly after waiting is no
+  longer reported as an unknown-outcome `COM_TIMEOUT`.
+- A call that cannot start within its timeout is cancelled and returns the
+  new `COM_BUSY` code (category `TIMEOUT`). Nothing was executed, so it is
+  retryable for read-only and idempotent tools; state-changing tools report
+  it as non-retryable like other retryable codes.
+- After a `COM_TIMEOUT`, new calls no longer queue silently behind the
+  timed-out call: they return `COM_BUSY` at once, naming the blocking
+  operation, until it finishes. The `controldesk://server/connection-status`
+  resource gains a `com_thread` field showing the call in progress.
+- A COM call that never returns, for example behind a ControlDesk dialog, no
+  longer keeps the server process from exiting: shutdown waits at most 5 s to
+  close the connection, and the COM thread no longer blocks process exit.
 
 ## [1.0.0] - 2026-12-10
 

@@ -10,14 +10,13 @@ Usage:
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 from typing import Any, Callable
 
 from controldesk_mcp.com_bridge import domains
 from controldesk_mcp.com_bridge import sta_thread as _sta
 from controldesk_mcp.com_bridge.connection import ComConnection, ConnectionState, is_connection_lost_error
 from controldesk_mcp.com_bridge.detector import is_version_installed, normalize_user_version
-from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
+from controldesk_mcp.com_bridge.errors import BridgeBusyError, BridgeTimeoutError
 from controldesk_mcp.utils.logger import get_logger
 
 __all__ = [
@@ -25,6 +24,7 @@ __all__ = [
     "shutdown",
     "dispatch",
     "get_connection",
+    "com_thread_status",
     "ensure_connected",
     "get_connected_version",
     "disconnect_for_switch",
@@ -103,6 +103,18 @@ async def ensure_connected(controldesk_version: str = "", *, attach_only: bool =
     return launched
 
 
+def com_thread_status() -> dict[str, object]:
+    """Return the COM call the STA thread is running, without making a COM call.
+
+    ``abandoned`` is true when the call's caller timed out; until it finishes,
+    new calls fail fast with ``COM_BUSY``.
+    """
+    try:
+        return _sta.get_sta_thread().status()
+    except RuntimeError:
+        return {"busy": False}
+
+
 def get_connected_version() -> str:
     """Return the ControlDesk version the bridge is currently connected to.
 
@@ -132,17 +144,31 @@ async def disconnect_for_switch() -> None:
             _log.warning("COM disconnect during version switch (continuing; exception_type=%s)", type(exc).__name__)
 
 
+_SHUTDOWN_CLOSE_TIMEOUT_S = 5.0
+
+
 async def shutdown() -> None:
-    """Disconnect from ControlDesk and stop the STA thread."""
+    """Disconnect from ControlDesk and stop the STA thread.
+
+    Bounded: if the COM thread is stuck, the server exits without closing the
+    connection rather than hanging.
+    """
     global _connection  # noqa: PLW0603
+    stop_timeout_s = 5.0
     if _connection is not None:
         try:
             future = _sta.get_sta_thread().submit(_connection.close)
-            await asyncio.wrap_future(future)
+            await asyncio.wait_for(asyncio.wrap_future(future), timeout=_SHUTDOWN_CLOSE_TIMEOUT_S)
+        except TimeoutError:
+            _log.warning(
+                "COM thread did not close the connection within %.1f s; exiting without closing",
+                _SHUTDOWN_CLOSE_TIMEOUT_S,
+            )
+            stop_timeout_s = 0.0
         except Exception as exc:  # noqa: BLE001
             _log.warning("COM disconnect error (ignored on shutdown; exception_type=%s)", type(exc).__name__)
         _connection = None
-    _sta.shutdown()
+    _sta.shutdown(timeout=stop_timeout_s)
 
 
 async def _run_on_sta(fn: Callable[..., Any], *args: Any) -> Any:
@@ -162,6 +188,10 @@ async def _mark_lost_if_disconnected(exc: BaseException) -> None:
 async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = None) -> Any:
     """Submit *fn(*args)* to the STA thread and await the result.
 
+    The timeout covers the call's execution, not the time it waits behind
+    other calls. A call that does not start within *timeout_ms* is cancelled
+    before it runs.
+
     Args:
         fn: Callable to execute on the STA thread (typically a domain wrapper).
         *args: Arguments forwarded to *fn*.
@@ -172,19 +202,41 @@ async def dispatch(fn: Callable[..., Any], *args: Any, timeout_ms: int | None = 
         The return value of *fn*.
 
     Raises:
-        BridgeTimeoutError: The call exceeded *timeout_ms*.
+        BridgeBusyError: The call did not start within *timeout_ms* and was not run.
+        BridgeTimeoutError: The call started but did not finish within *timeout_ms*.
         BridgeError subclass: Any classified COM failure from *fn*.
         RuntimeError: Bridge not started.
     """
     if timeout_ms is None:
         timeout_ms = _default_timeout_ms
-    future: concurrent.futures.Future[Any] = _sta.get_sta_thread().submit(fn, *args)
+    sta = _sta.get_sta_thread()
+    call = sta.submit(fn, *args)
     timeout_s = timeout_ms / 1000.0
     try:
-        return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout_s)
-    except TimeoutError as exc:
-        future.cancel()
-        raise BridgeTimeoutError(f"COM call timed out after {timeout_ms} ms") from exc
+        try:
+            return await asyncio.wait_for(asyncio.wrap_future(call), timeout=timeout_s)
+        except TimeoutError:
+            pass
+        if call.cancel():
+            blocker = sta.status()
+            running = f" ({blocker['operation']}, running for {blocker['running_ms']} ms)" if blocker["busy"] else ""
+            raise BridgeBusyError(
+                f"COM call was not started: the COM thread stayed busy with an earlier call{running} "
+                f"for the whole {timeout_ms} ms timeout"
+            ) from None
+        # The call started while waiting; give it the rest of its own execution budget.
+        remaining_s = timeout_s - call.running_for_s()
+        if remaining_s > 0:
+            try:
+                return await asyncio.wait_for(asyncio.wrap_future(call), timeout=remaining_s)
+            except TimeoutError:
+                pass
+        elif call.done():
+            return call.result()
+        sta.abandon(call)
+        raise BridgeTimeoutError(f"COM call timed out after {timeout_ms} ms") from None
+    except (BridgeTimeoutError, BridgeBusyError):
+        raise
     except Exception as exc:
         await _mark_lost_if_disconnected(exc)
         raise

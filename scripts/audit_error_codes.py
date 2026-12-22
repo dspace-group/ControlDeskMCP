@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "controldesk_mcp"
 _CODE = re.compile(r"^[A-Z][A-Z0-9_]+$")
 _CLASS_CATEGORIES = {
+    "BridgeBusyError": "TIMEOUT",
     "BridgeConnectionError": "CONNECTION",
     "BridgeError": "UNKNOWN",
     "BridgeNotInstalledError": "UNKNOWN",
@@ -29,7 +30,7 @@ _EXPECTED_DYNAMIC_EXPRESSION_COUNTS = {
     "'VARIABLE_RESOLUTION_FAILED' if status == ResolutionStatus.not_found else 'VARIABLE_RESOLUTION_AMBIGUOUS'": 1,
     "active_code": 1,
     "codes[operation]": 1,
-    "error_code": 9,
+    "error_code": 10,
     "exc.error_code": 1,
     "f'BUS_LOGGER_{operation.upper()}_OUTCOME_UNKNOWN'": 2,
     "f'BUS_MONITOR_{operation.upper()}_OUTCOME_UNKNOWN'": 2,
@@ -286,12 +287,20 @@ def audit_error_codes() -> AuditReport:
                     for method in node.body:
                         if not isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
                             continue
-                        for argument, default in zip(method.args.kwonlyargs, method.args.kw_defaults, strict=False):
-                            if argument.arg == "error_code" and default is not None:
-                                codes = _literal_codes(default)
-                                source_codes.update(codes)
-                                for code in codes:
-                                    source_categories[code].add(category)
+                        defaults = {
+                            argument.arg: default
+                            for argument, default in zip(method.args.kwonlyargs, method.args.kw_defaults, strict=False)
+                        }
+                        default_code = defaults.get("error_code")
+                        if default_code is None:
+                            continue
+                        codes = _literal_codes(default_code)
+                        source_codes.update(codes)
+                        for code in codes:
+                            source_categories[code].add(category)
+                        default_retryable = defaults.get("retryable")
+                        if isinstance(default_retryable, ast.Constant) and default_retryable.value is True:
+                            retryable_codes.update(codes)
 
             if isinstance(node, ast.Call):
                 error_code = next((keyword.value for keyword in node.keywords if keyword.arg == "error_code"), None)

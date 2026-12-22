@@ -666,11 +666,20 @@ List the calibration objects available on the main platform.
     "env": { "COM_LAUNCH_TIMEOUT_MS": "60000" }
     ```
 
-### Tools time out or return `COM_TIMEOUT`
+### Tools time out or return `COM_TIMEOUT` or `COM_BUSY`
 
-- The operation may still be running or may already have changed state. Wait
-  for ControlDesk to respond and check the relevant state before retrying.
-  Queued calls cancelled before execution are skipped.
+- `COM_TIMEOUT`: the operation started and may still be running or may
+  already have changed state. Wait for ControlDesk to respond and check the
+  relevant state before retrying.
+- `COM_BUSY`: the call never started, because an earlier call still occupied
+  the COM thread. After a `COM_TIMEOUT`, the timed-out call keeps the COM
+  thread busy, and new calls return `COM_BUSY` at once until it finishes.
+  Read `controldesk://server/connection-status`: `com_thread` shows the
+  blocking operation and how long it has run. Look for a ControlDesk dialog,
+  then retry once `com_thread.busy` is false. Read-only tools report it as
+  retryable; state-changing tools do not, because an earlier step of the same
+  tool may have run. The timeout counts only a call's own execution, not the
+  time it waits behind other calls.
 - For later platform connect/disconnect and measurement/calibration start/stop
   calls, `COM_STATE_CHANGE_TIMEOUT_MS` defaults to 60000 ms and accepts
   5000–120000 ms. To change it, reload the MCP server:

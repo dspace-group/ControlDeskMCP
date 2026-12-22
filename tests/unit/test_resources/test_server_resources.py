@@ -130,7 +130,7 @@ class TestGetErrorCodeCatalogue:
         from controldesk_mcp.resources.server_resources import get_error_code_catalogue
 
         result = json.loads(get_error_code_catalogue())
-        assert result["count"] == 169
+        assert result["count"] == 170
         assert result["codes"]["COM_TIMEOUT"] == {
             "categories": ["TIMEOUT"],
             "retryable": False,
@@ -153,12 +153,19 @@ class TestGetConnectionStatus:
 
         with patch("controldesk_mcp.resources.server_resources.com_bridge") as mock_bridge:
             mock_bridge.get_connection.return_value = mock_conn
+            mock_bridge.com_thread_status.return_value = {
+                "busy": True,
+                "operation": "list_variables",
+                "running_ms": 9000,
+                "abandoned": True,
+            }
             from controldesk_mcp.resources import server_resources
 
             result = json.loads(server_resources.get_connection_status())
 
         assert result["connected"] is True
         assert result["state"] == "CONNECTED"
+        assert result["com_thread"]["abandoned"] is True
 
     def test_returns_not_started_when_bridge_uninitialized(self) -> None:
         with patch("controldesk_mcp.resources.server_resources.com_bridge") as mock_bridge:

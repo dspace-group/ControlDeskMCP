@@ -576,6 +576,7 @@ async def test_configured_process_is_verified_and_cannot_be_replaced(mode: str, 
             "prog_id": "",
             "fixed_version": "2026-B",
             "fixed_process_id": 4128,
+            "com_thread": {"busy": False},
         }
         open_process.assert_called_once_with(0x100000, False, 4128)
         failed, conflict = await attach(controldesk_version="2026-A", force_version_switch=True)
