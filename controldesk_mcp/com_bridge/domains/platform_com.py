@@ -15,6 +15,7 @@ from typing import Any
 from controldesk_mcp.com_bridge.dispatch_utils import prepare_dispatch_method
 from controldesk_mcp.com_bridge.error_handling.hresult import map_com_error
 from controldesk_mcp.com_bridge.errors import BridgeOperationError, BridgePreconditionError
+from controldesk_mcp.com_bridge.preview import preview_token, require_unchanged
 
 
 def _utc_now() -> str:
@@ -637,7 +638,31 @@ def _snake_case(camel_case: str) -> str:
 # ── platform_clear_registered ─────────────────────────────────────────────────
 
 
-def clear_registered_platforms(app: Any, force_driver_reset: bool = False) -> None:
+def _registered_unique_names(app: Any) -> list[str]:
+    """Return the UniqueName of every registered platform, failing on any unreadable entry.
+
+    Unlike list_registered_hardware, nothing is skipped: a preview token must
+    cover every platform the action would delete.
+    """
+    try:
+        recent = app.PlatformManagement.RecentPlatformConfiguration
+        return [str(recent.Item(index).UniqueName) for index in range(int(recent.Count))]
+    except Exception as exc:
+        raise map_com_error(exc, interface="IPmPlatformManagement", method="RecentPlatformConfiguration") from exc
+
+
+def _hardware_scope(action: str) -> str:
+    return f"hardware {action} on all registered platforms"
+
+
+def preview_registered_platforms(app: Any, action: str) -> dict[str, Any]:
+    """Read-only: list the registered platforms that *action* would delete."""
+    scope = _hardware_scope(action)
+    names = _registered_unique_names(app)
+    return {"scope": scope, "items": names, "preview_token": preview_token(scope, names)}
+
+
+def clear_registered_platforms(app: Any, force_driver_reset: bool = False, expected_token: str | None = None) -> None:
     """Remove all registered platforms from PlatformManagement.
 
     Args:
@@ -645,7 +670,11 @@ def clear_registered_platforms(app: Any, force_driver_reset: bool = False) -> No
         force_driver_reset: Both values delete all platforms and clear the device
             driver. When True, the driver is reset even if other applications are
             connected; when False, ControlDesk raises if they are connected.
+        expected_token: Optional preview token; raises PREVIEW_STALE before
+            ClearSystem if the registered platforms changed since the preview.
     """
+    if expected_token is not None:
+        require_unchanged(expected_token, _hardware_scope("clear_registered"), _registered_unique_names(app))
     try:
         app.PlatformManagement.ClearSystem(force_driver_reset)
     except Exception as exc:
@@ -674,7 +703,9 @@ def refresh_platform_configuration(app: Any) -> dict[str, Any]:
 # ── platform_refresh_interface_connections ────────────────────────────────────
 
 
-def refresh_interface_connections(app: Any, force_driver_reset: bool = False) -> dict[str, Any]:
+def refresh_interface_connections(
+    app: Any, force_driver_reset: bool = False, expected_token: str | None = None
+) -> dict[str, Any]:
     """Delete platforms, clear the device driver, and re-register from the configuration.
 
     Calls IPmPlatformManagement.RefreshInterfaceConnections(force_driver_reset).
@@ -684,10 +715,16 @@ def refresh_interface_connections(app: Any, force_driver_reset: bool = False) ->
         force_driver_reset: When True, the driver is reset even if other
             applications are connected; when False (default), ControlDesk raises
             if they are connected.
+        expected_token: Optional preview token; raises PREVIEW_STALE before the
+            refresh if the registered platforms changed since the preview.
 
     Source: TTD_FreeMABX.py, TC_0001_Reset_Common_Settings.py:
         cdng.PlatformManagement.RefreshInterfaceConnections(True)  # ForceDriverReset
     """
+    if expected_token is not None:
+        require_unchanged(
+            expected_token, _hardware_scope("refresh_interface_connections"), _registered_unique_names(app)
+        )
     try:
         app.PlatformManagement.RefreshInterfaceConnections(force_driver_reset)
         return {

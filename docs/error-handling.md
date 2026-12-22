@@ -156,7 +156,7 @@ snapshots, not locks, and coverage is not yet complete.
 | Calibration not started | `BRIDGE_CALIBRATION_NOT_STARTED` |
 | 32-bit Python process | `BRIDGE_WRONG_BITNESS` |
 | Attach-only request for a different version than the connected one | `APP_ATTACH_ONLY_VERSION_CONFLICT` |
-| Items affected by a bus `clear_all` changed since the `dry_run` preview whose `preview_token` was passed | `PREVIEW_STALE` |
+| Items affected by a bus `clear_all` or a hardware `clear_registered` or `refresh_interface_connections` changed since the `dry_run` preview whose `preview_token` was passed | `PREVIEW_STALE` |
 
 Codes ending in `_STATE_UNKNOWN` mean a required state could not be read, so
 the action was refused. Codes ending in `_OUTCOME_UNKNOWN` mean the action may

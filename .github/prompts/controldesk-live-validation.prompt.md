@@ -44,8 +44,10 @@ CI and requires an installed, running ControlDesk.
    `force_driver_reset=false`. The published default is now `false`, which
    fails if other applications are connected; `true` forces a reset even
    then and needs explicit approval. Refreshing the
-   platform configuration can connect or disconnect platforms. None of these
-   actions has a dry run. Obtain separate approval for the exact call and
+   platform configuration can connect or disconnect platforms. Only
+   `clear_registered` and `refresh_interface_connections` with `dry_run=true`
+   are T1 previews; `refresh_configuration` has no dry run. Obtain separate
+   approval for the exact call and
    coordinate with other users before invoking it. See `PlatformManagement`
    in the ControlDesk Automation API reference.
 7. Read-only tools also accept their fields without `params`; tools that

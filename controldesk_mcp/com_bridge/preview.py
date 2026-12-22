@@ -30,7 +30,8 @@ def require_unchanged(expected_token: str | None, scope: str, items: Iterable[st
         return
     if preview_token(scope, items) != expected_token:
         raise BridgePreconditionError(
-            f"The items affected by {scope} changed since the preview; nothing was changed.",
+            f"The preview_token does not match the items currently affected by {scope}: they changed since "
+            "the preview, or the token is from a preview of a different action. Nothing was changed.",
             error_code=PREVIEW_STALE,
             recovery_hint="Run the same action with dry_run=true, review the new list, then pass its preview_token.",
         )

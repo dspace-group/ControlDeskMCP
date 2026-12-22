@@ -131,10 +131,13 @@ class ImpactPreviewResult(DryRunPreviewResult):
     )
 
     @classmethod
-    def from_com(cls, *, tool: str, action: str, effect: str, data: dict[str, Any]) -> ImpactPreviewResult:
+    def from_com(
+        cls, *, tool: str, action: str, effect: str, data: dict[str, Any], note: str = ""
+    ) -> ImpactPreviewResult:
         """Build a preview from a COM preview dict with ``scope``, ``items`` and ``preview_token``.
 
         *effect* completes "Executing would ..." for one item, e.g. ``"remove"``.
+        *note* is appended to the message, e.g. for effects the preview cannot list.
         """
         items = [str(item) for item in data["items"]]
         listed = ", ".join(f"'{item}'" for item in items) if items else "nothing"
@@ -149,32 +152,36 @@ class ImpactPreviewResult(DryRunPreviewResult):
             message=(
                 f"Nothing was changed. Executing would {effect} {len(items)} item(s): {listed}. "
                 f"To execute exactly this set, call again with confirm=true and preview_token="
-                f"'{data['preview_token']}'. The preview is a snapshot, not a lock."
+                f"'{data['preview_token']}'. The preview is a snapshot, not a lock." + (f" {note}" if note else "")
             ),
         )
 
 
-def preview_dry_run_field(action: str) -> Any:
-    """Field for ``dry_run`` on a high-impact action of a consolidated tool."""
+def _actions_phrase(actions: tuple[str, ...]) -> str:
+    return "action=" + " and ".join(f"'{action}'" for action in actions)
+
+
+def preview_dry_run_field(*actions: str) -> Any:
+    """Field for ``dry_run`` on the high-impact actions of a consolidated tool."""
     return Field(
         default=False,
         description=(
-            f"For action='{action}' only. When true, returns the items the action would affect and a "
+            f"For {_actions_phrase(actions)} only. When true, returns the items the action would affect and a "
             "preview_token, and changes nothing. confirm is not needed for the preview."
         ),
         examples=[True, False],
     )
 
 
-def preview_token_field(action: str) -> Any:
+def preview_token_field(*actions: str) -> Any:
     """Field for the optional ``preview_token`` that ties an execution to an earlier preview."""
     return Field(
         default=None,
         min_length=1,
         max_length=64,
         description=(
-            f"Optional for action='{action}' with confirm=true: the preview_token from a dry_run preview. "
-            "If the affected items have changed since that preview, the action fails with PREVIEW_STALE and "
-            "changes nothing."
+            f"Optional for {_actions_phrase(actions)} with confirm=true: the preview_token from a dry_run "
+            "preview of the same action. If the affected items have changed since that preview, the action "
+            "fails with PREVIEW_STALE and changes nothing."
         ),
     )

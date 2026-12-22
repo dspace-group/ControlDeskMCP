@@ -2277,6 +2277,135 @@ async def test_hardware_clear_actions_do_not_force_driver_reset_by_default(mode,
     assert params_schema["properties"]["force_driver_reset"]["default"] is False
 
 
+class _RegisteredPlatforms:
+    def __init__(self, names):
+        self.names = list(names)
+
+    @property
+    def Count(self):  # noqa: N802 - COM member name
+        return len(self.names)
+
+    def Item(self, index):  # noqa: N802 - COM member name
+        from types import SimpleNamespace
+
+        return SimpleNamespace(UniqueName=self.names[index])
+
+
+def _patch_platform_management(monkeypatch, names):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from controldesk_mcp import com_bridge
+
+    management = SimpleNamespace(
+        RecentPlatformConfiguration=_RegisteredPlatforms(names),
+        ClearSystem=Mock(),
+        RefreshInterfaceConnections=Mock(),
+        RefreshPlatformConfiguration=Mock(),
+    )
+    app = SimpleNamespace(PlatformManagement=management)
+    monkeypatch.setattr(com_bridge, "get_connection", lambda: SimpleNamespace(get_app=lambda: app))
+
+    async def dispatch_fake(fn, *args, **kwargs):
+        return fn(*args)
+
+    monkeypatch.setattr(com_bridge, "dispatch", dispatch_fake)
+    return management
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize(
+    ("action", "other_action", "method"),
+    [
+        ("clear_registered", "refresh_interface_connections", "ClearSystem"),
+        ("refresh_interface_connections", "clear_registered", "RefreshInterfaceConnections"),
+    ],
+)
+async def test_hardware_preview_token_guards_execution(mode, action, other_action, method, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    management = _patch_platform_management(monkeypatch, ["SCALEXIO_1", "VEOS_1"])
+    mutation = getattr(management, method)
+    tool = "controldesk_platform_hardware_manage"
+
+    async def token(for_action):
+        response = await client.call_tool(tool, {"params": {"action": for_action, "dry_run": True}})
+        return json.loads(response.content[0].text)
+
+    async with Client(mcp, mode=mode) as client:
+        preview = await token(action)
+        management.RecentPlatformConfiguration.names.append("DS1202_1")
+        stale = await client.call_tool(
+            tool, {"params": {"action": action, "confirm": True, "preview_token": preview["preview_token"]}}
+        )
+        other = await token(other_action)
+        crossed = await client.call_tool(
+            tool, {"params": {"action": action, "confirm": True, "preview_token": other["preview_token"]}}
+        )
+        mutation.assert_not_called()
+        fresh = await token(action)
+        executed = await client.call_tool(
+            tool, {"params": {"action": action, "confirm": True, "preview_token": fresh["preview_token"]}}
+        )
+
+    assert preview["affected_items"] == ["SCALEXIO_1", "VEOS_1"]
+    assert preview["affected_count"] == 2
+    assert preview["dry_run"] is True
+    for rejected in (stale, crossed):
+        assert rejected.is_error is True
+        payload = json.loads(rejected.content[0].text)
+        assert payload["error_code"] == "PREVIEW_STALE"
+        assert payload["retryable"] is False
+    assert executed.is_error is False
+    mutation.assert_called_once_with(False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+async def test_refresh_interface_connections_confirm(mode, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    management = _patch_platform_management(monkeypatch, ["SCALEXIO_1"])
+    tool = "controldesk_platform_hardware_manage"
+    base = {"action": "refresh_interface_connections"}
+
+    async with Client(mcp, mode=mode) as client:
+        aborted = json.loads((await client.call_tool(tool, {"params": {**base, "confirm": False}})).content[0].text)
+        management.RefreshInterfaceConnections.assert_not_called()
+        unconfirmed = json.loads((await client.call_tool(tool, {"params": base})).content[0].text)
+        confirmed = json.loads((await client.call_tool(tool, {"params": {**base, "confirm": True}})).content[0].text)
+
+    assert aborted["refreshed"] is False
+    assert unconfirmed["refreshed"] is True
+    assert "confirm=true" in unconfirmed["warning"]
+    assert confirmed["refreshed"] is True
+    assert confirmed.get("warning") is None
+    assert management.RefreshInterfaceConnections.call_count == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
+@pytest.mark.parametrize("preview_args", [{"dry_run": True}, {"preview_token": "0123456789abcdef"}])
+async def test_hardware_preview_args_on_other_actions_change_nothing(mode, preview_args, monkeypatch):
+    import controldesk_mcp.server.registry  # noqa: F401
+    from controldesk_mcp.server.app import mcp
+
+    management = _patch_platform_management(monkeypatch, ["SCALEXIO_1"])
+    params = {"action": "refresh_configuration", **preview_args}
+
+    async with Client(mcp, mode=mode) as client:
+        response = await client.call_tool("controldesk_platform_hardware_manage", {"params": params})
+
+    assert response.is_error is True
+    payload = json.loads(response.content[0].text)
+    assert payload["error_code"] == "INVALID_ARGUMENT"
+    assert "Nothing was changed" in payload["message"]
+    management.RefreshPlatformConfiguration.assert_not_called()
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["legacy", "2026-07-28"])
 async def test_verified_zero_based_indexes_reject_negative_values(mode, monkeypatch):

@@ -24,7 +24,8 @@ All orchestration is delegated to controldesk_mcp.services.platform_service.
 
 from __future__ import annotations
 
-from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.base import ImpactPreviewResult
+from controldesk_mcp.models.errors import ErrorEnvelope, preview_args_rejected
 from controldesk_mcp.models.platform import (
     PlatformAddInput,
     PlatformAddRegisteredInput,
@@ -66,6 +67,7 @@ from controldesk_mcp.models.platform import (
     PlatformQueryInput,
     PlatformRefreshConfigurationInput,
     PlatformRefreshConfigurationResult,
+    PlatformRefreshInterfaceConnectionsAborted,
     PlatformRefreshInterfaceConnectionsInput,
     PlatformRefreshInterfaceConnectionsResult,
     PlatformRegisterHardwareInput,
@@ -472,6 +474,12 @@ async def platform_admin_manage(
     )
 
 
+_PREVIEW_ACTIONS = (
+    PlatformHardwareManageAction.clear_registered,
+    PlatformHardwareManageAction.refresh_interface_connections,
+)
+
+
 # ── GROUP: HARDWARE ───────────────────────────────────────────────────────────
 # ── Tool 5 — platform_hardware_manage ────────────────────────────────────────
 
@@ -488,8 +496,9 @@ async def platform_admin_manage(
         "'get_registered_info' (requires index); 'refresh_configuration' — re-read the configuration, "
         "which can connect or disconnect platforms; 'clear_registered' — remove every registered platform"
         " (requires confirm=true); 'refresh_interface_connections' — delete platforms, clear the device "
-        "driver and re-register them. The last two are destructive and fail while other applications use "
-        "the driver unless force_driver_reset=true."
+        "driver and re-register them (set confirm=true). The last two are destructive and fail while other "
+        "applications use the driver unless force_driver_reset=true; dry_run=true lists the platforms and "
+        "returns a preview_token instead."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
     meta=MetaInfo(ToolDomain.PLATFORM, ToolGroup.HARDWARE),
@@ -504,9 +513,16 @@ async def platform_hardware_manage(
     | PlatformGetRegisteredInfoResult
     | PlatformRefreshConfigurationResult
     | PlatformRefreshInterfaceConnectionsResult
+    | PlatformRefreshInterfaceConnectionsAborted
+    | ImpactPreviewResult
     | ErrorEnvelope
 ):
     action = params.action
+    if action in _PREVIEW_ACTIONS:
+        if params.dry_run:
+            return await platform_service.preview_registered_platforms(action.value)
+    elif params.dry_run or params.preview_token is not None:
+        return preview_args_rejected(action.value, *(preview.value for preview in _PREVIEW_ACTIONS))
 
     if action == PlatformHardwareManageAction.register_hardware:
         if params.platform_type is None or params.ip_address is None:
@@ -529,7 +545,11 @@ async def platform_hardware_manage(
                 recovery_hint="Set confirm=true to proceed or confirm=false to get a warning.",
             )
         return await platform_service.clear_registered_platforms(
-            PlatformClearRegisteredInput(confirm=params.confirm, force_driver_reset=params.force_driver_reset)
+            PlatformClearRegisteredInput(
+                confirm=params.confirm,
+                force_driver_reset=params.force_driver_reset,
+                preview_token=params.preview_token,
+            )
         )
 
     if action == PlatformHardwareManageAction.list_registered_hardware:
@@ -555,5 +575,9 @@ async def platform_hardware_manage(
 
     # refresh_interface_connections
     return await platform_service.refresh_interface_connections(
-        PlatformRefreshInterfaceConnectionsInput(force_driver_reset=params.force_driver_reset)
+        PlatformRefreshInterfaceConnectionsInput(
+            confirm=params.confirm,
+            force_driver_reset=params.force_driver_reset,
+            preview_token=params.preview_token,
+        )
     )

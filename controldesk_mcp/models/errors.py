@@ -118,18 +118,16 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
         return "\n".join(lines)
 
 
-def preview_args_rejected(action: str, preview_action: str) -> ErrorEnvelope:
+def preview_args_rejected(action: str, *preview_actions: str) -> ErrorEnvelope:
     """Envelope for dry_run or preview_token given with an action that has no preview.
 
     Rejecting (rather than ignoring) matters: a caller that sent dry_run=true
     expects nothing to change, so the action must not run.
     """
+    allowed = " or ".join(f"action='{preview_action}'" for preview_action in preview_actions)
     return ErrorEnvelope(
         error_code="INVALID_ARGUMENT",
         category="INPUT_VALIDATION",
-        message=(
-            f"dry_run and preview_token apply only to action='{preview_action}', not action='{action}'. "
-            "Nothing was changed."
-        ),
-        recovery_hint=f"Remove dry_run and preview_token, or use action='{preview_action}'.",
+        message=f"dry_run and preview_token apply only to {allowed}, not action='{action}'. Nothing was changed.",
+        recovery_hint=f"Remove dry_run and preview_token, or use {allowed}.",
     )
