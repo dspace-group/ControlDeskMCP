@@ -24,6 +24,7 @@ from controldesk_mcp.com_bridge.domains.platform_com import (
     list_platform_types,
     list_platforms,
     list_registered_hardware,
+    preview_registered_platforms,
     refresh_interface_connections,
     refresh_platform_configuration,
     register_hardware_platform,
@@ -1833,6 +1834,16 @@ class TestRefreshInterfaceConnections:
         app.PlatformManagement.RefreshInterfaceConnections.side_effect = Exception("COM error")
         with pytest.raises(BridgeError):
             refresh_interface_connections(app)
+
+
+class TestPreviewRegisteredPlatforms:
+    def test_unreadable_entry_fails_instead_of_being_skipped(self) -> None:
+        recent = MagicMock()
+        recent.Count = 2
+        recent.Item.side_effect = [SimpleNamespace(UniqueName="SCALEXIO_1"), Exception("COM error")]
+        app = SimpleNamespace(PlatformManagement=SimpleNamespace(RecentPlatformConfiguration=recent))
+        with pytest.raises(BridgeError):
+            preview_registered_platforms(app, "clear_registered")
 
 
 # ── set_platform_enabled ──────────────────────────────────────────────────────

@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `clear_all` in `controldesk_bus_logger_admin_manage`,
+  `controldesk_bus_monitor_manage` and `controldesk_bus_replay_admin_manage`
+  accepts `dry_run=true`: it lists the items that would be removed and returns
+  a `preview_token`, without changing anything. Passing that token with
+  `confirm=true` makes the call fail with `PREVIEW_STALE` (not retryable,
+  nothing changed) if the target or items changed since the preview. The token is
+  optional; calls without it behave as before. `dry_run` or `preview_token`
+  on any other action is rejected with `INVALID_ARGUMENT`. A preview requires
+  the resolved physical bus access to expose `UniqueName` or `Name`; otherwise
+  it returns `BRIDGE_PRECONDITION` without issuing a token.
+- `clear_registered` and `refresh_interface_connections` in
+  `controldesk_platform_hardware_manage` accept `dry_run=true`: it lists the
+  registered platforms that would be deleted and returns a `preview_token`
+  bound to the target and `force_driver_reset` setting, without changing
+  anything. A stale token, or one from the other action or reset setting,
+  fails with `PREVIEW_STALE`. `refresh_interface_connections`
+  also accepts `confirm`: `false` aborts without changes, and an omitted
+  `confirm` still runs but returns a `warning`; a future major version will
+  require `confirm=true`.
+- The published input schemas for bus `clear_all` and hardware
+  `clear_registered` now require either `dry_run=true` or `confirm=true`.
+  Confirmation fields reject non-boolean values instead of coercing them.
+  `refresh_interface_connections` remains compatible with omitted
+  confirmation and is not included in this schema requirement.
+
 ## [1.0.0] - 2026-12-10
 
 ### Upgrade notes

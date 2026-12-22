@@ -114,3 +114,91 @@ class DryRunPreviewResult(DictModelMixin, BaseModel):
     would_execute: bool
     current_state: dict = {}
     message: str
+
+
+class ImpactPreviewResult(DryRunPreviewResult):
+    """Preview of a high-impact action: the items it would affect, read without changing anything.
+
+    The preview is a snapshot, not a lock: pass ``preview_token`` back on
+    execution to make the action fail with ``PREVIEW_STALE`` if the target,
+    action options, or affected items changed in the meantime.
+    """
+
+    affected_items: list[str] = Field(description="Names of the items the action would affect.")
+    affected_count: int = Field(ge=0, description="Number of affected items.")
+    preview_token: str = Field(
+        description="Fingerprint of the affected items; pass it back with confirm=true to execute exactly this set."
+    )
+
+    @classmethod
+    def from_com(
+        cls, *, tool: str, action: str, effect: str, data: dict[str, Any], note: str = ""
+    ) -> ImpactPreviewResult:
+        """Build a preview from a COM preview dict with ``scope``, ``items`` and ``preview_token``.
+
+        *effect* completes "Executing would ..." for one item, e.g. ``"remove"``.
+        *note* is appended to the message, e.g. for effects the preview cannot list.
+        """
+        items = [str(item) for item in data["items"]]
+        listed = ", ".join(f"'{item}'" for item in items) if items else "nothing"
+        return cls(
+            tool=tool,
+            action=action,
+            target=str(data["scope"]),
+            would_execute=True,
+            affected_items=items,
+            affected_count=len(items),
+            preview_token=str(data["preview_token"]),
+            message=(
+                f"Nothing was changed. Executing would {effect} {len(items)} item(s): {listed}. "
+                f"To execute exactly this set, call again with confirm=true and preview_token="
+                f"'{data['preview_token']}'. The preview is a snapshot, not a lock." + (f" {note}" if note else "")
+            ),
+        )
+
+
+def _actions_phrase(actions: tuple[str, ...]) -> str:
+    return "action=" + " and ".join(f"'{action}'" for action in actions)
+
+
+def preview_dry_run_field(*actions: str) -> Any:
+    """Field for ``dry_run`` on the high-impact actions of a consolidated tool."""
+    return Field(
+        default=False,
+        description=(
+            f"For {_actions_phrase(actions)} only. When true, returns the items the action would affect and a "
+            "preview_token, and changes nothing. confirm is not needed for the preview."
+        ),
+        examples=[True, False],
+    )
+
+
+def preview_token_field(*actions: str) -> Any:
+    """Field for the optional ``preview_token`` that ties an execution to an earlier preview."""
+    return Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        description=(
+            f"Optional for {_actions_phrase(actions)} with confirm=true: the preview_token from a dry_run "
+            "preview of the same target and options. If the target, action options, or affected items have "
+            "changed since that preview, the action fails with PREVIEW_STALE and changes nothing."
+        ),
+    )
+
+
+def require_confirmation_schema(action: str) -> dict[str, Any]:
+    """Require literal confirmation for execution while allowing read-only previews."""
+    return {
+        "allOf": [
+            {
+                "if": {"properties": {"action": {"const": action}}, "required": ["action"]},
+                "then": {
+                    "anyOf": [
+                        {"properties": {"dry_run": {"const": True}}, "required": ["dry_run"]},
+                        {"properties": {"confirm": {"const": True}}, "required": ["confirm"]},
+                    ]
+                },
+            }
+        ]
+    }

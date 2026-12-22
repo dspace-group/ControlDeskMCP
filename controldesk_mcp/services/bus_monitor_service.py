@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, ImpactPreviewResult
 from controldesk_mcp.models.bus_monitor import (
     BusMonitorClearAllAborted,
     BusMonitorClearAllInput,
@@ -246,6 +246,26 @@ async def remove_monitor(params: BusMonitorRemoveInput) -> BusMonitorRemoveResul
         return build_envelope(exc)
 
 
+async def preview_clear_all_monitors(params: BusMonitorClearAllInput) -> ImpactPreviewResult | ErrorEnvelope:
+    """Read-only preview of clear_all: the monitors it would remove."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        data = await com_bridge.dispatch(
+            com_bridge.domains.bus_monitor_com.preview_clear_all_monitors,
+            app,
+            params.system_index,
+            params.bus_type.value,
+            params.bus_platform_index,
+            params.physical_bus_access_index,
+        )
+    except BridgeError as exc:
+        return build_envelope(exc)
+    return ImpactPreviewResult.from_com(
+        tool="controldesk_bus_monitor_manage", action="clear_all", effect="remove", data=data
+    )
+
+
 async def clear_all_monitors(
     params: BusMonitorClearAllInput,
 ) -> BusMonitorClearAllAborted | BusMonitorClearAllResult | ErrorEnvelope:
@@ -261,6 +281,7 @@ async def clear_all_monitors(
             params.bus_type.value,
             params.bus_platform_index,
             params.physical_bus_access_index,
+            params.preview_token,
         )
         return BusMonitorClearAllResult(
             cleared=True,

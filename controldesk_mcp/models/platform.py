@@ -10,9 +10,16 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput, action_field
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    action_field,
+    preview_dry_run_field,
+    preview_token_field,
+    require_confirmation_schema,
+)
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -297,6 +304,7 @@ class PlatformClearRegisteredInput(ToolInput):
         ),
         examples=[False, True],
     )
+    preview_token: Optional[str] = None
 
 
 class PlatformRefreshConfigurationInput(ToolInput):
@@ -309,6 +317,16 @@ class PlatformRefreshConfigurationInput(ToolInput):
 
 class PlatformRefreshInterfaceConnectionsInput(ToolInput):
     """Input for platform_refresh_interface_connections."""
+
+    confirm: Optional[bool] = Field(
+        default=None,
+        description=(
+            "Set to true to proceed. false returns without making any changes. If omitted, the action still "
+            "runs and the result carries a warning; a future major version will require confirm=true."
+        ),
+        examples=[True, False],
+    )
+    preview_token: Optional[str] = None
 
     force_driver_reset: bool = Field(
         default=False,
@@ -722,6 +740,17 @@ class PlatformRefreshInterfaceConnectionsResult(DictModelMixin, BaseModel):
     refreshed: bool
     operation: str
     force_driver_reset: bool
+    warning: Optional[str] = Field(
+        default=None, description="Set when the action ran without confirm=true; a future major version rejects it."
+    )
+
+
+class PlatformRefreshInterfaceConnectionsAborted(DictModelMixin, BaseModel):
+    refreshed: Literal[False] = False
+    message: str = (
+        "Operation aborted because confirm=false. Set 'confirm' to true to delete all registered platforms, "
+        "clear the device driver and register the platforms again."
+    )
 
 
 class PlatformSetEnabledResult(DictModelMixin, BaseModel):
@@ -985,6 +1014,8 @@ class PlatformManageInput(ToolInput):
 class PlatformHardwareManageInput(ToolInput):
     """Consolidated input for platform_hardware_manage."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_registered"))
+
     action: PlatformHardwareManageAction = Field(
         description=(
             "Operation to perform: 'register_hardware', 'clear_registered', 'list_registered_hardware', "
@@ -996,7 +1027,18 @@ class PlatformHardwareManageInput(ToolInput):
         PlatformRegisterHardwareInput, "platform_type", "action='register_hardware'"
     )
     ip_address: Optional[str] = action_field(PlatformRegisterHardwareInput, "ip_address", "action='register_hardware'")
-    confirm: Optional[bool] = action_field(PlatformClearRegisteredInput, "confirm", "action='clear_registered'")
+    confirm: Optional[bool] = Field(
+        default=None,
+        strict=True,
+        description=(
+            "For action='clear_registered' (required) and 'refresh_interface_connections'. Must be true to "
+            "proceed; false returns without making any changes. If omitted for 'refresh_interface_connections', "
+            "the action still runs and the result carries a warning."
+        ),
+        examples=[True, False],
+    )
+    dry_run: bool = preview_dry_run_field("clear_registered", "refresh_interface_connections")
+    preview_token: Optional[str] = preview_token_field("clear_registered", "refresh_interface_connections")
     force_driver_reset: bool = Field(
         default=False,
         description=(

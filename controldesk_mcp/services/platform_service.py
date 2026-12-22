@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
 from controldesk_mcp.config.settings import get_settings
+from controldesk_mcp.models.base import ImpactPreviewResult
 from controldesk_mcp.models.envelope_builder import build_envelope, unexpected_error_envelope
 from controldesk_mcp.models.errors import ErrorEnvelope
 from controldesk_mcp.models.platform import (
@@ -46,6 +47,7 @@ from controldesk_mcp.models.platform import (
     PlatformListTypesResult,
     PlatformRefreshConfigurationInput,
     PlatformRefreshConfigurationResult,
+    PlatformRefreshInterfaceConnectionsAborted,
     PlatformRefreshInterfaceConnectionsInput,
     PlatformRefreshInterfaceConnectionsResult,
     PlatformRegisterHardwareInput,
@@ -166,6 +168,44 @@ async def register_hardware_platform(
         return unexpected_error_envelope(exc)
 
 
+_HARDWARE_TOOL = "controldesk_platform_hardware_manage"
+_REFRESH_UNCONFIRMED_WARNING = (
+    "refresh_interface_connections ran without confirm=true. It deletes all registered platforms; "
+    "a future major version will require confirm=true."
+)
+
+
+async def preview_registered_platforms(
+    action: str, force_driver_reset: bool = False
+) -> ImpactPreviewResult | ErrorEnvelope:
+    """Read-only preview of clear_registered or refresh_interface_connections."""
+    try:
+        app = await com_bridge.dispatch(_get_app_lambda())
+        data = await com_bridge.dispatch(
+            com_bridge.domains.platform_com.preview_registered_platforms,
+            app,
+            action,
+            force_driver_reset,
+        )
+    except BridgeError as exc:
+        return build_envelope(exc)
+    except Exception as exc:
+        _log.error("platform_hardware preview unexpected error (exception_type=%s)", type(exc).__name__)
+        return unexpected_error_envelope(exc)
+    if force_driver_reset:
+        reset_note = "Execution will force-reset the device driver even if other applications are connected."
+    else:
+        reset_note = "Execution will fail if other applications are connected to the device driver."
+    note = reset_note
+    if action == "refresh_interface_connections":
+        note += (
+            " The action then registers platforms from the configuration again; which ones return cannot be "
+            "previewed. Check them afterwards with controldesk_platform_hardware_manage with "
+            "action='list_registered_hardware'."
+        )
+    return ImpactPreviewResult.from_com(tool=_HARDWARE_TOOL, action=action, effect="delete", data=data, note=note)
+
+
 async def clear_registered_platforms(
     params: PlatformClearRegisteredInput,
 ) -> PlatformClearRegisteredAborted | PlatformClearRegisteredResult | ErrorEnvelope:
@@ -177,6 +217,7 @@ async def clear_registered_platforms(
             com_bridge.domains.platform_com.clear_registered_platforms,
             app,
             params.force_driver_reset,
+            params.preview_token,
         )
         return PlatformClearRegisteredResult(
             cleared=True,
@@ -208,14 +249,19 @@ async def refresh_platform_configuration(  # noqa: ARG001
 
 async def refresh_interface_connections(
     params: PlatformRefreshInterfaceConnectionsInput,
-) -> PlatformRefreshInterfaceConnectionsResult | ErrorEnvelope:
+) -> PlatformRefreshInterfaceConnectionsAborted | PlatformRefreshInterfaceConnectionsResult | ErrorEnvelope:
+    if params.confirm is False:
+        return PlatformRefreshInterfaceConnectionsAborted()
     try:
         app = await com_bridge.dispatch(_get_app_lambda())
         result = await com_bridge.dispatch(
             com_bridge.domains.platform_com.refresh_interface_connections,
             app,
             params.force_driver_reset,
+            params.preview_token,
         )
+        if params.confirm is None:
+            result = {**result, "warning": _REFRESH_UNCONFIRMED_WARNING}
         return PlatformRefreshInterfaceConnectionsResult(**result)
     except BridgeError as exc:
         _log.warning("platform_refresh_interface_connections failed (error_code=%s)", exc.error_code)

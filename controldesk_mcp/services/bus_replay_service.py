@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from controldesk_mcp import com_bridge
 from controldesk_mcp.com_bridge.errors import BridgeError
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, ImpactPreviewResult
 from controldesk_mcp.models.bus_replay import (
     BusReplayClearAllAborted,
     BusReplayClearAllInput,
@@ -229,6 +229,26 @@ async def remove_replay(params: BusReplayRemoveInput) -> BusReplayRemoveResult |
         return build_envelope(exc)
 
 
+async def preview_clear_all_replays(params: BusReplayClearAllInput) -> ImpactPreviewResult | ErrorEnvelope:
+    """Read-only preview of clear_all: the replays it would remove."""
+    try:
+        conn = com_bridge.get_connection()
+        app = await com_bridge.dispatch(conn.get_app)
+        data = await com_bridge.dispatch(
+            com_bridge.domains.bus_replay_com.preview_clear_all_replays,
+            app,
+            params.system_index,
+            params.bus_type.value,
+            params.bus_platform_index,
+            params.physical_bus_access_index,
+        )
+    except BridgeError as exc:
+        return build_envelope(exc)
+    return ImpactPreviewResult.from_com(
+        tool="controldesk_bus_replay_admin_manage", action="clear_all", effect="remove", data=data
+    )
+
+
 async def clear_all_replays(
     params: BusReplayClearAllInput,
 ) -> BusReplayClearAllAborted | BusReplayClearAllResult | ErrorEnvelope:
@@ -246,6 +266,7 @@ async def clear_all_replays(
             params.bus_type.value,
             params.bus_platform_index,
             params.physical_bus_access_index,
+            params.preview_token,
         )
         return BusReplayClearAllResult(**result)
     except BridgeError as exc:

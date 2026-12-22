@@ -20,7 +20,7 @@ All orchestration is delegated to controldesk_mcp.services.bus_monitor_service.
 
 from __future__ import annotations
 
-from controldesk_mcp.models.base import DryRunPreviewResult
+from controldesk_mcp.models.base import DryRunPreviewResult, ImpactPreviewResult
 from controldesk_mcp.models.bus_monitor import (
     BusMonitorClearAllAborted,
     BusMonitorClearAllInput,
@@ -53,7 +53,7 @@ from controldesk_mcp.models.bus_monitor import (
     BusMonitorStopInput,
     BusMonitorStopResult,
 )
-from controldesk_mcp.models.errors import ErrorEnvelope
+from controldesk_mcp.models.errors import ErrorEnvelope, preview_args_rejected
 from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaInfo, ToolDomain, ToolGroup
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.server.server import MCPToolCategory
@@ -118,7 +118,8 @@ async def bus_monitor_configure(
         "Starts, stops, removes or renames bus monitors. Actions: 'start' (requires monitor_name); 'stop'"
         " — frames stay in the buffer (requires monitor_name); 'remove' (requires monitor_name; stop it "
         "first); 'clear_all' — remove every monitor and its buffered data (requires confirm=true; "
-        "destructive); 'rename' (requires monitor_name, new_name). Not idempotent: do not start a running"
+        "destructive; dry_run=true lists the monitors and returns a preview_token instead); 'rename' "
+        "(requires monitor_name, new_name). Not idempotent: do not start a running"
         " monitor; check controldesk_bus_monitor_query with action='get_state' before retrying."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
@@ -132,9 +133,12 @@ async def bus_monitor_manage(
     | BusMonitorRemoveResult
     | BusMonitorClearAllResult
     | BusMonitorClearAllAborted
+    | ImpactPreviewResult
     | BusMonitorRenameResult
     | ErrorEnvelope
 ):
+    if params.action != BusMonitorManageAction.clear_all and (params.dry_run or params.preview_token is not None):
+        return preview_args_rejected(params.action.value, "clear_all")
     if params.action == BusMonitorManageAction.start:
         if params.monitor_name is None:
             return ErrorEnvelope(
@@ -181,15 +185,17 @@ async def bus_monitor_manage(
             )
         )
     if params.action == BusMonitorManageAction.clear_all:
-        return await bus_monitor_service.clear_all_monitors(
-            BusMonitorClearAllInput(
-                system_index=params.system_index,
-                bus_type=params.bus_type,
-                bus_platform_index=params.bus_platform_index,
-                physical_bus_access_index=params.physical_bus_access_index,
-                confirm=params.confirm,
-            )
+        clear_input = BusMonitorClearAllInput(
+            system_index=params.system_index,
+            bus_type=params.bus_type,
+            bus_platform_index=params.bus_platform_index,
+            physical_bus_access_index=params.physical_bus_access_index,
+            confirm=params.confirm,
+            preview_token=params.preview_token,
         )
+        if params.dry_run:
+            return await bus_monitor_service.preview_clear_all_monitors(clear_input)
+        return await bus_monitor_service.clear_all_monitors(clear_input)
     # rename
     if params.monitor_name is None:
         return ErrorEnvelope(

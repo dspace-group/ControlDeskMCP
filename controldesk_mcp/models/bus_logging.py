@@ -8,9 +8,15 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    preview_dry_run_field,
+    preview_token_field,
+    require_confirmation_schema,
+)
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -294,6 +300,7 @@ class BusLoggerClearAllInput(ToolInput):
         description=("Must be True to proceed; safety guard against accidental invocation (e.g. True)."),
         examples=[True, False],
     )
+    preview_token: Optional[str] = None
 
 
 class BusLoggerSetActivatedInput(ToolInput):
@@ -609,6 +616,8 @@ class BusLoggerAdminManageAction(str, Enum):
 class BusLoggerAdminManageInput(ToolInput):
     """Input for bus_logger_admin_manage."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_all"))
+
     action: BusLoggerAdminManageAction = Field(
         description=(
             "Admin action to perform on a bus logger. "
@@ -657,9 +666,12 @@ class BusLoggerAdminManageInput(ToolInput):
     )
     confirm: bool = Field(
         default=False,
+        strict=True,
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )
+    dry_run: bool = preview_dry_run_field("clear_all")
+    preview_token: Optional[str] = preview_token_field("clear_all")
 
 
 class BusFilterManageAction(str, Enum):

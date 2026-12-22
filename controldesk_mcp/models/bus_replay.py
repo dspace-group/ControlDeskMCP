@@ -8,9 +8,15 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from controldesk_mcp.models.base import DictModelMixin, ToolInput
+from controldesk_mcp.models.base import (
+    DictModelMixin,
+    ToolInput,
+    preview_dry_run_field,
+    preview_token_field,
+    require_confirmation_schema,
+)
 
 # ── Enums ───────────────────────────────────────────────────────────────────────
 
@@ -337,6 +343,7 @@ class BusReplayClearAllInput(ToolInput):
         description=("Must be True to proceed. Acts as a safety guard against accidental invocation."),
         examples=[True, False],
     )
+    preview_token: Optional[str] = None
 
 
 class BusReplaySetActivatedInput(ToolInput):
@@ -503,6 +510,8 @@ class BusReplayManageInput(ToolInput):
 class BusReplayAdminManageInput(ToolInput):
     """Input for bus_replay_admin_manage."""
 
+    model_config = ConfigDict(json_schema_extra=require_confirmation_schema("clear_all"))
+
     action: BusReplayAdminManageAction = Field(
         description=(
             "Admin action to perform on a bus replay. "
@@ -541,9 +550,12 @@ class BusReplayAdminManageInput(ToolInput):
     )
     confirm: bool = Field(
         default=False,
+        strict=True,
         description="Required for action='clear_all'. Must be True to proceed.",
         examples=[True, False],
     )
+    dry_run: bool = preview_dry_run_field("clear_all")
+    preview_token: Optional[str] = preview_token_field("clear_all")
     activated: Optional[bool] = Field(
         default=None,
         description="Required for action='set_activated'. True to activate; False to deactivate.",
