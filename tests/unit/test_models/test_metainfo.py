@@ -83,6 +83,16 @@ class TestMetaInfo:
         meta = MetaInfo(ToolDomain.MEASUREMENT, ToolGroup.RECORDING)
         assert set(meta.keys()) == {"domain", "group"}
 
+    def test_includes_optional_error_code_declaration(self):
+        declaration = {"groups": ["request"], "actions": {"default": {"codes": ["INVALID_ARGUMENT"]}}}
+        meta = MetaInfo(
+            ToolDomain.RECORDER,
+            ToolGroup.RECORDER_MANAGEMENT,
+            error_code_declaration=declaration,
+        )
+        assert meta["error_code_declaration"] == declaration
+        assert meta["error_code_declaration"] is not declaration
+
 
 class TestToolDomain:
     def test_all_values_are_strings(self):

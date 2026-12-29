@@ -58,6 +58,7 @@ from controldesk_mcp.models.tooldecorator.metainfo import AnnotationInfo, MetaIn
 from controldesk_mcp.server.app import mcp
 from controldesk_mcp.server.server import MCPToolCategory
 from controldesk_mcp.services import recorder_service
+from controldesk_mcp.tools.recorder.error_codes import error_code_declaration_metadata
 from controldesk_mcp.utils.pagination import paginate
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -73,18 +74,22 @@ from controldesk_mcp.utils.pagination import paginate
     description=(
         "Starts the main recorder, which records the signals in its signal list. Before calling: "
         "configure it (controldesk_recorder_main_manage with action='configure') and add signals "
-        "(controldesk_recorder_signal_manage). with_trigger=true evaluates the configured start and stop "
-        "conditions, including trigger rules and the time limit. overwrite_existing=false (default) "
+        "(controldesk_recorder_signal_manage). with_trigger=true applies the configured start and stop "
+        "conditions, trigger rules and time limit. overwrite_existing=false (default) "
         "refuses an existing file with RECORDER_START_REFUSED; it never appends. "
-        "ControlDesk may start measurement and online calibration as well; call "
-        "controldesk_measurement_start first when you need control over measurement timing, and check "
-        "measurement, calibration and recorder state afterwards. Not idempotent: do not call while "
+        "ControlDesk may also start measurement and online calibration; to control their timing, call "
+        "controldesk_measurement_start first, then check each state. Not idempotent: do not call while "
         "recording or waiting for a trigger; check controldesk_recorder_query with action='get_state' "
-        "before retrying. If metadata cannot be read, started stays true with warnings. dry_run=true "
-        "checks state only."
+        "before retrying. Unreadable metadata keeps started=true with warnings. dry_run=true "
+        "checks state only. Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_main_start."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_start"),
+    ),
 )
 async def recorder_main_start(
     params: RecorderMainStartInput,
@@ -108,10 +113,15 @@ async def recorder_main_start(
         "recording duration. If metadata cannot be read, stopped stays true with warnings. Not "
         "idempotent: check controldesk_recorder_query with action='get_state' before retrying. "
         "dry_run=true reports whether the recorder is running or waiting for a trigger, without "
-        "stopping it."
+        "stopping it. Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_main_stop."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_stop"),
+    ),
 )
 async def recorder_main_stop(
     params: RecorderMainStopInput,
@@ -136,10 +146,15 @@ async def recorder_main_stop(
         "the result's 'previous' holds the replaced settings for restoring. A failed write returns "
         "RECORDER_CONFIGURE_OUTCOME_UNKNOWN; compare controldesk_recorder_query with action='get_config' "
         "before retrying. 'invoke_trigger' — start recording now instead of waiting for the trigger "
-        "(recorder must be in WaitingForTrigger)."
+        "(recorder must be in WaitingForTrigger). Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_main_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_main_manage"),
+    ),
 )
 async def recorder_main_manage(
     params: RecorderMainManageInput,
@@ -189,10 +204,15 @@ async def recorder_main_manage(
         "output file name). 'get_config' returns the settings written by controldesk_recorder_main_manage "
         "with action='configure'. 'get_condition' returns stop-condition settings and start-condition enabled "
         "state, trigger rule, delay and recording cycles. To start or stop, use "
-        "controldesk_recorder_main_start or controldesk_recorder_main_stop."
+        "controldesk_recorder_main_start or controldesk_recorder_main_stop. Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_query."
     ),
     annotations=AnnotationInfo(read_only=True, destructive=False, idempotent=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_query"),
+    ),
 )
 async def recorder_query(
     params: RecorderQueryInput,
@@ -216,10 +236,15 @@ async def recorder_query(
         "Adds, removes or lists the signals the main recorder records. Actions: 'add_signal' (requires "
         "connection_path); 'remove_signal' (requires connection_path); 'list_signals' — paginated. Adding"
         " and removing need the recorder stopped (controldesk_recorder_query with action='get_state'). To"
-        " configure output, use controldesk_recorder_main_manage with action='configure'."
+        " configure output, use controldesk_recorder_main_manage with action='configure'. Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_signal_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_signal_manage"),
+    ),
 )
 async def recorder_signal_manage(
     params: RecorderSignalManageInput,
@@ -271,10 +296,15 @@ async def recorder_signal_manage(
         "Exports the recorder configuration to a file, or imports signals from such a file. Actions: "
         "'export' — signal list and settings (requires full_path); 'import_signals' — replace the current"
         " signal list with the one in the file (requires full_path). Both need the recorder stopped. To "
-        "set output options, use controldesk_recorder_main_manage with action='configure'."
+        "set output options, use controldesk_recorder_main_manage with action='configure'. Error codes: resource "
+        "controldesk://server/error-catalogue/controldesk_recorder_config_manage."
     ),
     annotations=AnnotationInfo(read_only=False, destructive=True, idempotent=False, open_world=True),
-    meta=MetaInfo(ToolDomain.RECORDER, ToolGroup.RECORDER_MANAGEMENT),
+    meta=MetaInfo(
+        ToolDomain.RECORDER,
+        ToolGroup.RECORDER_MANAGEMENT,
+        error_code_declaration=error_code_declaration_metadata("controldesk_recorder_config_manage"),
+    ),
 )
 async def recorder_config_manage(
     params: RecorderConfigManageInput,

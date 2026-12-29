@@ -25,6 +25,19 @@
         ],
         "priority": 0.4
       }
+    },
+    {
+      "name": "ToolErrorCodes",
+      "title": "Tool Error Codes",
+      "uriTemplate": "controldesk://server/error-catalogue/{tool_name}",
+      "description": "Error codes one visible tool can return, per action, with category, retryability and summary. Each code's source is 'action' for codes specific to that action, otherwise the shared group name; action codes come first. Replace {tool_name} with a tool name, e.g. controldesk://server/error-catalogue/controldesk_recorder_main_start. Always available — no ControlDesk connection required.",
+      "mimeType": "application/json",
+      "annotations": {
+        "audience": [
+          "assistant"
+        ],
+        "priority": 0.6
+      }
     }
   ]
 }

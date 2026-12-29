@@ -9,6 +9,18 @@ from pydantic import BaseModel, Field, model_validator
 
 from controldesk_mcp.models.base import DictModelMixin
 
+ErrorCategory = Literal[
+    "CONNECTION",
+    "UI_BLOCKING",
+    "PRECONDITION",
+    "OPERATION",
+    "VERSION_MISMATCH",
+    "TIMEOUT",
+    "INPUT_VALIDATION",
+    "SYSTEM",
+    "UNKNOWN",
+]
+
 # Names in hints that look like tools but are package or parameter names.
 NOT_TOOL_NAMES = frozenset({"controldesk_mcp", "controldesk_version", "controldesk_version_target"})
 _TOOL_NAME = re.compile(r"\bcontroldesk_[a-z0-9_]+")
@@ -29,17 +41,7 @@ class ErrorEnvelope(DictModelMixin, BaseModel):
         description="Machine-readable error code, e.g. 'COM_DISCONNECTED'.",
         examples=["COM_DISCONNECTED", "BRIDGE_NO_EXPERIMENT", "INVALID_ARGUMENT"],
     )
-    category: Literal[
-        "CONNECTION",
-        "UI_BLOCKING",
-        "PRECONDITION",
-        "OPERATION",
-        "VERSION_MISMATCH",
-        "TIMEOUT",
-        "INPUT_VALIDATION",
-        "SYSTEM",
-        "UNKNOWN",
-    ] = Field(
+    category: ErrorCategory = Field(
         description="High-level error category used for routing and display.",
     )
     message: str = Field(
