@@ -452,9 +452,13 @@ async tool call → service → dispatch(fn, *args, timeout_ms)
    result returned to the service
 ```
 
-A timeout cancels a task that is still queued. A task that has started keeps
-the STA thread until ControlDesk returns (open point: a watchdog for a hung
-call).
+A timeout counts a task's own execution, not its time in the queue. A task that
+has not started within its timeout is cancelled and returns `COM_BUSY`. A task
+that has started keeps the STA thread until ControlDesk returns; the bridge
+marks it abandoned, and new calls fail at once with `COM_BUSY` until it
+finishes (`com_thread` in `controldesk://server/connection-status` shows it).
+The STA thread is a daemon thread and shutdown waits at most a few seconds for
+it, so a hung call cannot keep the server process alive.
 
 ### Startup / Shutdown (lifespan)
 

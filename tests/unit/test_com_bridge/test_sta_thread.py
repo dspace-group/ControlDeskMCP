@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import subprocess
+import sys
 import threading
+import time
 from contextvars import ContextVar
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +15,7 @@ import pytest
 
 from controldesk_mcp.com_bridge import dispatch
 from controldesk_mcp.com_bridge import sta_thread as _module
-from controldesk_mcp.com_bridge.errors import BridgeTimeoutError
+from controldesk_mcp.com_bridge.errors import BridgeBusyError, BridgeTimeoutError
 from controldesk_mcp.com_bridge.sta_thread import STAThread, get_sta_thread, shutdown, startup
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
@@ -103,6 +106,23 @@ class TestSTAThread:
         finally:
             release.set()
             sta.stop()
+
+    def test_process_exits_while_a_com_call_never_returns(self) -> None:
+        script = (
+            "import threading\n"
+            "from controldesk_mcp.com_bridge.sta_thread import STAThread\n"
+            "sta = STAThread()\n"
+            "sta._co_initialize = lambda: None\n"
+            "sta._co_uninitialize = lambda _: None\n"
+            "sta._pump = lambda _: None\n"
+            "sta.start()\n"
+            "started = threading.Event()\n"
+            "sta.submit(lambda: (started.set(), threading.Event().wait()))\n"
+            "assert started.wait(timeout=5)\n"
+            "sta.stop(timeout=0.1)\n"
+        )
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=30, check=False)
+        assert result.returncode == 0, result.stderr
 
 
 # ── Module-level singleton (startup / shutdown / get_sta_thread) ───────────────
@@ -198,7 +218,7 @@ class TestSTAThreadResilienceOnCancelledFuture:
             sta.stop()
 
     @pytest.mark.asyncio
-    async def test_timed_out_queued_call_is_not_executed(self) -> None:
+    async def test_call_that_never_starts_is_busy_and_not_executed(self) -> None:
         started = threading.Event()
         release = threading.Event()
         executed = threading.Event()
@@ -208,13 +228,39 @@ class TestSTAThreadResilienceOnCancelledFuture:
             blocker = sta.submit(lambda: (started.set(), release.wait(timeout=3)))
             assert await asyncio.to_thread(started.wait, 2)
             with patch.object(_module, "get_sta_thread", return_value=sta):
-                with pytest.raises(BridgeTimeoutError) as exc_info:
+                with pytest.raises(BridgeBusyError) as exc_info:
                     await dispatch(executed.set, timeout_ms=20)
-            assert exc_info.value.retryable is False
+            assert exc_info.value.error_code == "COM_BUSY"
+            assert exc_info.value.retryable is True
+            assert "did not run" in exc_info.value.recovery_hint
             release.set()
             blocker.result(timeout=2)
             assert sta.submit(lambda: None).result(timeout=2) is None
             assert not executed.is_set()
+        finally:
+            release.set()
+            sta.stop()
+
+    @pytest.mark.asyncio
+    async def test_time_spent_queued_does_not_count_against_the_timeout(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+
+            def queued_call() -> str:
+                time.sleep(0.3)
+                return "done"
+
+            blocker = sta.submit(lambda: (started.set(), release.wait(timeout=3)))
+            assert await asyncio.to_thread(started.wait, 2)
+            with patch.object(_module, "get_sta_thread", return_value=sta):
+                task = asyncio.create_task(dispatch(queued_call, timeout_ms=500))
+                await asyncio.sleep(0.4)
+                release.set()
+                assert await task == "done"
+            blocker.result(timeout=2)
         finally:
             release.set()
             sta.stop()
@@ -238,6 +284,46 @@ class TestSTAThreadResilienceOnCancelledFuture:
                     await task
             assert exc_info.value.retryable is False
             assert "may still" in exc_info.value.recovery_hint.lower()
+        finally:
+            release.set()
+            sta.stop()
+
+
+class TestAbandonedCall:
+    @pytest.mark.asyncio
+    async def test_timed_out_call_makes_later_calls_fail_fast_until_it_finishes(self) -> None:
+        started = threading.Event()
+        release = threading.Event()
+        sta = _make_sta()
+        sta.start()
+        try:
+
+            def stuck_call() -> None:
+                started.set()
+                release.wait(timeout=5)
+
+            with patch.object(_module, "get_sta_thread", return_value=sta):
+                with pytest.raises(BridgeTimeoutError):
+                    await dispatch(stuck_call, timeout_ms=100)
+                status = sta.status()
+                assert status["busy"] is True
+                assert status["abandoned"] is True
+                assert str(status["operation"]).endswith("stuck_call")
+
+                begin = time.monotonic()
+                with pytest.raises(BridgeBusyError) as exc_info:
+                    await dispatch(lambda: None, timeout_ms=5000)
+                assert time.monotonic() - begin < 1
+                assert "stuck_call" in str(exc_info.value)
+                assert exc_info.value.retryable is True
+
+                release.set()
+                for _ in range(100):
+                    if not sta.status()["busy"]:
+                        break
+                    await asyncio.sleep(0.02)
+                assert sta.status() == {"busy": False}
+                assert await dispatch(lambda: "free", timeout_ms=2000) == "free"
         finally:
             release.set()
             sta.stop()

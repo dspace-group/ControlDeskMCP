@@ -17,7 +17,7 @@ def test_catalogue_matches_code_producers() -> None:
 
 def test_retryable_errors_are_explicit_and_limited() -> None:
     retryable = {code for code, definition in ERROR_CODE_CATALOGUE.items() if definition.retryable}
-    assert retryable == {"BRIDGE_OUT_OF_MEMORY", "COM_SERVER_FAULT"}
+    assert retryable == {"BRIDGE_OUT_OF_MEMORY", "COM_BUSY", "COM_SERVER_FAULT"}
 
 
 def test_catalogue_preserves_observed_category_variants() -> None:

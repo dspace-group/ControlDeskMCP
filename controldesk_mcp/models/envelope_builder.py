@@ -24,6 +24,7 @@ Usage::
 from __future__ import annotations
 
 from controldesk_mcp.com_bridge.errors import (
+    BridgeBusyError,
     BridgeConnectionError,
     BridgeError,
     BridgeOperationError,
@@ -40,6 +41,7 @@ _CATEGORY_MAP: dict[type[BridgeError], str] = {
     BridgeUiBlockedError: "UI_BLOCKING",
     BridgePreconditionError: "PRECONDITION",
     BridgeTimeoutError: "TIMEOUT",
+    BridgeBusyError: "TIMEOUT",
     BridgeVersionError: "VERSION_MISMATCH",
     BridgeOperationError: "OPERATION",
 }
