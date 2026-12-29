@@ -26,6 +26,7 @@ _CATEGORY_CODES: Final[dict[ErrorCategory, frozenset[str]]] = {
         COM_DISCONNECTED
         COM_FIXED_TARGET_MISMATCH
         COM_FIXED_TARGET_UNAVAILABLE
+        COM_SERVER_EXEC_FAILED
         COM_SERVER_FAULT
         COM_SERVER_STOPPING
         COM_SERVER_UNAVAILABLE
@@ -221,6 +222,7 @@ _SUMMARY_OVERRIDES: Final[dict[str, str]] = {
     "BRIDGE_NO_PROJECT": "No project is currently open.",
     "BRIDGE_UNKNOWN": "The bridge could not determine the cause of the failure.",
     "COM_BUSY": "The call did not start because an earlier ControlDesk call is still running; nothing was executed.",
+    "COM_SERVER_EXEC_FAILED": "ControlDesk could not start or accept COM activation.",
     "EXPERIMENT_INACTIVE_CREATION_UNSUPPORTED": ("ControlDesk cannot create a new experiment without activating it."),
     "PREVIEW_STALE": ("The preview token no longer matches the current target, options or items; nothing was changed."),
     "TOOL_OUTCOME_UNKNOWN": (
@@ -256,6 +258,7 @@ ERROR_CODE_GROUPS: Final[dict[str, tuple[str, ...]]] = {
         "COM_DISCONNECTED",
         "COM_FIXED_TARGET_MISMATCH",
         "COM_FIXED_TARGET_UNAVAILABLE",
+        "COM_SERVER_EXEC_FAILED",
         "COM_SERVER_FAULT",
         "COM_SERVER_STOPPING",
         "COM_SERVER_UNAVAILABLE",

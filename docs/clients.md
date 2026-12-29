@@ -567,7 +567,7 @@ call — it is safe to read even before ControlDesk is launched.
 | Resource or tool      | Input                               | Expected output                                                |
 | --------------------- | ----------------------------------- | -------------------------------------------------------------- |
 | `controldesk://server/info` | _(none)_                     | Server version, enabled toolsets, read-only mode, output schemas, target ControlDesk version and COM timeouts |
-| `controldesk_app_start_or_attach` | `{"params": {"controldesk_version": "2026-A", "attach_only": true}}` | `{"status": "ok", "action": "attached", ...}`, or `COM_ACTIVE_OBJECT_UNAVAILABLE` when ControlDesk is not running |
+| `controldesk_app_start_or_attach` | `{"params": {"attach_only": true}}` | Attaches to a running instance without launching; returns `COM_ACTIVE_OBJECT_UNAVAILABLE` if none is running |
 | `controldesk_platform_query`   | `{"params": {"action": "list"}}`    | JSON list of configured platforms                              |
 
 ### In VS Code Copilot Chat
@@ -657,9 +657,16 @@ List the calibration objects available on the main platform.
 
 ### `controldesk_app_start_or_attach` returns an error about ControlDesk not found
 
+- With no explicit version, start/attach prefers a running instance (configured
+  version first, otherwise the newest running version); it launches the
+  configured or auto-detected version only when none is running. Pass
+  `attach_only=true` to prohibit launch.
 - Confirm ControlDesk is installed: check `Start Menu` or the registry key
   `HKLM:\SOFTWARE\dSPACE\ControlDesk`.
-- Set `CONTROLDESK_VERSION` explicitly (e.g., `2026-A`) instead of leaving it empty.
+- If COM activation returns `COM_SERVER_EXEC_FAILED` (`0x80080005`), ControlDesk
+  may still be starting or may run under a different Windows session or
+  privilege level. Wait and retry with `attach_only=true`; otherwise confirm
+  ControlDesk and the MCP server run in compatible sessions.
 - Increase the launch timeout:
 
     ```json
